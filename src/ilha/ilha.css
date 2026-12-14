@@ -18,8 +18,9 @@ input,textarea{user-select:text;-webkit-user-select:text}
 #isl.notch::after{right:calc(-1 * var(--orelha));background:radial-gradient(circle at 100% 100%,transparent calc(var(--orelha) - .5px),var(--ibg) var(--orelha))}
 #isl[data-look=vidro]{--ibg:rgba(18,16,28,.62);--ln:rgba(255,255,255,.22)}
 #isl[data-look=vidro] .casca{backdrop-filter:blur(26px) saturate(1.7)}
-#isl[data-look=neon] .casca{box-shadow:0 0 0 1.5px var(--acc),0 0 16px color-mix(in srgb,var(--acc) 45%,transparent);animation:breath 3.5s ease-in-out infinite}
-@keyframes breath{50%{box-shadow:0 0 0 1.5px var(--acc),0 0 22px color-mix(in srgb,var(--acc) 70%,transparent)}}
+/* neon: o brilho segue a cor da capa do álbum quando tem música (--mc), senão a cor de destaque */
+#isl[data-look=neon] .casca{box-shadow:0 0 0 1.5px var(--mc),0 0 16px color-mix(in srgb,var(--mc) 45%,transparent);animation:breath 3.5s ease-in-out infinite;transition:box-shadow .8s}
+@keyframes breath{50%{box-shadow:0 0 0 1.5px var(--mc),0 0 22px color-mix(in srgb,var(--mc) 70%,transparent)}}
 #isl[data-look=aurora]{--ibg:#07070b}
 #isl[data-look=claro]{--fg:#121418;--mu:#6b717d;--sf:rgba(0,0,0,.05);--sf2:rgba(0,0,0,.08);--ln:rgba(0,0,0,.09);--ibg:#fbfbfd}
 #isl[data-s=idle],#isl[data-s=bolha]{cursor:pointer}#isl[data-s=idle]:hover{scale:1.05}#isl[data-s=bolha]:hover{scale:1.1}

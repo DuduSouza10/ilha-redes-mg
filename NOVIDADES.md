@@ -1,1 +1,1 @@
-Sem a onda embaixo do notch, rolar o mouse para baixo no notch abre a tela inicial, a ilha recolhe sozinha depois de 3 segundos sem mexer, botão para abrir o app de onde a música está tocando, disco girando sem travar e o nome da música aparecendo uma vez só.
+Sem a onda embaixo do notch, rolar o mouse para baixo no notch abre a tela inicial, a ilha recolhe sozinha depois de 3 segundos sem mexer, botão para abrir o app de onde a música está tocando, disco girando sem travar o nome da música aparecendo uma vez só e o estilo Neon brilhando na cor do álbum.
