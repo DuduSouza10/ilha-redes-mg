@@ -205,3 +205,20 @@ html,body{font-family:"Inter Variable","SF Pro Display","SF Pro Text",-apple-sys
 #isl[data-look=claro] .sbi.on{background:rgba(0,0,0,.08);color:#000}
 /* anéis no estilo do app Atividade: trilho escuro da mesma cor */
 #isl .anel circle:first-child{stroke:rgba(118,118,128,.24)}
+
+/* segunda bolinha larga: mais informações */
+#isl:not([data-sat-info="0"]) #sat{width:calc(38px * var(--satk,1))!important;min-width:0!important;justify-content:start;padding:0 12px 0 5px}
+#isl[data-sat=pilula]:not([data-sat-info="0"]) #sat{padding-left:9px}
+.sat-rico{display:flex;align-items:center;gap:8px;min-width:0;width:100%}
+.sat-rico .sat-anel svg{width:28px!important;height:28px!important}
+.sat-ico{width:24px;height:24px;border-radius:7px;display:grid;place-items:center;color:#fff;flex:none;margin-left:2px}
+.sat-ico svg{width:13px;height:13px}
+.sat-rico .sat-rosto{width:26px!important;height:26px!important;--u:1.35}
+.sat-tx{display:flex;flex-direction:column;min-width:0;line-height:1.15;text-align:left}
+.sat-tx b{font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.sat-tx b em{font-style:normal;font-weight:500;color:var(--ap-t2)}
+.sat-tx small{font-size:10px;color:var(--ap-t2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* larguras com informação: 38px + 56px a cada passo do ajuste */
+#isl:not([data-sat-info="0"]) #sat{width:calc(38px + (var(--satk,1) - 1) * 56px)!important}
+.sat-rico .sat-anel{display:grid;place-items:center;width:28px;height:28px;flex:none}
+.sat-rico .sat-anel svg{position:static}

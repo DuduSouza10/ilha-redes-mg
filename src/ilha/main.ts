@@ -171,7 +171,7 @@ function applyCfg() {
   r.setProperty("--acc", cfg.acc); r.setProperty("--ez", EASE[cfg.ease][0]); r.setProperty("--dur", EASE[cfg.ease][1]);
   isl.dataset.look = cfg.look; (isl.style as any).zoom = String(k_());
   isl.classList.toggle("olho-fixo", !cfg.olhosSeguem); if (!cfg.olhosSeguem) isl.classList.remove("espia");
-  isl.style.setProperty("--satk", String(Math.min(2.6, Math.max(0.7, Number(cfg.satLarg) || 1))));
+  isl.style.setProperty("--satk", String(Math.min(4, Math.max(0.7, Number(cfg.satLarg) || 1))));
   isl.dataset.olhos = cfg.olhos; isl.dataset.bol = cfg.bolinha; bolKey = "";
   isl.classList.toggle("sem-barra", !cfg.barra); isl.classList.toggle("capa-fixa", !cfg.capaGira);
 }
@@ -501,6 +501,16 @@ function sat() {
   else h = I.f === "pct"
     ? `<span class="sat-anel">${anel(v, null, 30, cor, 3.5)}</span><b>${v == null ? "—" : Math.round(v)}</b>`
     : `<span class="sat-ic" style="color:${CORES[I.key]}">${IC[I.key]}</span><b class="sat-n">${curto(v)}</b>`;
+  // mais larga = mais informação: nome do indicador, depois valor completo, meta e quantas bases estão abaixo
+  const kl = Math.min(4, Math.max(0.7, Number(cfg.satLarg) || 1)), nivelInfo = est === "ponto" ? 0 : kl >= 3.4 ? 3 : kl >= 2.7 ? 2 : kl >= 2 ? 1 : 0;
+  isl.dataset.satInfo = String(nivelInfo);
+  if (nivelInfo) {
+    const nomeC = I.key === "sla" ? "SLA" : CURTO[I.key][0].toUpperCase() + CURTO[I.key].slice(1);
+    const fora = I.meta != null ? porBase(I).filter((b) => baixo(I, b.v)).length : 0;
+    const l2 = nivelInfo >= 3 ? (I.meta != null ? `meta ${FMT.pct(I.meta)} · ${fora} abaixo` : `${I.linhas.length} bases · ${escopoNome(true)}`) : nivelInfo >= 2 ? (I.meta != null ? `meta ${FMT.pct(I.meta)}` : escopoNome(true)) : "";
+    const ico = est === "rosto" ? `<span class="rosto sat-rosto"><i></i><i></i></span>` : I.f === "pct" ? `<span class="sat-anel">${anel(v, null, 28, cor, 3.5)}</span>` : `<span class="sat-ico" style="background:${CORES[I.key]}">${IC[I.key]}</span>`;
+    h = `<span class="sat-rico">${ico}<span class="sat-tx"><b>${nivelInfo >= 2 ? `<em>${esc(nomeC)}</em> ` : ""}<span style="color:${lo ? "#ff6961" : "inherit"}">${nivelInfo >= 2 ? esc(fmt(I, v)) : valor}</span></b>${l2 ? `<small>${esc(l2)}</small>` : ""}</span></span>`;
+  }
   if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; el.title = `${I.nome}: ${fmt(I, v)}`; }
 }
 setInterval(() => { if (isl.classList.contains("com-sat")) { satI++; sat(); } }, 4500);
@@ -1074,7 +1084,7 @@ async function run(t: string) {
   // aparência
   const olho = OLHOS.find(([v, n]) => l.includes("olho") && (l.includes(norm(n)) || l.includes(v)));
   if (olho) { cfg.olhos = olho[0]; gravarCfg(cfg); applyCfg(); return say(`Olhinhos ${olho[1].toLowerCase()} aplicados.`); }
-  if (/segunda bolinha|bolinha da musica/.test(l) && /(mais )?(larga|largura|maior|aument)/.test(l) && !/(estreit|menor|diminu)/.test(l)) { cfg.satLarg = Math.min(2.6, +((cfg.satLarg ?? 1) + 0.2).toFixed(1)); gravarCfg(cfg); applyCfg(); go(S); return say(`Segunda bolinha com ${Math.round(cfg.satLarg * 100)}% da largura.`); }
+  if (/segunda bolinha|bolinha da musica/.test(l) && /(mais )?(larga|largura|maior|aument)/.test(l) && !/(estreit|menor|diminu)/.test(l)) { cfg.satLarg = Math.min(4, +((cfg.satLarg ?? 1) + 0.2).toFixed(1)); gravarCfg(cfg); applyCfg(); go(S); return say(`Segunda bolinha com ${Math.round(cfg.satLarg * 100)}% da largura.`); }
   if (/segunda bolinha|bolinha da musica/.test(l) && /(estreit|menor|diminu)/.test(l)) { cfg.satLarg = Math.max(0.7, +((cfg.satLarg ?? 1) - 0.2).toFixed(1)); gravarCfg(cfg); applyCfg(); go(S); return say(`Segunda bolinha com ${Math.round(cfg.satLarg * 100)}% da largura.`); }
   const sa = SATS.find(([v, n]) => /segunda bolinha|bolinha da musica/.test(l) && (l.includes(norm(n)) || l.includes(v)));
   if (sa) { cfg.satEstilo = sa[0]; gravarCfg(cfg); sat(); return say(`Segunda bolinha: ${sa[1].toLowerCase()}.`); }

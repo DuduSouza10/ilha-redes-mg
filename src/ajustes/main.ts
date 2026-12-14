@@ -82,7 +82,7 @@ function aparencia() {
   ${seg("bolinha", "Bolinha", "Como a ilha fica no canto depois de dois cliques", BOLINHAS.map(([v, n]) => [v, n]))}
   ${sw("satOn", "Segunda bolinha com música", "Com música tocando, os indicadores aparecem numa bolinha separada ao lado do notch")}
   ${seg("satEstilo", "Estilo da segunda bolinha", "", SATS.map(([v, n]) => [v, n]))}
-  ${sl("satLarg", "Largura da segunda bolinha", "Mais larga ela vira uma pílula; o notch não muda", 0.7, 2.6, 0.1, FMTS.satLarg)}
+  ${sl("satLarg", "Largura da segunda bolinha", "Mais larga, ela vira pílula e mostra mais: o nome do indicador, depois a meta e quantas bases estão abaixo", 0.7, 4, 0.1, FMTS.satLarg)}
   ${seg("satInd", "O que ela mostra", "Rodízio passa pelos indicadores escolhidos em Widgets", SAT_INDS.map(([v, n]) => [v, n]))}
   ${lin("Cor de destaque", "Usada nos detalhes, gráficos e no visualizer", `<span class="cores">${ACC.map((c) => `<button class="${cfg.acc === c ? "on" : ""}" data-cor="${c}" style="background:${c}" aria-label="Cor ${c}"></button>`).join("")}</span>`)}
   ${sl("escala", "Tamanho", "Do compacto ao grande", 0.8, 1.3, 0.05, FMTS.escala)}
