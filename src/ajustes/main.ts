@@ -1,3 +1,4 @@
+import "@fontsource-variable/inter";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { emit, emitTo } from "@tauri-apps/api/event";
 import { availableMonitors, primaryMonitor, type Monitor } from "@tauri-apps/api/window";
@@ -45,7 +46,10 @@ const sl = (k: keyof Cfg, t: string, d: string, min: number, max: number, passo:
   const v = Number(cfg[k]); const p = ((v - min) / (max - min)) * 100;
   return lin(t, d, `<span class="sl"><input type="range" min="${min}" max="${max}" step="${passo}" value="${v}" data-sl="${k}" style="--p:${p}%" aria-label="${esc(t)}"><output>${f(v)}</output></span>`);
 };
-const seg = (k: keyof Cfg, t: string, d: string, ops: [string, string][]) => lin(t, d, `<span class="seg">${ops.map(([v, n]) => `<button class="${String(cfg[k]) === v ? "on" : ""}" data-seg="${k}:${v}">${n}</button>`).join("")}</span>`);
+/* até 4 opções: controle segmentado; mais que isso: menu suspenso, como nos Ajustes do Mac */
+const seg = (k: keyof Cfg, t: string, d: string, ops: [string, string][]) => ops.length > 4
+  ? lin(t, d, `<span class="pop"><select data-sel="${k}" aria-label="${esc(t)}">${ops.map(([v, n]) => `<option value="${esc(v)}" ${String(cfg[k]) === v ? "selected" : ""}>${n}</option>`).join("")}</select></span>`)
+  : lin(t, d, `<span class="seg">${ops.map(([v, n]) => `<button class="${String(cfg[k]) === v ? "on" : ""}" data-seg="${k}:${v}">${n}</button>`).join("")}</span>`);
 const FMTS: Record<string, (v: number) => string> = {
   escala: (v) => Math.round(v * 100) + "%",
   largura: (v) => Math.round(v * 100) + "%",
@@ -135,7 +139,8 @@ function ajuda() {
 const TELAS: Record<string, () => string> = { geral, aparencia, widgets, player, conta, sobre, ajuda };
 
 function render() {
-  $("#menu").innerHTML = SECOES.map(([k, n, ic]) => `<button class="${k === sec ? "on" : ""}" data-sec="${k}">${ic}${n}</button>`).join("");
+  const COR: Record<string, string> = { geral: "#8e8e93", aparencia: "#0a84ff", widgets: "#5e5ce6", player: "#ff375f", conta: "#30d158", sobre: "#8e8e93", ajuda: "#ff9f0a" };
+  $("#menu").innerHTML = SECOES.map(([k, n, ic]) => `<button class="${k === sec ? "on" : ""}" data-sec="${k}"><span class="ic" style="--tile:${COR[k]}">${ic}</span>${n}</button>`).join("");
   $("#titulo").textContent = SECOES.find((s) => s[0] === sec)![1];
   $("#cont").innerHTML = TELAS[sec]();
   $("#eu").innerHTML = perfil ? `<span>${esc((cfg.apelido || perfil.nome)[0]?.toUpperCase() ?? "R")}</span><div style="min-width:0"><b>${esc(cfg.apelido || perfil.nome.split(" ")[0])}</b><small>${esc(perfil.cargos?.[0] ?? perfil.cargo ?? "")}</small></div>` : "";
@@ -158,6 +163,10 @@ document.addEventListener("click", async (e) => {
   if (d.acao === "atualizar") { await emitTo("ilha", "bandeja", "atualizar"); el.textContent = "Verificando…"; setTimeout(() => (el.textContent = "Verificar agora"), 3000); }
   if (d.acao === "padrao") { cfg = { ...PADRAO, ativos: cfg.ativos, atalho: cfg.atalho, apelido: cfg.apelido, configurado: true }; await salvar(); render(); }
   if (d.acao === "sair") { await emitTo("ilha", "bandeja", "sair"); getCurrentWindow().close(); }
+});
+document.addEventListener("change", async (e) => {
+  const t = e.target as HTMLSelectElement;
+  if (t.dataset.sel) { (cfg as any)[t.dataset.sel] = t.value; await salvar(); render(); }
 });
 document.addEventListener("input", (e) => {
   const t = e.target as HTMLInputElement;

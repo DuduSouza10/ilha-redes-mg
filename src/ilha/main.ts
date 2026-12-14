@@ -1232,36 +1232,38 @@ function nomeCurto(n: string) {
 }
 function homeCard() {
   const s = indC("sla"), v = s ? total(s) : null, e = escopoAtivo();
-  const d = new Date(), dia = d.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric" });
+  const d = new Date(), dia = d.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric" }).replace("-feira", "");
   const bs = s ? porBase(s) : [], abaixo = s && s.meta != null ? bs.filter((b) => baixo(s, b.v)).length : 0, lo = !!s && baixo(s, v);
-  // esquerda: SLA
-  const esq = s ? `<div class="ph-sla ${lo ? "no" : ""}">
-    <div class="ph-anel">${anel(v, s.meta, 108, lo ? "var(--red)" : "var(--acc)", 8)}<div class="ph-av"><b data-cu="${v ?? NaN}" data-f="pct">—</b><small>${s.meta != null ? "meta " + FMT.pct(s.meta) : "SLA atual"}</small></div></div>
-    ${s.meta != null ? `<span class="ph-pill ${abaixo ? "no" : "ok"}">${abaixo ? `${abaixo} de ${bs.length} abaixo` : "Todas na meta"}</span>` : `<small class="mu">${esc(s.periodo)}</small>`}
-   </div>`
-    : `<div class="ph-sla"><div class="ph-anel">${rosto("gg")}</div><small class="mu" style="margin-top:8px;text-align:center">${carregando ? "Carregando…" : e ? "Sem SLA nessa escolha" : "Sem SLA para o seu cargo"}</small></div>`;
-  // meio: música (com a capa desfocada no fundo) ou os outros indicadores
-  let meio = "";
+  // widget do SLA: anel do app Atividade
+  const wSla = s ? `<button class="w2 w2-sla" data-go="panel" data-tab="ind" data-ind="sla">
+    <span class="w2-t" style="color:${CORES.sla}">${IC.sla}SLA${diaSel ? " · " + esc(diaCurto(diaSel)) : ""}</span>
+    <span class="w2-anel">${anel(v, s.meta, 112, lo ? "var(--red)" : CORES.sla, 11)}<span class="w2-av"><b data-cu="${v ?? NaN}" data-f="pct">—</b>${s.meta != null ? `<small>meta ${FMT.pct(s.meta)}</small>` : ""}</span></span>
+    ${s.meta != null ? `<span class="w2-pe ${abaixo ? "no" : "ok"}">${abaixo ? `${abaixo} de ${bs.length} abaixo` : "Todas na meta"}</span>` : ""}
+   </button>`
+    : `<div class="w2 w2-sla"><span class="w2-anel">${rosto("gg")}</span><small class="mu">${carregando ? "Carregando…" : e ? "Sem SLA nessa escolha" : "Sem SLA para o seu cargo"}</small></div>`;
+  // widget do meio: "Tocando agora" ou os outros indicadores
+  let meio: string;
   if (temMusica()) {
     const m = mid!;
-    meio = `<div class="ph-mus2">${capaAtual ? `<img class="ph-mus-bg" src="${capaAtual}" alt="">` : ""}
-     <div class="ph-mus-in">${capaHtml(86)}
-      <div class="ph-mt"><small class="ph-app">${IC.music}${esc(nomeApp(m.app))}<button class="ph-abrir" data-act="abrir-app" title="Abrir no ${esc(nomeApp(m.app))}">${IC.exp}</button></small>
-       <b class="ph-tit">${esc(m.titulo)}</b><small class="mu ell">${esc(m.artista || "")}</small>
-       <div class="trilha fina" style="margin:9px 0 3px"><b class="mp-bar"></b></div>
-       <div class="ph-ctl"><span class="mp-t">0:00</span><span class="row" style="gap:4px"><button class="mbt" data-mid="anterior" aria-label="Voltar">${IC.prev}</button><button class="mbt ph-play mp-pp" data-mid="tocar" aria-label="Tocar ou pausar">${m.tocando ? IC.pause : IC.play}</button><button class="mbt" data-mid="proxima" aria-label="Avançar">${IC.next}</button></span><span class="mp-d">${mmss(m.dur)}</span></div>
-      </div></div></div>`;
+    meio = `<div class="w2 w2-mus">${capaAtual ? `<img class="w2-bg" src="${capaAtual}" alt="">` : ""}
+     <div class="w2-mus-in">
+      <div class="w2-mus-top">${capaHtml(64)}<span class="w2-mus-tx"><b class="ell">${esc(m.titulo)}</b><small class="ell">${esc(m.artista || nomeApp(m.app))}</small></span><button class="w2-app" data-act="abrir-app" title="Abrir no ${esc(nomeApp(m.app))}">${IC.music}</button></div>
+      <div class="w2-prog"><span class="mp-t">0:00</span><div class="trilha fina"><b class="mp-bar"></b></div><span class="mp-d">${mmss(m.dur)}</span></div>
+      <div class="w2-ctl"><button class="mbt" data-mid="anterior" aria-label="Voltar">${IC.prev}</button><button class="mbt w2-play mp-pp" data-mid="tocar" aria-label="Tocar ou pausar">${m.tocando ? IC.pause : IC.play}</button><button class="mbt" data-mid="proxima" aria-label="Avançar">${IC.next}</button></div>
+     </div></div>`;
   } else {
-    const mini = (k: Chave) => { const I = indC(k); if (!I) return ""; const x = total(I); return `<button class="ph-st" data-go="${k}"><span class="ph-st-ic" style="color:${CORES[k]}">${IC[k]}</span><small class="mu ell">${esc(I.nome)}</small><b style="color:${baixo(I, x) ? "#ff8a80" : "inherit"}">${fmt(I, x)}</b></button>`; };
-    meio = `<div class="ph-sts">${mini("backlog")}${mini("semmov")}${mini("entregas")}${mini("coletas")}</div>`;
+    const mini = (k: Chave) => { const I = indC(k); if (!I) return ""; const x = total(I); return `<button class="w2-k" data-go="${k}"><span class="w2-t" style="color:${CORES[k]}">${IC[k]}${esc(k === "semmov" ? "Parados" : k === "backlog" ? "Backlog" : k === "coletas" ? "Coletas" : I.nome)}</span><b style="${baixo(I, x) ? "color:#ff6961" : ""}">${fmt(I, x)}</b><small>${esc(I.u)}</small></button>`; };
+    meio = `<div class="w2 w2-ks">${mini("backlog")}${mini("semmov")}${mini("entregas")}${mini("coletas")}</div>`;
   }
-  const bt = (ic: string, t: string, attr: string) => `<button class="ph-b" ${attr} title="${t}" aria-label="${t}">${IC[ic]}<small>${t}</small></button>`;
-  const chip = `<button class="esc-chip ph-chip" data-act="escopo" title="Ver dados de: ${esc(escopoNome())}">${e ? `<span class="ph-chip-av">${esc(nomeCurto(e.nome).split(" ").map((x) => x[0]).join("").slice(0, 2).toUpperCase())}</span>${esc(e.tipo === "rm" ? "RM " : e.tipo === "sup" ? "Sup. " : "")}${esc(nomeCurto(e.nome))}` : `${IC.filter}Regional MG`}</button>`;
-  $("#hv").innerHTML = `<div class="ph">
-  <div class="ph-top">${rosto()}<b style="text-transform:capitalize">${esc(dia)}</b><span class="mu">· ${hm(d)}</span>${chip}${diaSel ? `<button class="esc-chip dia-chip" data-act="dia-hoje" title="Voltar para hoje">${IC.cal}${esc(diaCurto(diaSel))} ✕</button>` : ""}<span style="flex:1"></span>${atualizacao ? `<button class="ph-mais ph-upd" data-act="mostrar-upd" title="Nova versão ${esc(atualizacao.version)}">${IC.up} Atualizar</button>` : ""}<button class="ph-mais" data-go="panel" data-tab="inicio">Mais ›</button></div>
-  <div class="ph-mid"><div class="ph-esq">${esq}</div>${meio}<div class="ph-ic">${bt("chart", "Indicadores", 'data-go="panel" data-tab="ind"')}${bt("pkg", "Pacotes", 'data-go="panel" data-tab="pkg"')}${bt("bell", "Lembretes", 'data-go="panel" data-tab="lembretes"')}${bt("chat", "Conversa", 'data-go="panel" data-tab="conversa"')}${bt("music", "Música", 'data-go="panel" data-tab="musica"')}${bt("sliders", "Ajustes", 'data-act="setup"')}</div></div>
-  <form class="ph-in" id="fq2">${rosto("sm")}<input id="q2" autocomplete="off" spellcheck="false" placeholder='Peça algo… ex.: "piores bases no SLA" ou "dados de BHZ 05"' aria-label="Peça algo"><button class="ph-env" aria-label="Enviar">${SV('<path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5"/>', 2)}</button></form>
+  // atalhos: botões redondos da Central de Controle
+  const cc = (ic: string, t: string, attr: string) => `<button class="cc" ${attr} title="${t}" aria-label="${t}">${IC[ic]}</button>`;
+  const chip = `<button class="ph2-chip" data-act="escopo" title="Ver dados de: ${esc(escopoNome())}">${IC.filter}${esc(e ? (e.tipo === "rm" ? "RM " : e.tipo === "sup" ? "Sup. " : "") + nomeCurto(e.nome) : "Regional MG")}</button>`;
+  $("#hv").innerHTML = `<div class="ph2">
+  <div class="ph2-top">${rosto()}<b>${esc(dia[0].toUpperCase() + dia.slice(1))}</b><span class="ph2-h">${hm(d)}</span>${chip}${diaSel ? `<button class="ph2-chip on" data-act="dia-hoje" title="Voltar para hoje">${IC.cal}${esc(diaCurto(diaSel))} ✕</button>` : ""}<span style="flex:1"></span>${atualizacao ? `<button class="ph2-upd" data-act="mostrar-upd" title="Nova versão ${esc(atualizacao.version)}">${IC.up}Atualizar</button>` : ""}<button class="ph2-mais" data-go="panel" data-tab="inicio">Abrir painel ›</button></div>
+  <div class="ph2-grid">${wSla}${meio}<div class="ph2-cc">${cc("chart", "Indicadores", 'data-go="panel" data-tab="ind"')}${cc("pkg", "Pacotes", 'data-go="panel" data-tab="pkg"')}${cc("bell", "Lembretes", 'data-go="panel" data-tab="lembretes"')}${cc("chat", "Conversa", 'data-go="panel" data-tab="conversa"')}${cc("music", "Música", 'data-go="panel" data-tab="musica"')}${cc("sliders", "Ajustes", 'data-act="setup"')}</div></div>
+  <form class="ph2-in" id="fq2">${SV('<circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/>', 1.8)}<input id="q2" autocomplete="off" spellcheck="false" placeholder="Pergunte ou pesquise uma base, RM ou indicador" aria-label="Peça algo"><button class="ph2-env" aria-label="Enviar">${SV('<path d="M8 13V3M4 7l4-4 4 4"/>', 2.2)}</button></form>
  </div>`;
+  countUp($("#hv"));
   tickMusica();
 }
 /** pergunta feita dentro do painel: a resposta fica na conversa, sem fechar o painel */

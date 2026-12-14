@@ -325,3 +325,80 @@ html,body{font-family:"Inter Variable","SF Pro Display","SF Pro Text",-apple-sys
 .rs-graf .col-graf{flex:1;display:flex;flex-direction:column;justify-content:flex-end}
 
 .rs-li{width:100%}
+
+/* =====================================================================
+   Painel inicial (ilha aberta): widgets do iPhone + Central de Controle
+   ===================================================================== */
+.ph2{display:flex;flex-direction:column;gap:12px;height:100%;padding:13px 16px 14px}
+.ph2-top{display:flex;align-items:center;gap:8px;font-size:13px;min-height:24px}
+.ph2-top>b{font-weight:600;letter-spacing:-.01em}
+.ph2-h{color:var(--ap-t2);font-variant-numeric:tabular-nums}
+.ph2-chip{display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 10px;border-radius:12px;background:rgba(118,118,128,.24);font-size:12px;font-weight:500;color:var(--ap-t1);max-width:200px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-left:4px}
+.ph2-chip svg{width:11px;height:11px;flex:none;color:var(--ap-t2)}
+.ph2-chip:hover{background:rgba(118,118,128,.36)}
+.ph2-chip.on{background:color-mix(in srgb,var(--acc) 24%,transparent)}
+.ph2-mais,.ph2-upd{font-size:12.5px;font-weight:500;color:var(--ap-t2);padding:3px 8px;border-radius:8px}
+.ph2-mais:hover{background:rgba(255,255,255,.07);color:#fff}
+.ph2-upd{display:inline-flex;align-items:center;gap:5px;color:var(--acc)}.ph2-upd svg{width:12px;height:12px}
+
+.ph2-grid{flex:1;min-height:0;display:grid;grid-template-columns:170px minmax(0,1fr) 112px;gap:10px}
+.w2{position:relative;border-radius:22px;background:var(--ap-c1);overflow:hidden;min-height:0;text-align:left}
+button.w2{transition:background .2s,transform .3s var(--ap-mola)}
+button.w2:hover{background:#232325}button.w2:active{transform:scale(.97)}
+.w2-t{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;font-weight:600;white-space:nowrap}
+.w2-t svg{width:13px;height:13px;flex:none;stroke-width:2.2}
+
+/* SLA */
+.w2-sla{display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:11px 10px 12px}
+.w2-sla .w2-t{align-self:flex-start;padding-left:4px}
+.w2-anel{display:grid;place-items:center}.w2-anel>*{grid-area:1/1}
+.w2-av{display:flex;flex-direction:column;align-items:center;line-height:1.05}
+.w2-av b{font-size:21px;font-weight:700;letter-spacing:-.035em;font-variant-numeric:tabular-nums}
+.w2-av small{font-size:10px;color:var(--ap-t2);margin-top:2px}
+.w2-pe{font-size:11px;font-weight:600;padding:3px 9px;border-radius:99px}
+.w2-pe.no{background:rgba(255,69,58,.16);color:#ff6961}.w2-pe.ok{background:rgba(48,209,88,.16);color:var(--ap-green)}
+
+/* Tocando agora */
+.w2-mus{color:#fff}
+.w2-bg{position:absolute;inset:-40px;width:calc(100% + 80px);height:calc(100% + 80px);object-fit:cover;filter:blur(34px) saturate(1.5) brightness(.5)}
+.w2-mus::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.05),rgba(0,0,0,.35));pointer-events:none}
+.w2-mus-in{position:relative;z-index:1;display:flex;flex-direction:column;justify-content:space-between;height:100%;padding:14px 16px 12px}
+.w2-mus-top{display:flex;align-items:center;gap:12px;min-width:0}
+.w2-mus-top .capa{border-radius:12px;box-shadow:0 8px 20px rgba(0,0,0,.45);flex:none}
+.w2-mus-tx{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.25}
+.w2-mus-tx b{font-size:15px;font-weight:600;letter-spacing:-.01em}
+.w2-mus-tx small{font-size:13px;color:rgba(255,255,255,.62)}
+.w2-app{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;color:rgba(255,255,255,.75);align-self:flex-start}
+.w2-app:hover{background:rgba(255,255,255,.14);color:#fff}.w2-app svg{width:14px;height:14px}
+.w2-prog{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:9px;font-size:10.5px;color:rgba(255,255,255,.6);font-variant-numeric:tabular-nums}
+.w2-prog .trilha{margin:0;background:rgba(255,255,255,.22)}
+.w2-prog .trilha b{background:#fff}
+.w2-ctl{display:flex;align-items:center;justify-content:center;gap:22px}
+.w2-ctl .mbt{width:34px;height:34px;color:#fff}
+.w2-ctl .mbt svg{width:18px;height:18px}
+.w2-play{width:42px!important;height:42px!important;border-radius:50%;background:#fff!important;color:#000!important}
+.w2-play svg{width:17px!important;height:17px!important}
+
+/* sem música: quatro mini widgets */
+.w2-ks{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:1px;background:var(--ap-sep);padding:0}
+.w2-k{display:flex;flex-direction:column;justify-content:center;gap:2px;padding:10px 14px;background:var(--ap-c1);text-align:left;transition:background .2s}
+.w2-k:hover{background:#232325}
+.w2-k b{font-size:20px;font-weight:700;letter-spacing:-.03em;font-variant-numeric:tabular-nums;line-height:1.15}
+.w2-k small{font-size:10.5px;color:var(--ap-t2)}
+
+/* Central de Controle */
+.ph2-cc{display:grid;grid-template-columns:repeat(2,50px);grid-auto-rows:50px;gap:10px;align-content:center;justify-content:end}
+.cc{width:50px;height:50px;border-radius:50%;display:grid;place-items:center;background:rgba(118,118,128,.26);color:#fff;transition:background .2s,transform .3s var(--ap-mola)}
+.cc svg{width:19px;height:19px;stroke-width:1.9}
+.cc:hover{background:rgba(118,118,128,.4)}
+.cc:active{transform:scale(.9);background:#fff;color:#000}
+
+/* campo de pergunta: busca do iOS */
+.ph2-in{display:flex;align-items:center;gap:9px;height:40px;padding:0 5px 0 13px;border-radius:13px;background:rgba(118,118,128,.24);color:var(--ap-t2);position:relative}
+.ph2-in>svg{width:15px;height:15px;flex:none}
+.ph2-in input{flex:1;min-width:0;background:none;border:0;outline:0;color:#fff;font:inherit;font-size:14px}
+.ph2-in input::placeholder{color:var(--ap-t2)}
+.ph2-env{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--acc);color:#000;flex:none;opacity:.35;transition:opacity .2s,transform .3s var(--ap-mola)}
+.ph2-env svg{width:14px;height:14px}
+.ph2-in:focus-within .ph2-env{opacity:1}
+.ph2-env:active{transform:scale(.9)}
