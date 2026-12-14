@@ -1,1 +1,1 @@
-Visual novo: ilha discreta com carinha, painel inicial compacto (SLA, música, atalhos e caixa para pedir), tela completa com menu lateral, conversa que responde dentro do painel e escolha de monitor (ou uma ilha em cada monitor).
+Notificações do Windows na ilha, com o ícone do app que mandou, botão "Abrir" e lista no painel; os balões do canto do Windows ficam escondidos (só na ilha). Carinha dorme depois de 30 segundos parada, 6 estilos de olhinhos e 5 estilos de bolinha.

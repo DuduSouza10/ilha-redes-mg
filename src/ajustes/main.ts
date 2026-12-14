@@ -8,7 +8,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { eu, pode } from "../redes/cliente";
 import type { Perfil } from "../redes/site/types";
 import type { Chave } from "../redes/indicadores";
-import { lerCfg, gravarCfg, PADRAO, ACC, ATALHOS, NOMES, LOOKS, SITE, type Cfg } from "../comum/config";
+import { lerCfg, gravarCfg, PADRAO, ACC, ATALHOS, NOMES, LOOKS, SITE, OLHOS, BOLINHAS, type Cfg } from "../comum/config";
 
 /* Janela de configurações: cada mudança é salva na hora e avisada à ilha, que se ajusta sozinha. */
 
@@ -52,6 +52,7 @@ const FMTS: Record<string, (v: number) => string> = {
   bannerSeg: (v) => v + " s",
   fechaSeg: (v) => v + " s",
   intervalo: (v) => v + " min",
+  dormirSeg: (v) => (v < 60 ? v + " s" : Math.floor(v / 60) + " min" + (v % 60 ? " " + (v % 60) + " s" : "")),
 };
 
 /* ---------- seções ---------- */
@@ -74,6 +75,8 @@ function aparencia() {
   return `<div class="grupo">Ilha</div>
   ${seg("forma", "Formato", "Notch colado no topo da tela ou pílula flutuante", [["notch", "Notch"], ["pilula", "Pílula"]])}
   ${seg("look", "Estilo", "", (Object.keys(LOOKS) as Cfg["look"][]).map((k) => [k, LOOKS[k]]))}
+  ${seg("olhos", "Olhinhos", "A carinha da ilha, do painel e da bolinha", OLHOS.map(([v, n]) => [v, n]))}
+  ${seg("bolinha", "Bolinha", "Como a ilha fica no canto depois de dois cliques", BOLINHAS.map(([v, n]) => [v, n]))}
   ${lin("Cor de destaque", "Usada nos detalhes, gráficos e no visualizer", `<span class="cores">${ACC.map((c) => `<button class="${cfg.acc === c ? "on" : ""}" data-cor="${c}" style="background:${c}" aria-label="Cor ${c}"></button>`).join("")}</span>`)}
   ${sl("escala", "Tamanho", "Do compacto ao grande", 0.8, 1.3, 0.05, FMTS.escala)}
   <div class="grupo">Monitor</div>
@@ -88,7 +91,8 @@ function widgets() {
   return `<div class="grupo">Indicadores do Redes</div>
   <div class="lin" style="display:block"><div class="tx"><b>Mostrar na ilha</b><small>Só aparecem os que o seu cargo pode ver no site</small></div><div class="tags">${ind}</div></div>
   <div class="grupo">Ilha parada</div>
-  ${sw("dormir", "Carinha dormindo", "Depois de 3 minutos sem nada acontecendo a ilha fecha os olhos; passe o mouse para acordar")}
+  ${sw("dormir", "Carinha dormindo", "Sem nada acontecendo, a ilha fecha os olhos; passe o mouse para acordar")}
+  ${sl("dormirSeg", "Dormir depois de", "Tempo sem atividade até os olhinhos fecharem", 10, 300, 5, FMTS.dormirSeg)}
   <div class="lin" style="display:block"><div class="tx"><b>Informações em rodízio</b><small>O que passa no lado direito da ilha recolhida</small></div><div class="tags">${par}</div></div>`;
 }
 function player() {

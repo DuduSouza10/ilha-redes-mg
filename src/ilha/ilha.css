@@ -351,3 +351,36 @@ button.cd:hover::after{opacity:1}button.cd:hover{border-color:color-mix(in srgb,
 .sw2{width:40px;height:23px;border-radius:99px;background:var(--sf);border:1px solid var(--ln);position:relative;flex:none;transition:background .25s}
 .sw2 i{position:absolute;top:2px;left:2px;width:17px;height:17px;border-radius:50%;background:#bbb;transition:transform .25s,background .25s}
 .sw2.on{background:var(--acc)}.sw2.on i{transform:translateX(17px);background:#111}
+
+/* estilos dos olhinhos (vale para a carinha da ilha, do painel e da bolinha) */
+.rosto{--u:1}.rosto.sm{--u:1.18}.rosto.lg{--u:1.75}.rosto.gg{--u:3.4}.rosto.bb{--u:2.3}
+[data-olhos=redondos] .rosto i{width:calc(3.4px*var(--u));height:calc(3.4px*var(--u));border-radius:50%}
+[data-olhos=fofos] .rosto i{width:calc(5px*var(--u));height:calc(3px*var(--u));background:none;border:calc(1.4px*var(--u)) solid #0a0a0b;border-bottom:0;border-radius:99px 99px 0 0;margin-top:calc(-1px*var(--u))}
+[data-olhos=pixel] .rosto{border-radius:28%}
+[data-olhos=pixel] .rosto i{width:calc(3px*var(--u));height:calc(3px*var(--u));border-radius:0}
+[data-olhos=anime] .rosto i{width:calc(4px*var(--u));height:calc(5.4px*var(--u));border-radius:50%;background:radial-gradient(circle at 34% 28%,#fff 0 20%,#0a0a0b 24%)}
+[data-olhos=piscadinha] .rosto i:last-child{width:calc(4.6px*var(--u));height:calc(2.6px*var(--u));background:none;border:calc(1.3px*var(--u)) solid #0a0a0b;border-top:0;border-radius:0 0 99px 99px;animation:none}
+/* olhos fechados (dormindo) combinando com o estilo */
+[data-olhos=pixel] .olhos i{border:0;border-radius:0;height:4px;width:22px;background:#7a7f88}
+[data-olhos=fofos] .olhos i{width:22px;height:10px}
+[data-olhos=anime] .olhos i{width:28px;border-width:3px;box-shadow:0 3px 0 -1px #5b5f68}
+[data-olhos=redondos] .olhos i{width:20px;height:10px}
+
+/* bolinha: carinha */
+.rosto.bb{width:40px;height:40px;gap:calc(3px*var(--u));background:#ececef;box-shadow:0 0 0 2px var(--cor),0 0 14px color-mix(in srgb,var(--cor) 45%,transparent)}
+#isl.dorme .rosto.bb i{height:calc(1.3px*var(--u))!important;width:calc(4.6px*var(--u))!important;background:#0a0a0b!important;border:0!important;border-radius:2px!important;animation:none}
+#isl.dorme .bol::after{content:"z";position:absolute;right:5px;top:3px;font-size:10px;font-weight:700;color:#8b8b93;animation:zz 2.6s ease-in-out infinite}
+.bb-nota{position:absolute;right:2px;bottom:2px;width:16px;height:16px;border-radius:50%;background:var(--mc);color:#111;display:grid;place-items:center}
+.bb-nota svg{width:9px;height:9px}
+/* bolinha: orbe */
+.orbe{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle at 32% 28%,color-mix(in srgb,var(--cor) 35%,#fff) 0,var(--cor) 45%,color-mix(in srgb,var(--cor) 55%,#000) 100%);box-shadow:0 0 16px color-mix(in srgb,var(--cor) 60%,transparent);animation:orbe 3.2s ease-in-out infinite}
+.orbe b{font-size:12.5px;font-weight:800;color:#111;font-variant-numeric:tabular-nums}
+@keyframes orbe{50%{box-shadow:0 0 24px color-mix(in srgb,var(--cor) 80%,transparent);transform:scale(1.04)}}
+/* bolinha: só o número */
+.bol-num{font-size:17px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.5px}
+.bol-num small{font-size:9px;font-weight:700;opacity:.8}
+/* bolinha: pontinho */
+.bol-ponto{width:12px;height:12px;border-radius:50%;background:var(--cor);box-shadow:0 0 0 0 color-mix(in srgb,var(--cor) 60%,transparent);animation:pulso 2s infinite}
+@keyframes pulso{70%{box-shadow:0 0 0 9px transparent}100%{box-shadow:0 0 0 0 transparent}}
+/* prévia na aba Aparência */
+.pv-rosto{display:inline-flex;margin-right:7px;vertical-align:middle}

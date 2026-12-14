@@ -11,7 +11,7 @@ import { eu, sair, pode } from "../redes/cliente";
 import { lerFoto, total, grupos, porBase, desc, CHAVES, type Chave, type Foto, type Ind } from "../redes/indicadores";
 import { situacaoDe, type Rastreio } from "../redes/site/rastreio";
 import type { Perfil } from "../redes/site/types";
-import { lerCfg, gravarCfg, PADRAO, LOOKS, ACC, EASE, ZOOM, CORES, SITE, type Cfg } from "../comum/config";
+import { lerCfg, gravarCfg, PADRAO, LOOKS, ACC, EASE, ZOOM, CORES, SITE, OLHOS, BOLINHAS, type Cfg } from "../comum/config";
 
 /* A janela da ilha cobre a área de trabalho inteira e é transparente. A ilha anda e muda de
    tamanho só com CSS (nada de redimensionar janela no meio da animação, que era o que travava).
@@ -100,6 +100,7 @@ function applyCfg() {
   const r = document.documentElement.style;
   r.setProperty("--acc", cfg.acc); r.setProperty("--ez", EASE[cfg.ease][0]); r.setProperty("--dur", EASE[cfg.ease][1]);
   isl.dataset.look = cfg.look; (isl.style as any).zoom = String(k_());
+  isl.dataset.olhos = cfg.olhos; isl.dataset.bol = cfg.bolinha; bolKey = "";
   isl.classList.toggle("sem-barra", !cfg.barra); isl.classList.toggle("capa-fixa", !cfg.capaGira);
   CORES.sla = cfg.acc;
 }
@@ -141,7 +142,7 @@ setInterval(async () => {
 function dims(s: string): [number, number, number] {
   const k = k_(), sw = (innerWidth - 40) / k, sh = (innerHeight - 40) / k;
   const m: Record<string, [number, number, number]> = {
-    idle: temMusica() && mid!.tocando ? [370, 42, 21] : [isl.classList.contains("dorme") ? 200 : 226, 38, 19], bolha: [54, 54, 27],
+    idle: temMusica() && mid!.tocando ? [370, 42, 21] : [isl.classList.contains("dorme") ? 200 : 226, 38, 19], bolha: cfg.bolinha === "ponto" ? [38, 38, 19] : [54, 54, 27],
     listen: [470, 50, 25], think: [280, 50, 25], reply: [490, 50, 25],
     ind: [480, 304, 32], sum: [Math.max(320, inds().length * 118 + 32), 178, 32], fx: [490, 240, 32],
     pkg: [480, 252, 32], alert: [470, 100, 30], notif: [480, 104, 30], upd: [470, 114, 30], music: [470, 192, 34],
@@ -171,6 +172,7 @@ isl.addEventListener("transitionend", (e) => { if (e.target === isl) { clearTime
 function go(s: string, view?: string) {
   if (mudo && s !== "panel") return;
   S = s; clearTimeout(autoT); fechaMs = 0; isl.dataset.s = s;
+  if (s !== "idle" && s !== "bolha") { ultimaAcao = Date.now(); isl.classList.remove("dorme"); }
   if (s !== "alert") isl.classList.remove("bad");
   const k = k_(), t = alvo(s);
   isl.style.left = t.x / k + "px"; isl.style.top = t.y / k + "px";
@@ -192,6 +194,7 @@ function go(s: string, view?: string) {
   if (s === "home") setTimeout(() => { win.setFocus(); document.querySelector<HTMLInputElement>("#q2")?.focus(); }, 80);
   if (s === "panel") win.setFocus();
 }
+let ultimaAcao = Date.now();
 /* "mudo": respostas aparecem só na conversa do painel, sem a ilha trocar de tela */
 let mudo = false;
 function dyn(s: string, html: string) { if (mudo) return; slot ^= 1; const el = isl.querySelector(`[data-v=d${slot}]`)!; el.innerHTML = html; go(s, "d" + slot); }
@@ -369,23 +372,32 @@ function idle(reset?: boolean) {
   r.innerHTML = opts.length ? opts[live % opts.length] : "";
 }
 setInterval(() => { if (S === "idle") { live++; idle(); } }, 4500);
-/* a ilha "dorme" depois de 3 minutos sem nada acontecendo e acorda quando o mouse passa por ela */
-let ultimaAcao = Date.now();
+/* a ilha "dorme" depois de alguns segundos sem nada acontecendo (30 s por padrão) e acorda quando o mouse passa por ela */
 const acordar = () => { ultimaAcao = Date.now(); if (isl.classList.contains("dorme")) { isl.classList.remove("dorme"); if (S === "idle") go("idle"); } };
 setInterval(() => {
-  const dorme = !!cfg.dormir && S === "idle" && !(temMusica() && mid!.tocando) && Date.now() - ultimaAcao > 180000;
+  const parada = S === "idle" || (S === "bolha" && cfg.bolinha === "rosto");
+  const dorme = !!cfg.dormir && parada && !(temMusica() && mid!.tocando) && Date.now() - ultimaAcao > Math.max(5, Number(cfg.dormirSeg) || 30) * 1000;
   if (dorme !== isl.classList.contains("dorme")) { isl.classList.toggle("dorme", dorme); if (S === "idle") go("idle"); }
-}, 10000);
+}, 1000);
 isl.addEventListener("mouseenter", acordar);
 addEventListener("keydown", acordar);
 let bolKey = "";
 function bolha() {
   const s = ind("sla"), v = s ? total(s) : null;
   const tocando = temMusica() && !!mid?.titulo;
-  const key = tocando ? "m" + capaAtual.length + capaAtual.slice(-32) : "s" + (v == null ? "" : v.toFixed(1)) + (s?.meta ?? "");
+  const est = cfg.bolinha;
+  const key = est + (tocando && est !== "rosto" ? "m" + capaAtual.length + capaAtual.slice(-32) : "s" + (v == null ? "" : v.toFixed(1)) + (s?.meta ?? ""));
   if (key === bolKey) return;
   bolKey = key;
-  $("#bol").innerHTML = tocando ? `${capaHtml(40, "redonda")}` : s ? `${anel(v, s.meta, 46, baixo(s, v) ? "var(--red)" : "var(--acc)", 5)}<span class="bol-v">${v == null ? "—" : Math.round(v)}</span>` : `<span class="dot" style="width:12px;height:12px"></span>`;
+  const cor = s && baixo(s, v) ? "var(--red)" : "var(--acc)", num = v == null ? "—" : String(Math.round(v));
+  let h: string;
+  if (tocando && est !== "rosto") h = capaHtml(est === "ponto" ? 30 : 40, "redonda");
+  else if (est === "rosto") h = `<span class="rosto bb" style="--cor:${cor}"><i></i><i></i></span>${tocando ? `<span class="bb-nota">${IC.music}</span>` : ""}`;
+  else if (est === "orbe") h = `<span class="orbe" style="--cor:${cor}"><b>${s ? num : ""}</b></span>`;
+  else if (est === "numero") h = `<span class="bol-num" style="color:${cor}">${s ? num : "•"}<small>${s ? "%" : ""}</small></span>`;
+  else if (est === "ponto") h = `<span class="bol-ponto" style="--cor:${cor}"></span>`;
+  else h = s ? `${anel(v, s.meta, 46, cor, 5)}<span class="bol-v">${num}</span>` : `<span class="dot" style="width:12px;height:12px"></span>`;
+  $("#bol").innerHTML = h;
 }
 
 /* ---------- cards de indicadores ---------- */
@@ -776,7 +788,10 @@ function listaPkg() {
 }
 function vLook() {
   const opt = (key: keyof Cfg, list: [string, string, string?][]) => `<div class="opt">${list.map(([v, n, pv]) => `<button class="${String(cfg[key]) === v ? "on" : ""}" data-cfg="${key}:${v}">${pv || ""}${n}</button>`).join("")}</div>`;
+  const pvOlho = (o: string) => `<span class="pv-rosto" data-olhos="${o}"><span class="rosto lg"><i></i><i></i></span></span>`;
   return `<h2>Aparência</h2><p class="sub">Muda na hora e fica salvo</p>
+ <h3>Olhinhos</h3>${opt("olhos", OLHOS.map(([v, n]) => [v, n, pvOlho(v)]))}
+ <h3>Bolinha (dois cliques na ilha)</h3>${opt("bolinha", BOLINHAS.map(([v, n]) => [v, n]))}
  <h3>Estilo da ilha</h3>${opt("look", [["grafite", "Grafite", '<span class="pv" style="background:#050506;box-shadow:0 0 0 1px #333"></span>'], ["vidro", "Vidro", '<span class="pv" style="background:linear-gradient(rgba(255,255,255,.25),rgba(255,255,255,.25)),linear-gradient(90deg,#8a4f9c,#e07a8a);box-shadow:inset 0 0 0 1px rgba(255,255,255,.5)"></span>'], ["neon", "Neon", `<span class="pv" style="background:#050506;box-shadow:0 0 0 1.5px ${cfg.acc},0 0 10px ${cfg.acc}"></span>`], ["aurora", "Aurora", '<span class="pv" style="background:linear-gradient(90deg,#ff6bb5,#b18cff,#4de8ff,#b8f34a)"></span>'], ["claro", "Claro", '<span class="pv" style="background:#fbfbfd;box-shadow:0 0 0 1px #ccc"></span>']])}
  <h3>Cor de destaque</h3><div class="sw">${ACC.map((c) => `<button class="${cfg.acc === c ? "on" : ""}" data-cfg="acc:${c}" style="background:${c}" aria-label="Cor ${c}"></button>`).join("")}</div>
  <h3>Tamanho</h3>${opt("escala", [["0.88", "Compacta"], ["1", "Normal"], ["1.14", "Grande"]])}

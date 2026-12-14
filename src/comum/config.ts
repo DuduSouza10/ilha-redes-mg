@@ -43,13 +43,19 @@ export type Cfg = {
   notifs: boolean;
   /** esconde os balões do canto do Windows (as notificações ficam só na ilha) */
   semBalao: boolean;
+  /** depois de quantos segundos sem atividade a carinha dorme */
+  dormirSeg: number;
+  /** estilo dos olhinhos da carinha */
+  olhos: "pilula" | "redondos" | "fofos" | "pixel" | "anime" | "piscadinha";
+  /** como fica a bolinha do canto */
+  bolinha: "anel" | "rosto" | "orbe" | "numero" | "ponto";
 };
 
 export const PADRAO: Cfg = {
   look: "grafite", acc: "#f5a524", size: "n", pos: "center", ease: "elastica",
   ativos: ["sla", "semmov", "entregas", "backlog", "coletas"],
   atalho: "CommandOrControl+Shift+Space", alertas: true, intervalo: 5, configurado: false, apelido: "", player: true,
-  escala: 1, vizSens: 1, barra: true, banner: true, bannerSeg: 9, fechaSeg: 3, capaGira: true, parada: ["hora", "sla", "backlog", "semmov"], forma: "notch", dormir: true, corAlbum: true, monitor: "principal", notifs: true, semBalao: true,
+  escala: 1, vizSens: 1, barra: true, banner: true, bannerSeg: 9, fechaSeg: 3, capaGira: true, parada: ["hora", "sla", "backlog", "semmov"], forma: "notch", dormir: true, corAlbum: true, monitor: "principal", notifs: true, semBalao: true, dormirSeg: 30, olhos: "pilula", bolinha: "anel",
 };
 
 const CHAVE = "ilha-cfg";
@@ -58,6 +64,8 @@ export function lerCfg(): Cfg {
 }
 export function gravarCfg(c: Cfg) { try { localStorage.setItem(CHAVE, JSON.stringify(c)); } catch { /* sem espaço */ } }
 
+export const OLHOS: [Cfg["olhos"], string][] = [["pilula", "Pílula"], ["redondos", "Redondos"], ["fofos", "Felizes"], ["pixel", "Pixel"], ["anime", "Brilhantes"], ["piscadinha", "Piscadinha"]];
+export const BOLINHAS: [Cfg["bolinha"], string][] = [["anel", "Anel do SLA"], ["rosto", "Carinha"], ["orbe", "Orbe"], ["numero", "Só o número"], ["ponto", "Pontinho"]];
 export const LOOKS: Record<Cfg["look"], string> = { grafite: "Grafite", vidro: "Vidro", neon: "Neon", aurora: "Aurora", claro: "Claro" };
 export const ACC = ["#f5a524", "#b8f34a", "#4de8ff", "#ff6bb5", "#b18cff", "#f2f2f2"];
 export const EASE: Record<Cfg["ease"], [string, string]> = {
