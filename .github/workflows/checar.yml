@@ -1,0 +1,38 @@
+name: Checar no Windows
+
+# Compila (sem gerar instalador) em qualquer ramo que não seja a main,
+# para pegar erro de código do Windows antes de lançar versão.
+on:
+  push:
+    branches-ignore: [main]
+
+jobs:
+  checar:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            ./src-tauri -> target
+            ./instalador/src-tauri -> target
+      - run: npm ci
+      - run: npm run build
+      - run: npx vite build --config instalador/vite.config.ts
+      - name: Rust da ilha
+        shell: pwsh
+        run: |
+          cargo check --manifest-path src-tauri/Cargo.toml --message-format=short 2>&1 | Tee-Object -Variable saida
+          $saida | Where-Object { $_ -match "error|warning" } | ForEach-Object { Write-Output "::warning::$_" }
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: Rust do instalador
+        shell: pwsh
+        run: |
+          cargo check --manifest-path instalador/src-tauri/Cargo.toml --message-format=short 2>&1 | Tee-Object -Variable saida
+          $saida | Where-Object { $_ -match "error|warning" } | ForEach-Object { Write-Output "::warning::$_" }
+          if ($LASTEXITCODE -ne 0) { exit 1 }

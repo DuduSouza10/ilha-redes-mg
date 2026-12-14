@@ -15,12 +15,16 @@ export type Cfg = {
   /** minutos entre leituras do Redes */
   intervalo: number;
   configurado: boolean;
+  /** como a ilha chama a pessoa */
+  apelido: string;
+  /** mostrar o que está tocando no Windows */
+  player: boolean;
 };
 
 export const PADRAO: Cfg = {
   look: "grafite", acc: "#b8f34a", size: "n", pos: "center", ease: "elastica",
   ativos: ["sla", "semmov", "entregas", "backlog", "coletas"],
-  atalho: "CommandOrControl+Shift+Space", alertas: true, intervalo: 5, configurado: false,
+  atalho: "CommandOrControl+Shift+Space", alertas: true, intervalo: 5, configurado: false, apelido: "", player: true,
 };
 
 const CHAVE = "ilha-cfg";
