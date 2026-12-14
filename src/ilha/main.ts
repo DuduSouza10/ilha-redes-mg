@@ -1,3 +1,4 @@
+import "@fontsource-variable/inter";
 import { getCurrentWindow, currentMonitor, availableMonitors, primaryMonitor, LogicalSize, LogicalPosition, type Monitor } from "@tauri-apps/api/window";
 import { listen, emit } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
@@ -173,7 +174,6 @@ function applyCfg() {
   isl.style.setProperty("--satk", String(Math.min(2.6, Math.max(0.7, Number(cfg.satLarg) || 1))));
   isl.dataset.olhos = cfg.olhos; isl.dataset.bol = cfg.bolinha; bolKey = "";
   isl.classList.toggle("sem-barra", !cfg.barra); isl.classList.toggle("capa-fixa", !cfg.capaGira);
-  CORES.sla = cfg.acc;
 }
 
 /** área de trabalho (sem a barra de tarefas) de um monitor, em px lógicos */
@@ -808,7 +808,7 @@ function vVisao() {
     const dif = v != null && reg != null ? v - reg : null;
     const difTxt = dif == null ? "" : I.f === "pct" ? `${dif >= 0 ? "+" : "−"}${Math.abs(dif).toFixed(1).replace(".", ",")} p.p. vs regional` : "";
     return `<button class="cd vg-k" data-go="panel" data-tab="ind" data-ind="${I.key}" ${v0.tipo === "base" ? `data-dd="${esc(v0.nome)}"` : ""}>
-     <div class="row sb"><span class="row" style="gap:8px"><span class="w-ic" style="color:${CORES[I.key]}">${IC[I.key]}</span><b>${esc(I.nome)}</b></span>${pos ? `<span class="tag">${pos}º de ${lista.length}</span>` : ""}</div>
+     <div class="row sb"><span class="row" style="gap:8px"><span class="w-ic" style="color:${CORES[I.key]}">${IC[I.key]}</span><b style="color:${CORES[I.key]}">${esc(I.nome)}</b></span>${pos ? `<span class="tag">${pos}º de ${lista.length}</span>` : ""}</div>
      <div class="vg-v">${I.f === "pct" ? `<span class="vg-anel">${anel(v, I.meta, 74, lo ? "var(--red)" : "var(--acc)", 7)}</span>` : ""}<span><b style="color:${lo ? "#ff8a80" : "inherit"}">${fmt(I, v)}</b><small class="mu">${I.meta != null ? `meta ${FMT.pct(I.meta)} · ` : ""}regional ${fmt(I, reg)}</small>${difTxt ? `<small class="vg-dif ${(I.up ? dif! >= 0 : dif! <= 0) ? "ok" : "no"}">${difTxt}</small>` : ""}</span></div>
      ${fx && I.faixas ? `<div class="stk" style="margin:10px 0 6px">${fx.map((x, i) => `<i style="width:${(x / ft) * 100}%;background:${cor(i)}"></i>`).join("")}</div><div class="row" style="gap:8px;flex-wrap:wrap">${I.faixas.rotulos.map((r, i) => `<small class="row" style="gap:4px"><i style="width:7px;height:7px;border-radius:2px;background:${cor(i)}"></i>${esc(r)} <b>${FMT.int(fx[i])}</b></small>`).join("")}</div>` : ""}
     </button>`;
@@ -1280,7 +1280,9 @@ function panel() {
   track();
   if (tab === "notifs") naoLidas = 0;
   const pend = rems.filter((r) => !r.d).length;
-  const item = (on: boolean, ic: string, n: string, attr: string, extra = "") => `<button class="sbi ${on ? "on" : ""}" ${attr}><span class="sbi-ic">${ic}</span><span class="sbi-t">${n}</span>${extra}</button>`;
+  const TILE: Record<string, string> = { inicio: "#0a84ff", conversa: "#30d158", lembretes: "#ff9f0a", escopo: "#5e5ce6", pkg: "#ac8e68", musica: "#ff375f", notifs: "#ff453a", ajustes: "#8e8e93" };
+  const corDe = (attr: string) => { const ik = attr.match(/data-ind="(\w+)"/)?.[1]; if (ik) return CORES[ik as Chave]; const t = attr.match(/data-tab="(\w+)"/)?.[1] ?? (attr.includes("setup") ? "ajustes" : ""); return TILE[t] ?? "#8e8e93"; };
+  const item = (on: boolean, ic: string, n: string, attr: string, extra = "") => `<button class="sbi ${on ? "on" : ""}" ${attr}><span class="sbi-ic" style="--tile:${corDe(attr)}">${ic}</span><span class="sbi-t">${n}</span>${extra}</button>`;
   const L = inds();
   const nav = `<small class="sbg">Principal</small>
    ${item(tab === "inicio", IC.home, "Início", 'data-tab="inicio"')}
@@ -1336,18 +1338,18 @@ function vInicio() {
     if (hero) {
       const v = total(hero), cor = baixo(hero, v) ? "var(--red)" : "var(--acc)";
       const bs = porBase(hero).sort(desc), abaixo = hero.meta != null ? bs.filter((b) => baixo(hero, b.v)).length : 0;
-      esq = `<button class="cd pc hero2" data-tab="ind" data-ind="${hero.key}"><div class="row sb" style="width:100%"><span class="row" style="gap:8px"><span class="w-ic">${IC[hero.key]}</span><b>${esc(hero.nome)}</b></span><small class="mu">${esc(hero.periodo)}</small></div>
+      esq = `<button class="cd pc hero2" data-tab="ind" data-ind="${hero.key}"><div class="row sb" style="width:100%"><span class="row" style="gap:8px"><span class="w-ic" style="color:${CORES[hero.key]}">${IC[hero.key]}</span><b style="color:${CORES[hero.key]}">${esc(hero.nome)}</b></span><small class="mu">${esc(hero.periodo)}</small></div>
        ${hero.f === "pct" ? `<div class="anel-w" style="margin:14px 0 6px">${anel(v, hero.meta, 168, cor, 12)}<div class="anel-t"><span class="big" data-cu="${v ?? NaN}" data-f="${hero.f}" style="font-size:31px">—</span>${hero.meta != null ? `<small class="mu">meta ${FMT.pct(hero.meta)}</small>` : ""}</div></div>` : `<span class="big" data-cu="${v ?? NaN}" data-f="${hero.f}" style="font-size:48px;margin:30px 0">—</span>`}
        ${hero.meta != null ? `<p style="margin:4px 0 0"><span class="tag ${baixo(hero, v) ? "no" : "ok"}">${baixo(hero, v) ? "Abaixo da meta" : "Na meta"}</span> <span class="mu">${abaixo} de ${bs.length} unidades abaixo</span></p>` : ""}
-       ${hero.serie ? `<div style="width:100%;margin-top:12px">${spark(hero.serie.v, 34, "var(--acc)", hero.meta)}</div>` : ""}</button>`;
+       ${hero.serie ? `<div style="width:100%;margin-top:12px">${spark(hero.serie.v, 34, CORES[hero.key], hero.meta)}</div>` : ""}</button>`;
     } else esq = `<div class="cd pc"><div class="vazio" style="background:none">${carregando ? "Carregando os indicadores…" : escopoAtivo() ? "Nenhum indicador para essa escolha." : "Nenhum indicador disponível para o seu cargo."}</div></div>`;
   }
   const s = indC("sla"), bl = indC("backlog"), e = escopoAtivo();
   // o segundo card desce um nível conforme a escolha: regional → RMs, RM → supervisores, supervisor → bases
   const nivel: { t: string; l: { nome: string; v: number | null }[] } | null = !s || e?.tipo === "base" ? null : !e ? { t: "SLA por RM", l: grupos(s, "rm") } : e.tipo === "rm" ? { t: "SLA por supervisor", l: grupos(s, "sup") } : { t: "SLA por base", l: porBase(s) };
-  const cardRM = s && nivel ? (() => { const g = [...nivel.l].sort(desc).slice(0, 5); return `<button class="cd w" data-tab="ind" data-ind="sla"><div class="w-h"><span class="w-ic">${IC.sla}</span><b>${nivel.t}</b><span class="mu" style="margin-left:auto">↗</span></div>${g.map((r) => `<div class="w-l"><span class="ell">${esc(r.nome)}</span><span class="mb"><b style="width:${Math.max(3, r.v ?? 0)}%;background:${baixo(s, r.v) ? "var(--red)" : "var(--acc)"}"></b></span><b style="color:${baixo(s, r.v) ? "#ff8a80" : "inherit"}">${fmt(s, r.v)}</b></div>`).join("")}</button>`; })() : "";
-  const cardBL = bl && bl.faixas ? (() => { const f = bl.faixas.de(bl.soma(bl.linhas.map((l) => l.s))), t = f.reduce((a, c) => a + c, 0) || 1; const cor = (i: number) => FXC[Math.round((i / Math.max(1, f.length - 1)) * (FXC.length - 1))]; return `<button class="cd w" data-tab="ind" data-ind="backlog"><div class="w-h"><span class="w-ic">${IC.backlog}</span><b>Backlog por faixa</b><span class="mu" style="margin-left:auto">${FMT.int(total(bl))} retidos ↗</span></div><div class="stk" style="margin:10px 0 8px">${f.map((v, i) => `<i style="width:${(v / t) * 100}%;background:${cor(i)}"></i>`).join("")}</div><div class="row" style="gap:10px;flex-wrap:wrap">${bl.faixas.rotulos.map((r, i) => `<small class="row" style="gap:4px"><i style="width:8px;height:8px;border-radius:2px;background:${cor(i)}"></i>${esc(r)} <b>${FMT.int(f[i])}</b></small>`).join("")}</div></button>`; })() : "";
-  const kpis = L.filter((I) => I.key !== "sla").map((I) => { const v = total(I); return `<button class="cd k" data-tab="ind" data-ind="${I.key}"><span class="w-ic">${IC[I.key]}</span><span style="min-width:0"><small class="mu ell" style="display:block">${esc(I.nome)}</small><b data-cu="${v ?? NaN}" data-f="${I.f}">—</b></span></button>`; }).join("");
+  const cardRM = s && nivel ? (() => { const g = [...nivel.l].sort(desc).slice(0, 5); return `<button class="cd w" data-tab="ind" data-ind="sla"><div class="w-h"><span class="w-ic" style="color:${CORES.sla}">${IC.sla}</span><b style="color:${CORES.sla}">${nivel.t}</b><span class="mu" style="margin-left:auto">↗</span></div>${g.map((r) => `<div class="w-l"><span class="ell">${esc(r.nome)}</span><span class="mb"><b style="width:${Math.max(3, r.v ?? 0)}%;background:${baixo(s, r.v) ? "var(--red)" : "var(--acc)"}"></b></span><b style="color:${baixo(s, r.v) ? "#ff8a80" : "inherit"}">${fmt(s, r.v)}</b></div>`).join("")}</button>`; })() : "";
+  const cardBL = bl && bl.faixas ? (() => { const f = bl.faixas.de(bl.soma(bl.linhas.map((l) => l.s))), t = f.reduce((a, c) => a + c, 0) || 1; const cor = (i: number) => FXC[Math.round((i / Math.max(1, f.length - 1)) * (FXC.length - 1))]; return `<button class="cd w" data-tab="ind" data-ind="backlog"><div class="w-h"><span class="w-ic" style="color:${CORES.backlog}">${IC.backlog}</span><b style="color:${CORES.backlog}">Backlog por faixa</b><span class="mu" style="margin-left:auto">${FMT.int(total(bl))} retidos ↗</span></div><div class="stk" style="margin:10px 0 8px">${f.map((v, i) => `<i style="width:${(v / t) * 100}%;background:${cor(i)}"></i>`).join("")}</div><div class="row" style="gap:10px;flex-wrap:wrap">${bl.faixas.rotulos.map((r, i) => `<small class="row" style="gap:4px"><i style="width:8px;height:8px;border-radius:2px;background:${cor(i)}"></i>${esc(r)} <b>${FMT.int(f[i])}</b></small>`).join("")}</div></button>`; })() : "";
+  const kpis = L.filter((I) => I.key !== "sla").map((I) => { const v = total(I); return `<button class="cd k" data-tab="ind" data-ind="${I.key}"><span class="w-ic" style="color:${CORES[I.key]}">${IC[I.key]}</span><span style="min-width:0"><small class="mu ell" style="display:block">${esc(I.nome)}</small><b data-cu="${v ?? NaN}" data-f="${I.f}">—</b></span></button>`; }).join("");
   return `<div class="ola2"><h2>${saudacao()}, ${esc(nome())}</h2><small class="mu" style="text-transform:capitalize">${esc(hoje)} · ${esc(escopoNome())}</small><button class="esc-chip grande" data-act="escopo">${IC.filter}Ver dados de: <b>${esc(escopoNome(true))}</b> ▾</button></div>
   <div class="w-grid">${esq}<div class="w-col">${cardRM}${cardBL}</div></div>
   ${kpis ? `<div class="k-row">${kpis}</div>` : ""}

@@ -93,5 +93,6 @@ export const ATALHOS: [string, string][] = [
   ["CommandOrControl+Alt+I", "Ctrl + Alt + I"],
 ];
 export const NOMES: Record<Chave, string> = { sla: "SLA atual", semmov: "Sem movimentação", entregas: "Entregas", backlog: "Backlog geral", coletas: "Coletas pendentes" };
-export const CORES: Record<Chave, string> = { sla: "#b8f34a", semmov: "#ffd166", entregas: "#4de8ff", backlog: "#ff9f43", coletas: "#ff6bb5" };
+/* cores do sistema da Apple (modo escuro), uma por indicador, como no app Saúde */
+export const CORES: Record<Chave, string> = { sla: "#30d158", semmov: "#ff9f0a", entregas: "#0a84ff", backlog: "#bf5af2", coletas: "#ff375f" };
 export const SITE = "https://redes-mg.vercel.app";

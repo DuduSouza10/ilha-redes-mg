@@ -1,0 +1,207 @@
+/* =====================================================================
+   Visual no estilo Apple (macOS Sonoma / iOS 17, modo escuro).
+   Referências: Ajustes do Sistema (barra lateral com ícones em quadradinhos coloridos),
+   app Saúde (cards com título colorido, números grandes, gráficos em barras),
+   app Atividade (anéis com brilho), listas agrupadas e controles segmentados.
+   Este arquivo vem depois do ilha.css e só ajusta a aparência; nada de lógica aqui.
+   ===================================================================== */
+
+:root{
+  --ap-bg:#000;                         /* fundo do painel */
+  --ap-c1:#1c1c1e;                      /* card / célula */
+  --ap-c2:#2c2c2e;                      /* controles dentro do card */
+  --ap-c3:#3a3a3c;                      /* realce / hover */
+  --ap-sep:rgba(84,84,88,.42);          /* separador fino */
+  --ap-t1:#f5f5f7;                      /* texto principal */
+  --ap-t2:rgba(235,235,245,.6);         /* texto secundário */
+  --ap-t3:rgba(235,235,245,.32);        /* texto terciário */
+  --ap-red:#ff453a;--ap-green:#30d158;--ap-blue:#0a84ff;--ap-orange:#ff9f0a;--ap-purple:#bf5af2;--ap-pink:#ff375f;
+  --ap-mola:cubic-bezier(.32,.72,0,1);  /* a curva das animações do iOS */
+  --red:#ff453a;
+}
+html,body{font-family:"Inter Variable","SF Pro Display","SF Pro Text",-apple-system,"Segoe UI Variable Text",system-ui,sans-serif;font-feature-settings:"cv05","cv08","cv11","ss03","tnum" 0;-webkit-font-smoothing:antialiased;letter-spacing:-.006em}
+
+/* ---------- a ilha: preto puro como a Dynamic Island ---------- */
+#isl:not([data-look=claro]):not([data-look=vidro]){--ibg:#000;--fg:var(--ap-t1);--mu:var(--ap-t2);--sf:var(--ap-c1);--sf2:var(--ap-c2);--ln:rgba(255,255,255,.08)}
+#isl .casca{box-shadow:0 18px 50px rgba(0,0,0,.55),0 0 0 .5px rgba(255,255,255,.1)}
+#isl.notch .casca{box-shadow:0 18px 50px rgba(0,0,0,.55)}
+#isl .big{font-weight:700;letter-spacing:-.035em}
+
+/* ---------- painel (janela grande) ---------- */
+#isl[data-s=panel] .casca{background:var(--ap-bg);box-shadow:0 30px 80px rgba(0,0,0,.6),0 0 0 .5px rgba(255,255,255,.14)}
+.app{grid-template-columns:236px minmax(0,1fr)}
+
+/* barra lateral: material escuro, como no Finder/Ajustes */
+.sb2{background:linear-gradient(180deg,rgba(44,44,46,.55),rgba(28,28,30,.55));border-right:.5px solid rgba(255,255,255,.08);padding:16px 10px 12px;gap:1px}
+.sb-logo{padding:2px 8px 14px}
+.sb-logo b{font-size:15px;font-weight:700;letter-spacing:-.02em}
+.sbg{color:var(--ap-t3);font-size:11px;font-weight:600;letter-spacing:.01em;padding:14px 10px 5px}
+.sbi{height:32px;padding:0 8px!important;border-radius:8px;color:var(--ap-t1);font-size:13px;font-weight:500;gap:9px}
+.sbi:hover{background:rgba(255,255,255,.06)}
+.sbi.on{background:rgba(255,255,255,.12);color:#fff;font-weight:600}
+/* ícone em quadradinho colorido com símbolo branco (Ajustes do Sistema) */
+.sbi-ic{width:22px;height:22px;border-radius:6px;background:linear-gradient(180deg,color-mix(in srgb,var(--tile,#8e8e93) 100%,#fff 12%),var(--tile,#8e8e93));box-shadow:inset 0 .5px 0 rgba(255,255,255,.25),0 1px 2px rgba(0,0,0,.35);color:#fff!important}
+.sbi-ic svg{width:13px!important;height:13px!important;stroke-width:2}
+.sbi.on .sbi-ic{color:#fff!important}
+.sbi .sbn{background:var(--ap-red);color:#fff;font-weight:700;font-size:10.5px;font-style:normal;min-width:18px;height:18px;padding:0 5px;border-radius:9px;display:grid;place-items:center}
+.sbi .sbp{background:var(--ap-red)}
+.sb-esc{color:var(--ap-t2)!important;font-weight:500}
+.sb-mp{background:rgba(255,255,255,.06);border-radius:12px;padding:8px}
+
+/* barra de cima: campo de busca do macOS */
+.topo2{padding:14px 16px 8px 20px;gap:8px}
+.busca{background:rgba(118,118,128,.24);border:0;border-radius:9px;height:34px;padding:0 10px;color:var(--ap-t2)}
+.busca input{font-size:13.5px}
+.busca input::placeholder{color:var(--ap-t2)}
+.kbds kbd{background:rgba(255,255,255,.08);border:0;border-radius:4px;color:var(--ap-t2)}
+.tbb{height:32px;min-width:32px;border-radius:16px;color:var(--ap-t2)}
+.tbb:hover{background:rgba(255,255,255,.08);color:#fff}
+.tbb svg{width:17px;height:17px}
+.tb-st{color:var(--ap-t3)!important;font-size:11.5px}
+.dia-sel{height:32px;border:0;border-radius:9px;background:rgba(118,118,128,.24);font-weight:500}
+.dia-sel.on{background:color-mix(in srgb,var(--acc) 22%,transparent);color:#fff}
+
+/* conteúdo */
+.pm{padding:10px 24px 28px}
+.pm h2,.ola2 h2{font-size:28px;font-weight:700;letter-spacing:-.025em;line-height:1.15}
+.pm h3{font-size:17px;font-weight:600;letter-spacing:-.015em}
+.pm .sub{color:var(--ap-t2);font-size:13px}
+.mu{color:var(--ap-t2)}
+.ola2{margin:6px 0 18px}
+.ola2 small{color:var(--ap-t2);font-size:13px}
+
+/* voltar + caminho, como o botão "‹" do iOS */
+.nav{margin:0 0 14px}
+.nav .bk{background:none;border:0;color:var(--acc);font-weight:500;font-size:14px;padding:4px 8px 4px 2px;border-radius:8px}
+.nav .bk svg{width:15px;height:15px;stroke-width:2.4}
+.nav .bk:hover{background:rgba(255,255,255,.06);transform:none}
+.nav .cr{color:var(--ap-t3);font-size:12.5px}.nav .cr b{color:var(--ap-t2);font-weight:500}
+
+/* cards: células arredondadas sobre o preto (listas agrupadas do iOS) */
+#isl .cd{background:var(--ap-c1);border:0;border-radius:18px;box-shadow:none;transition:background .2s var(--ap-mola),transform .35s var(--ap-mola)}
+#isl button.cd:hover,#isl .cd.w:hover,#isl .vg-k:hover{background:#232325;transform:none}
+#isl button.cd:active{transform:scale(.985)}
+.w{padding:16px 18px;gap:8px}
+.w-h{font-size:13px;font-weight:600}
+/* cabeçalho do card como no app Saúde: ícone e título na cor do assunto */
+.w-ic{width:auto;height:auto;background:none!important;border-radius:0}
+.w-ic svg{width:15px;height:15px;stroke-width:2.1}
+.w-l{font-size:13px;padding:4px 0;border-bottom:.5px solid var(--ap-sep)}
+.w-l:last-child{border-bottom:0}
+.k{padding:14px 16px;gap:12px}
+.k b{font-size:22px;font-weight:700;letter-spacing:-.03em}
+.k small{font-size:12px}
+.w-grid,.k-row{gap:14px}
+
+/* número grande no herói do SLA */
+.hero2 .big,.pc .big{font-weight:700;letter-spacing:-.04em}
+
+/* ícones de indicador: quadradinho colorido com símbolo branco */
+#isl .ico{border-radius:8px;color:#fff;box-shadow:inset 0 .5px 0 rgba(255,255,255,.25)}
+#isl .ico svg{stroke-width:2}
+
+/* tags e selos */
+.tag{background:rgba(118,118,128,.24);color:var(--ap-t2);font-weight:600;font-size:11px;padding:3px 9px}
+.tag.ok{background:rgba(48,209,88,.16);color:var(--ap-green)}
+.tag.no{background:rgba(255,69,58,.16);color:#ff6961}
+
+/* botões: cápsulas do iOS */
+.btn{background:var(--acc);color:#000;font-weight:600;font-size:13px;padding:7px 16px;border-radius:99px;transition:transform .3s var(--ap-mola),filter .2s}
+.btn:hover{transform:none;filter:brightness(1.1)}.btn:active{transform:scale(.96)}
+.bt2{background:rgba(118,118,128,.24);color:var(--ap-t1);font-weight:500;font-size:13px;padding:7px 14px;border-radius:99px;transition:background .2s}
+.bt2:hover{background:rgba(118,118,128,.36)}
+.chip{background:rgba(118,118,128,.24);color:var(--ap-t1);font-weight:500;font-size:12.5px;padding:6px 13px}
+.chip:hover{background:rgba(118,118,128,.36)}
+
+/* controle segmentado do macOS: trilho cinza e "pílula" clara na opção escolhida */
+.seg,.seg2{display:inline-flex;flex-wrap:nowrap;gap:2px;padding:2px;border-radius:9px;background:rgba(118,118,128,.24);width:auto}
+.seg button,.seg2 button{height:28px;padding:0 14px;border-radius:7px;background:none;color:var(--ap-t1);font-weight:500;font-size:12.5px;transition:background .25s var(--ap-mola),box-shadow .25s}
+.seg button.on,.seg2 button.on{background:#636366;color:#fff;font-weight:600;box-shadow:0 3px 8px rgba(0,0,0,.28),0 0 0 .5px rgba(0,0,0,.04)}
+.seg2 button em{background:rgba(255,255,255,.12);color:var(--ap-t2)}
+.seg2 button.on em{background:rgba(255,255,255,.2);color:#fff}
+
+/* campos e filtros */
+.ctr select,.ctr input,.pin input,.esc-q{background:rgba(118,118,128,.24);border:0;border-radius:9px;height:32px;padding:0 11px;font-size:13px}
+.ev-busca{background:rgba(118,118,128,.24);border:0;border-radius:9px}
+
+/* linhas de ranking: lista agrupada com separador fino */
+#rk{background:var(--ap-c1);border-radius:16px;padding:4px 14px}
+.lr{padding:9px 0;border-bottom:.5px solid var(--ap-sep);font-size:13px}
+.lr:last-child{border-bottom:0}
+.lr .mb{height:6px;border-radius:3px;background:rgba(118,118,128,.24)}
+.lr .mb b{border-radius:3px}
+.li{background:var(--ap-c1);border-radius:14px;padding:11px 14px}
+
+/* gráfico de colunas no estilo do app Saúde */
+.col-area{border-bottom:.5px solid var(--ap-sep);background:repeating-linear-gradient(to top,transparent 0,transparent calc(25% - .5px),rgba(84,84,88,.28) calc(25% - .5px),rgba(84,84,88,.28) 25%)}
+.col b{border-radius:5px 5px 2px 2px;background:color-mix(in srgb,var(--c) 38%,transparent);max-width:30px}
+.col.ult b{background:var(--c);box-shadow:none}
+.col small{color:var(--ap-t3);font-size:10px;font-weight:500}
+.col.ult small{color:var(--ap-t1)}
+.col-eixo span{color:var(--ap-t3)}
+.col-delta{font-size:12px;font-weight:600;padding:3px 9px}
+.col-delta.ok{background:rgba(48,209,88,.16);color:var(--ap-green)}
+.col-delta.no{background:rgba(255,69,58,.16);color:#ff6961}
+.stk{height:8px;border-radius:4px;gap:2px}
+
+/* "Ver dados de" e visão geral */
+.ev-atual{background:var(--ap-c1);border:0;border-radius:20px}
+.ev-i{background:var(--ap-c1);border:0;border-radius:14px}
+.ev-i:hover{background:#232325;transform:none}
+.ev-i.on{background:color-mix(in srgb,var(--acc) 14%,var(--ap-c1));box-shadow:inset 0 0 0 1.5px var(--acc)}
+.ev-av{background:linear-gradient(180deg,#8e8e93,#636366);color:#fff;box-shadow:none}
+.ev-av.no{background:linear-gradient(180deg,#ff6961,#ff453a);color:#fff}
+.vg-k{border-radius:20px!important;padding:16px 18px!important}
+.vg-v b{font-size:30px;font-weight:700;letter-spacing:-.035em}
+.vg-tab{background:var(--ap-c1);border-radius:16px;padding:4px 6px;gap:0}
+.vg-tr{background:none;border-radius:0;border-bottom:.5px solid var(--ap-sep);padding:10px 10px}
+.vg-tr:last-child{border-bottom:0}
+.vg-tr:hover{background:rgba(255,255,255,.04)}
+.vg-th{border-bottom:.5px solid var(--ap-sep)}
+
+/* conversa: balões do iMessage */
+.chat .msg{border-radius:18px;font-size:13.5px;line-height:1.35;padding:8px 13px}
+.chat .msg.me{background:var(--ap-blue);color:#fff;border-bottom-right-radius:6px}
+.chat .msg.mx{background:#262628;color:var(--ap-t1);border-bottom-left-radius:6px}
+.ph-in{background:rgba(118,118,128,.18);border:0;border-radius:20px}
+.ph-env{border-radius:50%;width:30px;height:30px}
+
+/* sugestões da busca: menu do macOS */
+.sug{background:rgba(40,40,42,.98);border:.5px solid rgba(255,255,255,.14);border-radius:12px;box-shadow:0 18px 50px rgba(0,0,0,.6)}
+.sg{border-radius:7px;height:30px}
+.sg.on,.sg:hover{background:var(--ap-blue)}
+.sg.on small,.sg:hover small,.sg.on svg,.sg:hover svg{color:rgba(255,255,255,.8)!important}
+
+/* ---------- painel inicial (a ilha aberta) ---------- */
+.ph{padding:14px 18px 16px}
+.ph-top{font-size:13px}
+.ph-top b{font-weight:600}
+.ph-st,.ph-b{background:var(--ap-c1)}
+.ph-st:hover,.ph-b:hover{background:#232325}
+.ph-st b{font-size:18px;font-weight:700;letter-spacing:-.03em}
+.ph-b{border-radius:14px;border:0}
+.ph-b svg{color:#fff;background:var(--tile,var(--acc));padding:4px;width:24px!important;height:24px!important;border-radius:7px;box-shadow:inset 0 .5px 0 rgba(255,255,255,.25)}
+.ph-b:nth-child(1){--tile:var(--ap-blue)}.ph-b:nth-child(2){--tile:#ac8e68}.ph-b:nth-child(3){--tile:var(--ap-orange)}
+.ph-b:nth-child(4){--tile:var(--ap-green)}.ph-b:nth-child(5){--tile:var(--ap-pink)}.ph-b:nth-child(6){--tile:#8e8e93}
+.ph-b small{color:var(--ap-t2);font-size:9.5px;margin-top:2px}
+.ph-av b{font-weight:700;letter-spacing:-.03em}
+.ph-pill.no{background:rgba(255,69,58,.16);color:#ff6961}
+.ph-mus2{border:0;border-radius:20px}
+.esc-chip{background:rgba(118,118,128,.24);border:0;color:var(--ap-t1);font-weight:500}
+.esc-chip:hover{background:rgba(118,118,128,.36)}
+
+/* cartões do notch (indicador, lista, notificação…) */
+#isl .lr{font-size:12.5px}
+.nt-ic{border-radius:11px}
+
+/* rolagem fina, como no macOS */
+.pm,.ev-l{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.22) transparent}
+
+/* tema claro continua com as cores dele */
+#isl[data-look=claro] .cd,#isl[data-look=claro] #rk,#isl[data-look=claro] .vg-tab{background:#fff}
+#isl[data-look=claro][data-s=panel] .casca{background:#f2f2f7}
+#isl[data-look=claro] .sb2{background:rgba(255,255,255,.6)}
+#isl[data-look=claro] .sbi{color:#1d1d1f}
+#isl[data-look=claro] .sbi.on{background:rgba(0,0,0,.08);color:#000}
+/* anéis no estilo do app Atividade: trilho escuro da mesma cor */
+#isl .anel circle:first-child{stroke:rgba(118,118,128,.24)}
