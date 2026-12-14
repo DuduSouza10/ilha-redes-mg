@@ -1,1 +1,1 @@
-Música sem atraso: título, artista, play/pausa e capa chegam na hora (a capa vem logo depois, sem segurar o resto), e o visualizer não forma mais fila. Notch sem o quadrado no fundo: sombra e brilho por filtro saíram; o contorno do neon e do alerta é desenhado direto na borda e nas curvinhas.
+Sem movimentação conta só pacotes parados há 6 dias ou mais (faixas 6 a 7, 8 a 14 e 15+), em todos os lugares: notch, painel, cards e busca. Nos dias passados o histórico só separa a partir de 8 dias. Também: música sem atraso e notch sem o quadrado no fundo.

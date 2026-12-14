@@ -73,7 +73,7 @@ const IC: Record<string, string> = {
   pause: '<svg viewBox="0 0 16 16" fill="currentColor"><path d="M4 2.5h3v11H4zM9 2.5h3v11H9z"/></svg>',
 };
 const FXC = ["#7be0a0", "#c8e86a", "#ffd166", "#ffb347", "#ff7f50", "#ff5a4e"];
-const FXMIN: Partial<Record<Chave, number[]>> = { backlog: [0, 6, 8, 11, 16], semmov: [0, 2, 3, 4, 8, 15] };
+const FXMIN: Partial<Record<Chave, number[]>> = { backlog: [0, 6, 8, 11, 16], semmov: [6, 8, 15] };
 
 /* ---------- estado ---------- */
 let cfg: Cfg = lerCfg();

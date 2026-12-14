@@ -2,7 +2,7 @@ import { supabase, pode } from "./cliente";
 import type { Base, Perfil } from "./site/types";
 import { hojeBR, somarDias, diasEntre } from "./site/sla";
 import { buscarAtual, buscarCurvaAT, buscarDiasAT, juntarDiasAT, porDiaAT, montarAT, slaAT, totalAT, type SomaAT, type LinhaJmsAT } from "./site/slaAtual";
-import { montarSM, totalSM, FAIXAS, type ResumoSM, type SomaSM, type DiaSM } from "./site/semmov";
+import { montarSM, totalSM, type ResumoSM, type SomaSM, type DiaSM } from "./site/semmov";
 import { buscarEntregas, montarEN, totalEN, somaVaziaEN, type SomaEN } from "./site/entregas";
 import { buscarBacklog, montarBL, totalBL, retidosBL, PEDACOS_BL, somaVaziaBL, somarBL, type SomaBL } from "./site/backlog";
 import { buscarColetasBanco, montarCO, somarCO, totalCO, type SomaCO } from "./site/coletas";
@@ -88,19 +88,36 @@ async function sla(bases: Base[]): Promise<Ind<SomaAT>> {
   };
 }
 
+/* Sem movimentação conta só pacotes parados há 6 dias ou mais.
+   O resumo do site separa as faixas em 1, 2, 3, 4 a 7, 8 a 14 e 15+, então os 6 dias exatos vêm
+   da lista de pacotes (só os de 6 dias para cima, uns poucos milhares). Na soma, a faixa "6 a 7 dias"
+   fica no campo d4_7; as de 1 a 3 dias ficam zeradas. */
+const MIN_SM = 6;
+const FAIXAS_6 = { rotulos: ["6 a 7 dias", "8 a 14 dias", "15 dias ou mais"], de: (s: SomaSM) => [s.d4_7, s.d8_14, s.d15] };
 async function semmov(bases: Base[]): Promise<Ind<SomaSM>> {
-  const [r, c] = await Promise.all([
-    supabase.from("semmov_resumo").select("*"),
-    supabase.from("semmov_coletas").select("concluido_em").eq("atual", true).maybeSingle(),
-  ]);
-  if (r.error) throw r.error;
-  const { linhas } = montarSM(bases, (r.data ?? []) as ResumoSM[]);
+  const c = await supabase.from("semmov_coletas").select("id, concluido_em").eq("atual", true).maybeSingle();
+  if (c.error) throw c.error;
+  const porBase = new Map<string, ResumoSM>();
+  for (let de = 0; de < 200000; de += 1000) {
+    let q = supabase.from("semmov_pacotes").select("base_chave, base, dias").gte("dias", MIN_SM).order("pedido").range(de, de + 999);
+    if (c.data?.id != null) q = q.eq("coleta_id", c.data.id);
+    const { data, error } = await q;
+    if (error) throw error;
+    for (const p of (data ?? []) as { base_chave: string; base: string; dias: number }[]) {
+      const r = porBase.get(p.base_chave) ?? { base_chave: p.base_chave, base: p.base, total: 0, d1: 0, d2: 0, d3: 0, d4_7: 0, d8_14: 0, d15: 0, com_problema: 0, mais_antigo: null };
+      r.total++;
+      if (p.dias >= 15) r.d15++; else if (p.dias >= 8) r.d8_14++; else r.d4_7++;
+      porBase.set(p.base_chave, r);
+    }
+    if (!data || data.length < 1000) break;
+  }
+  const { linhas } = montarSM(bases, [...porBase.values()]);
   return {
-    key: "semmov", nome: "Sem movimentação", f: "int", meta: null, up: false, u: "pacotes",
-    periodo: "Agora", atualizado: (c.data?.concluido_em as string | undefined) ?? null,
-    linhas: linhas.map((l) => ({ ...und(l.base, l.base.nome), s: l })),
+    key: "semmov", nome: "Sem movimentação", f: "int", meta: null, up: false, u: "pacotes (6+ dias)",
+    periodo: "Agora · 6 dias ou mais", atualizado: (c.data?.concluido_em as string | undefined) ?? null,
+    linhas: linhas.filter((l) => l.total > 0).map((l) => ({ ...und(l.base, l.base.nome), s: l })),
     val: (s) => s.total, soma: totalSM, serie: null,
-    faixas: { rotulos: FAIXAS.map((f) => f.rotulo), de: (s) => FAIXAS.map((f) => s[f.k]) },
+    faixas: FAIXAS_6,
   };
 }
 
@@ -171,18 +188,20 @@ async function slaDia(bases: Base[], dia: string): Promise<Ind<SomaAT>> {
   };
 }
 async function semmovDia(bases: Base[], dia: string): Promise<Ind<SomaSM>> {
+  // o histórico por dia só guarda as faixas (4 a 7 dias juntos), então nos dias passados conta a partir de 8 dias
   const { data, error } = await supabase.from("semmov_dias").select("dia, base_chave, base, total, d1, d2, d3, d4_7, d8_14, d15").gte("dia", somarDias(dia, -6)).lte("dia", dia);
   if (error) throw error;
   const todos = (data ?? []) as DiaSM[], doDia = todos.filter((x) => x.dia === dia);
   if (!doDia.length) throw new Error(`Sem movimentação de ${dm(dia)} não está salvo no Redes.`);
-  const { linhas } = montarSM(bases, doDia.map((x) => ({ ...x, com_problema: 0, mais_antigo: null })) as ResumoSM[]);
+  const so8 = (x: DiaSM): ResumoSM => ({ base_chave: x.base_chave, base: x.base, total: (+x.d8_14 || 0) + (+x.d15 || 0), d1: 0, d2: 0, d3: 0, d4_7: 0, d8_14: +x.d8_14 || 0, d15: +x.d15 || 0, com_problema: 0, mais_antigo: null });
+  const { linhas } = montarSM(bases, doDia.map(so8));
   const ds = [...new Set(todos.map((x) => x.dia))].sort();
   return {
-    key: "semmov", nome: "Sem movimentação", f: "int", meta: null, up: false, u: "pacotes",
-    periodo: dataLonga(dia), atualizado: null,
-    linhas: linhas.map((l) => ({ ...und(l.base, l.base.nome), s: l })), val: (s) => s.total, soma: totalSM,
-    serie: ds.length > 1 ? { rotulos: ds.map(dm), v: ds.map((d) => todos.filter((x) => x.dia === d).reduce((a, x) => a + (+x.total || 0), 0)) } : null,
-    faixas: { rotulos: FAIXAS.map((f) => f.rotulo), de: (s) => FAIXAS.map((f) => s[f.k]) },
+    key: "semmov", nome: "Sem movimentação", f: "int", meta: null, up: false, u: "pacotes (8+ dias)",
+    periodo: dataLonga(dia) + " · 8 dias ou mais", atualizado: null,
+    linhas: linhas.filter((l) => l.total > 0).map((l) => ({ ...und(l.base, l.base.nome), s: l })), val: (s) => s.total, soma: totalSM,
+    serie: ds.length > 1 ? { rotulos: ds.map(dm), v: ds.map((d) => todos.filter((x) => x.dia === d).reduce((a, x) => a + (+x.d8_14 || 0) + (+x.d15 || 0), 0)) } : null,
+    faixas: { rotulos: ["8 a 14 dias", "15 dias ou mais"], de: (s) => [s.d8_14, s.d15] },
   };
 }
 async function entregasDia(bases: Base[], dia: string): Promise<Ind<SomaEN>> {
