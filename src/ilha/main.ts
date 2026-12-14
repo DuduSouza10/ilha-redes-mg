@@ -100,7 +100,7 @@ function applyCfg() {
   const r = document.documentElement.style;
   r.setProperty("--acc", cfg.acc); r.setProperty("--ez", EASE[cfg.ease][0]); r.setProperty("--dur", EASE[cfg.ease][1]);
   isl.dataset.look = cfg.look; (isl.style as any).zoom = String(k_());
-  isl.classList.toggle("olho-fixo", !cfg.olhosSeguem);
+  isl.classList.toggle("olho-fixo", !cfg.olhosSeguem); if (!cfg.olhosSeguem) isl.classList.remove("espia");
   isl.dataset.olhos = cfg.olhos; isl.dataset.bol = cfg.bolinha; bolKey = "";
   isl.classList.toggle("sem-barra", !cfg.barra); isl.classList.toggle("capa-fixa", !cfg.capaGira);
   CORES.sla = cfg.acc;
@@ -144,9 +144,9 @@ function dims(s: string): [number, number, number] {
   const k = k_(), sw = (innerWidth - 40) / k, sh = (innerHeight - 40) / k;
   const m: Record<string, [number, number, number]> = {
     idle: temMusica() && mid!.tocando ? [370, 42, 21] : [isl.classList.contains("dorme") ? 200 : 226, 38, 19], bolha: cfg.bolinha === "ponto" ? [38, 38, 19] : [54, 54, 27],
-    listen: [470, 50, 25], think: [280, 50, 25], reply: [490, 50, 25],
+    listen: [470, 50 + sugAlt, 25], think: [280, 50, 25], reply: [490, rpAlt, 25], lst: [500, lstH, 32],
     ind: [480, 304, 32], sum: [Math.max(320, inds().length * 118 + 32), 178, 32], fx: [490, 240, 32],
-    pkg: [480, 252, 32], alert: [470, 100, 30], notif: [480, 104, 30], upd: [470, 114, 30], music: [470, 192, 34],
+    pkg: [480, 252, 32], mini: [340, temMusica() ? 214 : 116, 26], alert: [470, 100, 30], notif: [480, 104, 30], upd: [470, 114, 30], music: [470, 192, 34],
     panel: [1040, Math.min(600, sh), 26], home: [660, 322, 30],
   };
   const v = m[s] ?? m.idle;
@@ -205,7 +205,14 @@ const segs = () => Math.max(2, Number(cfg.fechaSeg) || 3) * 1000;
 function later(ms: number) { if (mudo) return; fechaMs = ms; clearTimeout(autoT); autoT = window.setTimeout(() => { if (!isl.matches(":hover")) go(repouso()); }, ms); }
 const auto = (vezes = 1) => later(segs() * vezes);
 isl.addEventListener("mouseleave", () => { if (fechaMs && S !== repouso() && S !== "panel" && S !== "listen" && S !== "home") later(fechaMs); });
-function say(m: string, vezes = 1) { log.push(["mx", m]); if (mudo) return; $("#rp").textContent = m; go("reply"); auto(vezes); }
+let rpAlt = 50;
+function say(m: string, vezes = 1) {
+  log.push(["mx", m]); if (mudo) return;
+  const linhas = Math.min(5, Math.ceil(m.length / 58));
+  rpAlt = linhas <= 1 ? 50 : 30 + linhas * 19;
+  $("#rp").textContent = m; $("#rp").classList.toggle("ell", linhas <= 1);
+  go("reply"); auto(Math.max(vezes, linhas > 2 ? 3 : 1));
+}
 function recolher() { rid++; go(repouso()); }
 
 /* ---------- efeitos ---------- */
@@ -267,6 +274,20 @@ function nomeApp(a: string) {
 const viz = (n: number, cls = "") => `<span class="viz ${cls}">${"<i></i>".repeat(n)}</span>`;
 const botaoApp = () => (mid ? `<button class="abre-app" data-act="abrir-app" title="Abrir de onde está tocando">${IC.exp}Abrir no ${esc(nomeApp(mid.app))}</button>` : "");
 const capaHtml = (tam: number, cls = "") => `<span class="capa ${cls}" style="width:${tam}px;height:${tam}px">${capaAtual ? `<img src="${capaAtual}" alt="">` : IC.music}</span>`;
+/* card compacto da bolinha: um clique abre aqui no canto; dois cliques voltam para o notch */
+function miniCard() {
+  const s = ind("sla"), v = s ? total(s) : null;
+  const st = (k: Chave) => { const I = ind(k); if (!I) return ""; const x = total(I); return `<button class="mn-st" data-go="panel" data-tab="ind" data-ind="${k}"><small class="mu ell">${esc(CURTO[k][0].toUpperCase() + CURTO[k].slice(1))}</small><b style="color:${baixo(I, x) ? "#ff8a80" : "inherit"}">${fmt(I, x)}</b></button>`; };
+  const m = temMusica() ? mid! : null;
+  dyn("mini", `<div class="mn">
+  <div class="row st" style="gap:8px">${rosto()}<b>${hm(new Date())}</b>${s ? `<span class="mu">· SLA ${fmt(s, v)}</span>` : ""}<span style="flex:1"></span><button class="ib" data-act="notch" title="Voltar para o notch (ou dois cliques)" aria-label="Voltar para o notch">${SV('<path d="M4 9 8 5l4 4"/>', 2)}</button><button class="ib" data-go="panel" data-tab="inicio" title="Abrir o painel" aria-label="Abrir o painel">${IC.exp}</button></div>
+  ${m ? `<div class="row st mn-mus" style="--d:1">${capaHtml(50)}<div style="flex:1;min-width:0;line-height:1.25"><b class="ell" style="display:block">${esc(m.titulo)}</b><small class="mu ell" style="display:block">${esc(m.artista || nomeApp(m.app))}</small><div class="trilha fina" style="margin-top:7px"><b class="mp-bar"></b></div></div></div>
+  <div class="row st" style="--d:2;justify-content:center;gap:14px;margin-top:2px"><button class="mbt" data-mid="anterior" aria-label="Voltar">${IC.prev}</button><button class="mbt mp-pp" data-mid="tocar" aria-label="Tocar ou pausar">${m.tocando ? IC.pause : IC.play}</button><button class="mbt" data-mid="proxima" aria-label="Avançar">${IC.next}</button></div>` : ""}
+  <div class="mn-sts st" style="--d:3">${st("sla")}${st("backlog")}${st("semmov")}${st("entregas")}</div>
+ </div>`);
+  countUp(isl); tickMusica();
+  auto(2);
+}
 function musicCard() {
   if (!temMusica()) return say("Nada tocando agora.");
   const m = mid!;
@@ -384,18 +405,28 @@ setInterval(() => {
   if (dorme !== isl.classList.contains("dorme")) { isl.classList.toggle("dorme", dorme); if (S === "idle") go("idle"); }
 }, 1000);
 /* olhinhos seguem o mouse: o Rust manda a posição do mouse mesmo quando ele está fora da ilha */
-let olharT = 0;
+/* Sem requestAnimationFrame: com a janela transparente sem foco o Windows pode segurar os quadros, e os olhos travavam.
+   Dormindo, os olhos abrem enquanto o mouse se mexe e fecham quando ele para. */
+let olharEm = 0, mx0 = -1, my0 = -1, espiaT = 0;
 listen<[number, number]>("cursor", ({ payload: [cx, cy] }) => {
-  if (!cfg.olhosSeguem || olharT) return;
-  olharT = requestAnimationFrame(() => {
-    olharT = 0;
-    document.querySelectorAll<HTMLElement>("#isl .rosto").forEach((el) => {
-      const r = el.getBoundingClientRect();
-      if (!r.width) return;
-      const vx = cx - (r.left + r.width / 2), vy = cy - (r.top + r.height / 2), d = Math.hypot(vx, vy) || 1, k = Math.min(1, d / 160);
-      el.style.setProperty("--ox", ((vx / d) * k).toFixed(2));
-      el.style.setProperty("--oy", ((vy / d) * k).toFixed(2));
-    });
+  const mexeu = Math.abs(cx - mx0) + Math.abs(cy - my0) > 2;
+  mx0 = cx; my0 = cy;
+  if (!cfg.olhosSeguem) return;
+  if (mexeu && isl.classList.contains("dorme")) {
+    isl.classList.add("espia");
+    clearTimeout(espiaT);
+    espiaT = window.setTimeout(() => isl.classList.remove("espia"), 1400);
+  }
+  const agora = performance.now();
+  if (agora - olharEm < 30) return;
+  olharEm = agora;
+  document.querySelectorAll<HTMLElement>("#isl .rosto, #isl .olhos").forEach((el) => {
+    const r = el.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    const vx = cx - (r.left + r.width / 2), vy = cy - (r.top + r.height / 2), d = Math.hypot(vx, vy) || 1;
+    const k = Math.min(1, d / Math.max(60, r.width * 3));
+    el.style.setProperty("--ox", ((vx / d) * k).toFixed(2));
+    el.style.setProperty("--oy", ((vy / d) * k).toFixed(2));
   });
 });
 isl.addEventListener("mouseenter", acordar);
@@ -564,42 +595,309 @@ function updCard() {
   auto(3);
 }
 
-/* ---------- comandos ---------- */
-function acharBase(l: string) {
-  const nomes = [...new Set(inds().flatMap((i) => i.linhas.map((x) => x.nome)))].sort((a, b) => b.length - a.length);
-  return nomes.find((n) => n.length > 2 && l.includes(norm(n))) ?? null;
+/* ---------- sugestões enquanto digita ---------- */
+let rec: string[] = (() => { try { return JSON.parse(localStorage.getItem("ilha-recentes") || "[]"); } catch { return []; } })();
+function recentes(t: string) { rec = [t, ...rec.filter((x) => norm(x) !== norm(t))].slice(0, 12); try { localStorage.setItem("ilha-recentes", JSON.stringify(rec)); } catch {} }
+type Sug = { t: string; d: string };
+function catalogo(): Sug[] {
+  const L = inds(), out: Sug[] = [];
+  const add = (t: string, d: string) => out.push({ t, d });
+  add("Resumo dos indicadores", "Visão geral");
+  for (const I of L) {
+    const c = CURTO[I.key];
+    add(`${I.nome}`, "Indicador");
+    add(`${c} por RM`, "Ranking"); add(`${c} por supervisor`, "Ranking");
+    add(`Piores 5 bases ${NO[I.key]}`, "Ranking"); add(`Melhores 5 bases ${NO[I.key]}`, "Ranking");
+    add(`Piores RMs ${NO[I.key]}`, "Ranking"); add(`Piores supervisores ${NO[I.key]}`, "Ranking");
+    if (I.meta != null) { add(`Bases abaixo da meta ${NO[I.key]}`, "Meta"); add(`RMs abaixo da meta ${NO[I.key]}`, "Meta"); add(`Meta ${DO[I.key]}`, "Meta"); }
+    if (I.serie) add(`Evolução ${DO[I.key]}`, "Últimos dias");
+    if (FXMIN[I.key]) add(`${c[0].toUpperCase() + c.slice(1)} acima de 10 dias`, "Faixa");
+  }
+  if (entidades().bases.length > 1) add(`Comparar ${entidades().bases.slice(0, 2).join(" e ")}`, "Duas bases");
+  if (perfil && pode(perfil, "rastreio")) add("Rastrear pacote", "Pacotes");
+  add("Me lembra de revisar o SLA em 30 min", "Lembrete"); add("Meus lembretes", "Lembretes");
+  add("Notificações", "Painel"); add("O que está tocando?", "Música"); add("Pausar a música", "Música"); add("Próxima música", "Música");
+  add("Atualizar indicadores", "Dados"); add("Verificar nova versão", "App"); add("Abrir ajustes", "App"); add("Abrir o site", "Redes MG");
+  for (const [, n] of OLHOS) add(`Olhos ${n.toLowerCase()}`, "Aparência");
+  for (const [, n] of BOLINHAS) add(`Bolinha ${n.toLowerCase()}`, "Aparência");
+  for (const k of Object.keys(LOOKS) as Cfg["look"][]) add(`Tema ${LOOKS[k].toLowerCase()}`, "Aparência");
+  add("Que horas são?", "Hora"); add("Ajuda", "O que dá pra pedir");
+  const { bases, rms, sups } = entidades();
+  for (const b of bases) add(`Dados de ${b}`, "Base");
+  for (const r of rms) add(`Dados da RM ${r}`, "RM");
+  for (const x of sups) add(`Dados do supervisor ${x}`, "Supervisor");
+  return out;
 }
+function sugestoes(q: string): Sug[] {
+  const t = norm(q).trim();
+  if (t.length < 1) return [];
+  const pal = t.split(/\s+/).filter(Boolean), tc = comp(t);
+  const conta = (x: Sug) => {
+    const n = norm(x.t), c = comp(x.t);
+    if (!pal.every((p) => n.includes(p) || c.includes(comp(p)))) return c.includes(tc) && tc.length >= 3 ? 50 : -1;
+    return (n.startsWith(t) ? 100 : 0) + (pal.every((p) => new RegExp("\\b" + p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).test(n)) ? 30 : 0) - n.length / 10;
+  };
+  const vistos = new Set<string>(), res: (Sug & { s: number })[] = [];
+  for (const r of rec) { const x = { t: r, d: "Recente" }, s = conta(x); if (s >= 0) { res.push({ ...x, s: s + 40 }); vistos.add(norm(r)); } }
+  for (const x of catalogo()) { if (vistos.has(norm(x.t))) continue; const s = conta(x); if (s >= 0) { res.push({ ...x, s }); vistos.add(norm(x.t)); } }
+  // base com o nome escrito de outro jeito ("f btm 02")
+  const b = acharBase(t);
+  if (b && !vistos.has(norm(`Dados de ${b}`))) res.push({ t: `Dados de ${b}`, d: "Base", s: 90 });
+  return res.sort((a, b) => b.s - a.s).slice(0, 6);
+}
+let sugAlt = 0, sugSel = -1;
+function sugMostrar(inp: HTMLInputElement) {
+  const f = inp.form!; let box = f.parentElement!.querySelector<HTMLElement>(`.sug[data-de="${f.id}"]`);
+  const l = sugestoes(inp.value); sugSel = -1;
+  if (!l.length) { box?.remove(); if (f.id === "fq" && sugAlt) { sugAlt = 0; redim(); } return; }
+  if (!box) { box = document.createElement("div"); box.className = "sug " + (f.id === "fq3" ? "baixo" : f.id === "fq" ? "fluxo" : "cima"); box.dataset.de = f.id; f.id === "fq" ? f.after(box) : f.append(box); }
+  box.innerHTML = l.map((x, i) => `<button type="button" class="sg" data-sug="${esc(x.t)}" data-i="${i}">${SV('<circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/>')}<span class="ell">${esc(x.t)}</span><small>${esc(x.d)}</small></button>`).join("");
+  if (f.id === "fq") { const a = l.length * 34 + 10; if (a !== sugAlt) { sugAlt = a; redim(); } }
+}
+function sugFechar() { document.querySelectorAll(".sug").forEach((x) => x.remove()); if (sugAlt) { sugAlt = 0; if (S === "listen") redim(); } }
+function sugMover(inp: HTMLInputElement, d: number) {
+  const box = inp.form!.parentElement!.querySelector<HTMLElement>(`.sug[data-de="${inp.form!.id}"]`); if (!box) return false;
+  const bs = [...box.querySelectorAll<HTMLElement>(".sg")]; if (!bs.length) return false;
+  sugSel = (sugSel + d + bs.length) % bs.length;
+  bs.forEach((b, i) => b.classList.toggle("on", i === sugSel));
+  return true;
+}
+function sugEscolher(inp: HTMLInputElement, t: string) { inp.value = t; sugFechar(); inp.form!.requestSubmit(); }
+isl.addEventListener("input", (e) => { const t = e.target as HTMLInputElement; if (t.matches("#fq input, #fq2 input, #fq3 input, #fq4 input")) sugMostrar(t); });
+isl.addEventListener("keydown", (e) => {
+  const t = e.target as HTMLInputElement; if (!t.matches?.("#fq input, #fq2 input, #fq3 input, #fq4 input")) return;
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") { if (sugMover(t, e.key === "ArrowDown" ? 1 : -1)) e.preventDefault(); }
+  else if ((e.key === "Enter" || e.key === "Tab") && sugSel >= 0) { const b = t.form!.parentElement!.querySelectorAll<HTMLElement>(`.sug[data-de="${t.form!.id}"] .sg`)[sugSel]; if (b) { e.preventDefault(); if (e.key === "Tab") { t.value = b.dataset.sug!; sugMostrar(t); } else sugEscolher(t, b.dataset.sug!); } }
+  else if (e.key === "Escape" && document.querySelector(".sug")) { e.stopPropagation(); sugFechar(); }
+}, true);
+isl.addEventListener("mousedown", (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>("[data-sug]"); if (!b) return; e.preventDefault(); const box = b.closest<HTMLElement>(".sug")!, inp = document.querySelector<HTMLInputElement>(`#${box.dataset.de} input`); if (inp) sugEscolher(inp, b.dataset.sug!); });
+isl.addEventListener("focusout", (e) => { if ((e.target as HTMLElement).matches?.("#fq input, #fq2 input, #fq3 input, #fq4 input")) setTimeout(() => { if (!document.activeElement?.matches("#fq input, #fq2 input, #fq3 input, #fq4 input")) sugFechar(); }, 120); });
+/** recalcula o tamanho da ilha sem animação de troca de tela */
+function redim() { const k = k_(), t = alvo(S); isl.style.left = t.x / k + "px"; isl.style.top = t.y / k + "px"; isl.style.width = t.w + "px"; isl.style.height = t.h + "px"; area(t); }
+
+/* ---------- comandos ---------- */
+/* nomes de bases, RMs e supervisores achados no texto, com tolerância: "f btm 02", "FBTM02" e "F BTM 02-MG" são a mesma base */
+const comp = (x: string) => norm(x).replace(/[^a-z0-9]/g, "");
+const PARADAS = new Set(["de", "da", "do", "das", "dos", "e", "a", "o", "em", "no", "na", "por", "para", "pra", "me", "mostra", "mostrar", "dados", "base", "qual", "quais", "como", "esta", "sla", "rm", "sup", "supervisor"]);
+let entCache: { em: number; bases: string[]; rms: string[]; sups: string[] } | null = null;
+function entidades() {
+  const em = foto?.em ?? 0;
+  if (entCache && entCache.em === em) return entCache;
+  const L = inds(), uniq = (a: string[]) => [...new Set(a.filter(Boolean))].sort((x, y) => x.localeCompare(y, "pt-BR"));
+  entCache = { em, bases: uniq(L.flatMap((i) => i.linhas.map((x) => x.nome))), rms: uniq(L.flatMap((i) => i.linhas.map((x) => x.rm))), sups: uniq(L.flatMap((i) => i.linhas.map((x) => x.sup))) };
+  return entCache;
+}
+const chavesBase = (n: string) => [...new Set([comp(n), comp(n.replace(/[-\s]*mg$/i, ""))])].filter((k) => k.length >= 4);
+function acharBase(l: string) {
+  const { bases } = entidades(), lc = comp(l);
+  // 1) o nome inteiro (com ou sem "-MG") aparece no texto: fica com o mais comprido
+  let melhor: string | null = null, tam = 0;
+  for (const n of bases) for (const k of chavesBase(n)) if (k.length > tam && lc.includes(k)) { melhor = n; tam = k.length; }
+  if (melhor) return melhor;
+  // 2) pedaço do nome com número ("btm 02", "bhz05"): vale se só uma base tiver esse pedaço
+  const t = norm(l).split(/[^a-z0-9]+/).filter((x) => x && !PARADAS.has(x));
+  for (let w = 3; w >= 1; w--) for (let i = 0; i + w <= t.length; i++) {
+    const p = t.slice(i, i + w).join("");
+    if (p.length < 4 || !/\d/.test(p)) continue;
+    const ach = bases.filter((n) => chavesBase(n).some((k) => k.includes(p)));
+    if (ach.length === 1) return ach[0];
+  }
+  // 3) só a sigla, sem o "F" e o "-MG": "sgt", "car 03"
+  const miolo = (n: string) => comp(n.replace(/^f\s+/i, "").replace(/[-\s]*mg$/i, ""));
+  for (let w = 2; w >= 1; w--) for (let i = 0; i + w <= t.length; i++) {
+    const p = t.slice(i, i + w).join("");
+    if (p.length < 3) continue;
+    const ach = bases.filter((n) => miolo(n) === p);
+    if (ach.length === 1) return ach[0];
+  }
+  return null;
+}
+/** bases com nome parecido, para quando não acha */
+function parecidas(x: string) {
+  const p = comp(x).replace(/^(dadosd[eao]|based[eao]|unidaded[eao])/, "");
+  if (p.length < 2) return [];
+  const nota = (n: string) => { const c = comp(n); let s = 0; for (let i = 0; i + 2 <= p.length; i++) if (c.includes(p.slice(i, i + 2))) s++; return s; };
+  return entidades().bases.map((n) => ({ n, s: nota(n) })).filter((b) => b.s > 0).sort((a, b) => b.s - a.s).slice(0, 4).map((b) => b.n);
+}
+/** RM ou supervisor citado: nome inteiro, ou só o primeiro nome quando ele é único */
+function acharPessoa(l: string, lista: string[]) {
+  const lc = comp(l), pal = new Set(norm(l).split(/[^a-z0-9]+/));
+  const cheio = lista.filter((n) => comp(n).length >= 4 && lc.includes(comp(n))).sort((a, b) => b.length - a.length)[0];
+  if (cheio) return cheio;
+  const porNome = (n: string) => norm(n).split(/\s+/).filter((x) => x.length >= 3 && !PARADAS.has(x));
+  const ach = lista.filter((n) => { const p = porNome(n); return p.length > 0 && p.some((x) => x.length >= 4 && pal.has(x)); });
+  return ach.length === 1 ? ach[0] : null;
+}
+const acharRm = (l: string) => acharPessoa(l, entidades().rms);
+const acharSup = (l: string) => acharPessoa(l, entidades().sups);
+/** qual indicador o texto pede */
+function qualInd(l: string): Chave | null {
+  if (/sem mov|movimenta|parad/.test(l)) return "semmov";
+  if (/\bsla\b|no prazo|prazo/.test(l)) return "sla";
+  if (/entreg/.test(l)) return "entregas";
+  if (/backlog|retid|atrasad/.test(l)) return "backlog";
+  if (/colet/.test(l)) return "coletas";
+  return null;
+}
+const NO: Record<string, string> = { sla: "no SLA", semmov: "em sem movimentação", entregas: "nas entregas", backlog: "no backlog", coletas: "nas coletas" };
+const DO: Record<string, string> = { sla: "do SLA", semmov: "de sem movimentação", entregas: "das entregas", backlog: "do backlog", coletas: "das coletas" };
+const CURTO: Record<Chave, string> = { sla: "SLA", semmov: "sem movimentação", entregas: "entregas", backlog: "backlog", coletas: "coletas", rastreio: "pacotes" } as any;
+
+/* cartão de lista (rankings, abaixo da meta, RM, supervisor, comparação) */
+type LinhaLista = { n: string; v: number | null; X: Ind; sub?: string };
+let lstH = 220;
+function listaCard(k: Chave, titulo: string, sub: string, linhas: LinhaLista[], detalhar: string, texto: string) {
+  const I = ind(k)!;
+  const mx = Math.max(...linhas.map((r) => (r.X.f === "pct" ? 100 : r.v ?? 0)), 1);
+  const linha = (r: LinhaLista, i: number) => {
+    const lo = baixo(r.X, r.v), w = r.X.f === "pct" ? r.v ?? 0 : r.X === I ? ((r.v ?? 0) / mx) * 100 : 100;
+    return `<div class="lr st" style="--d:${2 + i}"><span class="ell">${esc(r.n)}${r.sub ? ` <small class="mu">${esc(r.sub)}</small>` : ""}</span><span class="mb"><b style="width:${Math.max(4, Math.min(100, w))}%;background:${lo ? "var(--red)" : CORES[r.X.key]}"></b></span><b style="color:${lo ? "#ff8a80" : "inherit"}">${fmt(r.X, r.v)}</b></div>`;
+  };
+  lstH = 104 + Math.max(1, linhas.length) * 25.5;
+  log.push(["mx", texto]);
+  dyn("lst", `<div style="padding:14px 16px">
+  <div class="row sb st"><span class="row" style="gap:10px"><span class="ico" style="background:${CORES[k]}">${IC[k]}</span><span style="line-height:1.25"><b>${esc(titulo)}</b><br><small class="mu ell" style="display:block;max-width:300px">${esc(sub)}</small></span></span></div>
+  <div style="margin-top:10px">${linhas.map(linha).join("") || '<div class="mu" style="font-size:12.5px;padding:4px 0">Nada para mostrar.</div>'}</div>
+  <div class="row sb st" style="--d:9;margin-top:8px"><small class="mu">${esc(ha(I.atualizado) || I.periodo)}</small><button class="btn" data-go="panel" data-tab="ind" data-ind="${k}" ${detalhar}>Detalhar</button></div>
+ </div>`);
+  auto(2);
+}
+const unidades = (I: Ind, g: "rm" | "sup" | null): { nome: string; v: number | null }[] => (g ? grupos(I, g) : porBase(I));
+/** "pior" depende do indicador: no SLA é o menor, no backlog é o maior */
+function ordenar<T extends { v: number | null }>(I: Ind, l: T[], piores: boolean) {
+  const cresc = I.up === piores; // up=maior é melhor
+  return [...l].filter((x) => x.v != null).sort((a, b) => (cresc ? a.v! - b.v! : b.v! - a.v!));
+}
+function resumoDe(nome: string, filtro: (x: { nome: string; rm: string; sup: string }) => boolean, tipo: string) {
+  const L = inds(); if (!L.length) return say("Ainda estou carregando os indicadores…");
+  const linhas: LinhaLista[] = [];
+  let n = 0;
+  for (const I of L) {
+    const ls = I.linhas.filter(filtro); if (!ls.length) continue;
+    n = Math.max(n, ls.length);
+    linhas.push({ n: I.nome, v: I.val(I.soma(ls.map((x) => x.s))), X: I });
+  }
+  if (!linhas.length) return say(`Não achei dados de ${nome}.`);
+  const k = (linhas.find((r) => r.X.key === "sla") ?? linhas[0]).X.key;
+  listaCard(k, `${tipo} ${nome}`, `${n} unidade${n === 1 ? "" : "s"} · Regional MG`, linhas, tipo === "RM" ? `data-frm="${esc(nome)}"` : "", `${tipo} ${nome}: ${linhas.map((r) => `${r.X.nome} ${fmt(r.X, r.v)}`).join(" · ")}.`);
+}
+const AJUDA = 'Dá pra pedir: "resumo", "SLA por RM", "piores 5 bases no SLA", "bases abaixo da meta", "meta do SLA", "backlog acima de 10 dias", "dados de BHZ 05", "SLA da RM Fulano", "comparar BHZ 05 e BTM 02", "evolução das entregas", "rastrear JMS…", "me lembra de … em 30 min", "pausar a música", "olhos pixel", "bolinha orbe", "tema neon".';
+
 async function run(t: string) {
   t = t.trim(); if (!t) return;
-  const id = ++rid; log.push(["me", t]); acordar();
+  const id = ++rid; log.push(["me", t]); acordar(); recentes(t);
   const l = norm(t);
-  if (/^(pausa|pausar|play|tocar|continuar|despausa)/.test(l)) { await controleMusica("tocar"); return musicCard(); }
-  if (/^(proxima|pula|pular|avanca|avancar)/.test(l)) { await controleMusica("proxima"); return setTimeout(musicCard, 900); }
-  if (/^(anterior|volta a musica|voltar a musica)/.test(l)) { await controleMusica("anterior"); return setTimeout(musicCard, 900); }
+  // música
+  if (/^(pausa|pausar|play|tocar|toca|continuar|despausa|para a musica|parar a musica)/.test(l)) { await controleMusica("tocar"); return musicCard(); }
+  if (/^(proxima|pula|pular|avanca|avancar|passa)/.test(l)) { await controleMusica("proxima"); return setTimeout(musicCard, 900); }
+  if (/^(anterior|volta a musica|voltar a musica|musica anterior)/.test(l)) { await controleMusica("anterior"); return setTimeout(musicCard, 900); }
+  if (/abr\w* (o |no )?(spotify|youtube|app da musica|player)/.test(l) && mid) { invoke("midia_abrir", { app: mid.app, titulo: mid.titulo }).catch(() => {}); return say(`Abrindo o ${nomeApp(mid.app)}.`); }
   if (/musica|tocando|player|spotify/.test(l)) return musicCard();
-  go("think");
-  if (!foto && carregando) { for (let i = 0; i < 40 && !foto; i++) await wait(250); }
-  await wait(450); if (id !== rid) return;
-  const g = /\brm\b|regional manager/.test(l) ? "rm" : /supervisor/.test(l) ? "sup" : null;
-  const base = acharBase(l);
-  const n = +((l.match(/(\d+)\s*dias?/) || [])[1] ?? 0);
+  // ajuda, hora, conversa
+  if (/^(ajuda|help|comandos|\?|o que (voce|vc) (faz|sabe)|como (te )?uso)/.test(l)) return say(AJUDA, 3);
+  if (/que horas|^horas?\b/.test(l)) return say(`Agora são ${hm(new Date())}.`);
+  if (/que dia|^data\b|hoje e que/.test(l)) return say(new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" }) + ".");
+  if (/^(oi|ola|opa|e ai|bom dia|boa tarde|boa noite)\b/.test(l)) return say(`${saudacao()}, ${nome()}! Em que posso ajudar?`);
+  if (/^(obrigad|valeu|vlw|brigad)/.test(l)) return say(`De nada, ${nome()}!`);
+  // lembretes, pacotes, telas
   const pid = t.match(/\b[a-z]{2,3}\d{8,}\b/i) || t.match(/\b\d{12,}\b/);
+  if (/(meus|ver|abrir|lista) lembretes|^lembretes$/.test(l)) return (tab = "lembretes", go("panel"));
   if (/lembr/.test(l)) return rem(t);
   if (pid || /pacote|rastre/.test(l)) return pid ? pkgCard(pid[0].toUpperCase()) : (tab = "pkg", go("panel"));
-  if (/resumo|indicadores|como (esta|estao|anda)/.test(l)) return sumCard();
-  if (/atualiz(a|e)\b|recarreg/.test(l) && !/versao/.test(l)) { say("Atualizando os indicadores…"); await atualizar(); return say("Indicadores atualizados."); }
-  if (/versao|atualizac/.test(l)) return verificarVersao(true);
-  const k: Chave | null = /sla/.test(l) ? "sla" : /movimenta|parad/.test(l) ? "semmov" : /entreg/.test(l) ? "entregas" : /backlog|retid/.test(l) ? "backlog" : /colet/.test(l) ? "coletas" : null;
-  if (k && (n || /faixa/.test(l)) && !g && !base && FXMIN[k]) return faixaCard(k, n);
-  if (k) return indCard(k, g, base);
-  if (base) return indCard((ind("sla") ? "sla" : inds()[0]?.key) as Chave, null, base);
-  const tm = (Object.keys(LOOKS) as Cfg["look"][]).find((x) => l.includes(x));
+  if (/limpa\w* (as )?notifica/.test(l)) { notifs = []; naoLidas = 0; return say("Notificações limpas."); }
+  if (/notifica/.test(l)) return (tab = "notifs", go("panel"));
+  if (/ajustes|configura|preferencia/.test(l)) { invoke("abrir_ajustes", { secao: null }).catch(() => {}); return say("Abrindo os ajustes."); }
+  if (/quem sou|meu cargo|minha conta|meu perfil/.test(l)) return say(perfil ? `${nome()} · ${perfil.cargos?.join(", ") || "sem cargo"} · vê: ${inds().map((I) => I.nome).join(", ") || "nada ainda"}.` : "Você não está conectado.");
+  // aparência
+  const olho = OLHOS.find(([v, n]) => l.includes("olho") && (l.includes(norm(n)) || l.includes(v)));
+  if (olho) { cfg.olhos = olho[0]; gravarCfg(cfg); applyCfg(); return say(`Olhinhos ${olho[1].toLowerCase()} aplicados.`); }
+  const bol = BOLINHAS.find(([v, n]) => l.includes("bolinha") && (l.includes(norm(n)) || l.includes(v)));
+  if (bol) { cfg.bolinha = bol[0]; gravarCfg(cfg); applyCfg(); return say(`Bolinha "${bol[1]}" aplicada.`); }
+  const tm = (Object.keys(LOOKS) as Cfg["look"][]).find((x) => l.includes(x) || l.includes(norm(LOOKS[x])));
   if (/tema|estilo|visual|aparencia/.test(l) && tm) { cfg.look = tm; gravarCfg(cfg); applyCfg(); burst(); return say(`Pronto, estilo ${LOOKS[tm]} aplicado.`); }
+  if (/aparencia|tema|estilo/.test(l)) return (tab = "look", go("panel"));
+  if (/(aumenta|maior)\b.*(ilha|tamanho)|ilha maior/.test(l)) { cfg.escala = Math.min(1.5, +(cfg.escala + 0.1).toFixed(2)); gravarCfg(cfg); applyCfg(); return say("Ilha maior."); }
+  if (/(diminui|menor)\b.*(ilha|tamanho)|ilha menor/.test(l)) { cfg.escala = Math.max(0.8, +(cfg.escala - 0.1).toFixed(2)); gravarCfg(cfg); applyCfg(); return say("Ilha menor."); }
   if (/bolinha|minimiz|canto/.test(l)) { modoBolha = true; localStorage.setItem("ilha-bolha", "1"); return go("bolha"); }
-  if (/site|abrir o redes/.test(l)) { openUrl(SITE); return say("Abrindo o site do Redes MG."); }
-  if (/painel|abr(e|a|ir)/.test(l)) return (tab = "inicio", go("panel"));
-  if (/^(oi|ola|bom dia|boa tarde|boa noite)/.test(l)) return say(`${saudacao()}, ${nome()}! Em que posso ajudar?`);
-  say('Ainda não sei fazer isso. Tente: "SLA por RM" ou "backlog acima de 10 dias".');
+  if (/^(fecha|fechar|esconde|recolhe)/.test(l)) return recolher();
+  if (/\bsite\b|abrir o redes/.test(l)) { openUrl(SITE); return say("Abrindo o site do Redes MG."); }
+  if (/versao|atualizac|update/.test(l)) return verificarVersao(true);
+  if (/atualiz|recarreg/.test(l)) { go("think"); await atualizar(); return say("Indicadores atualizados."); }
+
+  // indicadores: espera os dados chegarem
+  go("think");
+  if (!foto && carregando) { for (let i = 0; i < 40 && !foto; i++) await wait(250); }
+  await wait(350); if (id !== rid) return;
+  if (/resumo|indicadores|como (esta|estao|anda|ta)|visao geral|tudo/.test(l) && !qualInd(l)) return sumCard();
+  let k = qualInd(l);
+  const base = acharBase(l);
+  const rm = /\brm\b|regional manager/.test(l) || !base ? acharRm(l) : null;
+  const sup = !rm && (/supervis|\bsup\b/.test(l) || !base) ? acharSup(l) : null;
+  const g: "rm" | "sup" | null = /por rm|por regional|\brms\b|cada rm/.test(l) || (/\brm\b/.test(l) && !rm) ? "rm" : /por supervis|supervisores|cada supervisor/.test(l) || (/supervis/.test(l) && !sup) ? "sup" : null;
+  const nDias = +((l.match(/(\d+)\s*dias?/) || [])[1] ?? 0);
+  const nTop = Math.min(10, +((l.match(/(?:top|piores|melhores|maiores|menores|\b)\s*(\d{1,2})\b(?!\s*dias?)/) || [])[1] ?? 0) || 5);
+
+  // comparar duas bases
+  if (/compar|versus|\bvs\b| x /.test(l)) {
+    const partes = l.split(/\bcom\b|\be\b|versus|\bvs\b| x /).map(acharBase).filter(Boolean) as string[];
+    const [a, b] = [...new Set(partes)];
+    if (a && b) {
+      const L = inds().filter((I) => !k || I.key === k), linhas: LinhaLista[] = [];
+      for (const I of L) for (const n of [a, b]) { const x = I.linhas.find((y) => y.nome === n); linhas.push({ n: `${I.nome}`, sub: n, v: x ? I.val(x.s) : null, X: I }); }
+      return listaCard((k ?? L[0].key) as Chave, `${a} × ${b}`, k ? CURTO[k] : "Todos os indicadores", linhas, "", `${a} × ${b}: ` + L.map((I) => `${I.nome} ${fmt(I, I.val(I.linhas.find((y) => y.nome === a)?.s ?? I.soma([])))} × ${fmt(I, I.val(I.linhas.find((y) => y.nome === b)?.s ?? I.soma([])))}`).join(" · "));
+    }
+    const ex = entidades().bases.slice(0, 2).join(" e ") || "BHZ 05 e BTM 02";
+    return say(a || b ? `Achei só uma base. Escreva assim: comparar ${ex}.` : `Escreva as duas bases, assim: comparar ${ex}.`, 2);
+  }
+  // RM ou supervisor citado pelo nome
+  if (rm || sup) {
+    const quem = (rm ?? sup)!, campo = rm ? "rm" : "sup";
+    if (!k) return resumoDe(quem, (x) => x[campo] === quem, rm ? "RM" : "Supervisor");
+    const I = ind(k); if (!I) return semAcesso(k);
+    const bs = porBase(I).filter((x) => x[campo] === quem);
+    const v = I.val(I.soma(bs.map((x) => x.s)));
+    const lista = ordenar(I, bs, true).slice(0, 8).map((b) => ({ n: b.nome, v: b.v, X: I }));
+    return listaCard(k, `${I.nome} · ${rm ? "RM" : "Supervisor"} ${quem}`, `${fmt(I, v)} no total · ${bs.length} unidades${I.meta != null ? ` · ${bs.filter((b) => baixo(I, b.v)).length} abaixo da meta` : ""}`, lista, rm ? `data-frm="${esc(quem)}"` : "", `${I.nome} de ${quem}: ${fmt(I, v)}. Piores: ${lista.slice(0, 5).map((b) => `${b.n} ${fmt(I, b.v)}`).join(" · ")}.`);
+  }
+  if (!k && base) return indCard((ind("sla") ? "sla" : inds()[0]?.key) as Chave, null, base);
+  if (!k && /meta/.test(l)) k = "sla";
+  if (!k && /pior|melhor|ranking|top/.test(l)) k = ind("sla") ? "sla" : inds()[0]?.key ?? null;
+  if (k) {
+    const I = ind(k); if (!I) return semAcesso(k);
+    // meta e quem está fora dela
+    if (/fora da meta|abaixo da meta|nao bate|nao bateu|abaixo/.test(l) && I.meta != null) {
+      const fora = ordenar(I, unidades(I, g).filter((b) => baixo(I, b.v)), true);
+      const q = g === "rm" ? "RMs" : g === "sup" ? "supervisores" : "bases";
+      return listaCard(k, `${q[0].toUpperCase() + q.slice(1)} abaixo da meta`, `${I.nome} · meta ${FMT.pct(I.meta)} · ${fora.length} ${q}`, fora.slice(0, 8).map((b) => ({ n: b.nome, v: b.v, X: I })), "", fora.length ? `${fora.length} ${q} abaixo da meta em ${I.nome}: ${fora.slice(0, 8).map((b) => `${b.nome} ${fmt(I, b.v)}`).join(" · ")}.` : `Todas as ${q} estão na meta.`);
+    }
+    if (/acima da meta|na meta|bate a meta|bateram/.test(l) && I.meta != null) {
+      const ok = ordenar(I, unidades(I, g).filter((b) => b.v != null && !baixo(I, b.v)), false);
+      return listaCard(k, "Na meta", `${I.nome} · meta ${FMT.pct(I.meta)} · ${ok.length} na meta`, ok.slice(0, 8).map((b) => ({ n: b.nome, v: b.v, X: I })), "", `${ok.length} na meta em ${I.nome}.`);
+    }
+    if (/\bmeta\b/.test(l)) {
+      const v = total(I);
+      return say(I.meta == null ? `${I.nome} não tem meta.` : `Meta de ${I.nome}: ${FMT.pct(I.meta)}. Agora: ${fmt(I, v)} (${baixo(I, v) ? "abaixo" : "na meta"}), ${porBase(I).filter((b) => baixo(I, b.v)).length} unidades abaixo.`, 2);
+    }
+    // rankings
+    const piores = /pior|piores|ruim|critic|baix/.test(l) ? true : /melhor|melhores|destaque/.test(l) ? false : /maior|maiores|mais/.test(l) ? !I.up : /menor|menores|menos/.test(l) ? I.up : null;
+    if (piores != null || /ranking|top/.test(l)) {
+      const p = piores ?? true, lista = ordenar(I, unidades(I, g), p).slice(0, nTop);
+      const q = g === "rm" ? "RMs" : g === "sup" ? "supervisores" : "bases";
+      return listaCard(k, `${p ? "Piores" : "Melhores"} ${nTop} ${q} · ${CURTO[k]}`, `${I.nome} · ${I.periodo}`, lista.map((b) => ({ n: b.nome, v: b.v, X: I })), g ? `data-pg="${g}"` : "", `${p ? "Piores" : "Melhores"} ${q} em ${I.nome}: ${lista.map((b, i) => `${i + 1}. ${b.nome} ${fmt(I, b.v)}`).join(" · ")}.`);
+    }
+    // evolução
+    if (/evolu|historic|tendencia|semana|ultimos|grafico|dias anteriores|ontem/.test(l) && I.serie && !nDias) {
+      const s = I.serie, n = s.v.length, ult = s.v[n - 1], ant = s.v[n - 2];
+      const linhas = s.rotulos.map((r, i) => ({ n: r, v: s.v[i], X: I })).slice(-8);
+      return listaCard(k, `Evolução · ${I.nome}`, n > 1 ? `${s.rotulos[n - 1]}: ${fmt(I, ult)} (${ult >= ant ? "subiu" : "caiu"} de ${fmt(I, ant)})` : I.periodo, linhas, "", `${I.nome} nos últimos dias: ${linhas.map((x) => `${x.n} ${fmt(I, x.v)}`).join(" · ")}.`);
+    }
+    if ((nDias || /faixa/.test(l)) && !g && !base && FXMIN[k]) return faixaCard(k, nDias);
+    if (/quantas (bases|unidades)/.test(l)) return say(`${I.nome}: ${porBase(I).length} unidades no total.`);
+    return indCard(k, g, base);
+  }
+  const pedeBase = l.match(/^(?:dados|base|unidade|como esta|como ta)\s+(?:d[aoe]s?\s+)?(.+)/);
+  if (pedeBase) { const p = parecidas(pedeBase[1]); return say(`Não achei a base "${pedeBase[1].toUpperCase()}"${p.length ? `. Parecidas: ${p.join(", ")}` : ""}.`, 2); }
+  say(`Não entendi "${t}". ${AJUDA}`, 3);
 }
 const saudacao = () => { const h = new Date().getHours(); return h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite"; };
 async function rem(t: string) {
@@ -708,7 +1006,7 @@ function view(): string {
   if (tab === "musica") return vMusica();
   if (tab === "pkg") return vPkg();
   if (tab === "lembretes") return `<h2>Lembretes</h2><p class="sub">A ilha te avisa na hora</p><form class="pin" id="rf"><input id="ri" placeholder='Ex.: "revisar o backlog amanhã às 10h"' aria-label="Novo lembrete"><button class="btn">Criar</button></form><div class="chips">${["em 10 min", "em 30 min", "em 1 h", "amanhã às 9h"].map((c) => `<button class="chip" data-when="${c}">${c}</button>`).join("")}</div>${rems.map((r, i) => `<div class="li"><button class="ck ${r.d ? "y" : ""}" data-rck="${i}" aria-label="Concluir">${r.d ? "✓" : ""}</button><span class="${r.d ? "done" : ""}" style="flex:1">${esc(r.t)}<br><small class="mu">${esc(quando(r.em))}</small></span><button class="ib" data-rdel="${i}" aria-label="Apagar">✕</button></div>`).join("") || '<div class="vazio">Nenhum lembrete.</div>'}`;
-  if (tab === "conversa") return `<div class="conv"><div class="row" style="gap:10px;margin-bottom:12px">${rosto("lg")}<div><h2 style="margin:0">Conversa</h2><small class="mu">Pergunte sobre os indicadores, peça lembretes ou controle a música</small></div></div><div class="chat">${log.map(([w, m]) => `<div class="msg ${w === "me" ? "me" : "mx"}">${esc(m)}</div>`).join("")}</div><div class="chips" style="margin:10px 0 8px">${["Resumo dos indicadores", "SLA por RM", "Backlog acima de 10 dias", "Coletas pendentes", "O que está tocando?", "Me lembra de revisar o SLA em 30 min"].map((c) => `<button class="chip" data-conv="${esc(c)}">${esc(c)}</button>`).join("")}</div><form class="ph-in" id="fq4" style="margin:0">${rosto("sm")}<input autocomplete="off" spellcheck="false" placeholder="Escreva para a Ilha" aria-label="Escreva para a Ilha"><button class="ph-env" aria-label="Enviar">${SV('<path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5"/>', 2)}</button></form></div>`;
+  if (tab === "conversa") return `<div class="conv"><div class="row" style="gap:10px;margin-bottom:12px">${rosto("lg")}<div><h2 style="margin:0">Conversa</h2><small class="mu">Pergunte sobre os indicadores, peça lembretes ou controle a música</small></div></div><div class="chat">${log.map(([w, m]) => `<div class="msg ${w === "me" ? "me" : "mx"}">${esc(m)}</div>`).join("")}</div><div class="chips" style="margin:10px 0 8px">${["Resumo dos indicadores", "Piores 5 bases no SLA", "Bases abaixo da meta", "SLA por RM", "Backlog acima de 10 dias", "Evolução das entregas", "Coletas pendentes", "Comparar duas bases", "Me lembra de revisar o SLA em 30 min", "Ajuda"].map((c) => `<button class="chip" data-conv="${esc(c)}">${esc(c)}</button>`).join("")}</div><form class="ph-in" id="fq4" style="margin:0">${rosto("sm")}<input autocomplete="off" spellcheck="false" placeholder='Escreva para a Ilha… ex.: "dados de BHZ 05" ou "piores RMs no SLA"' aria-label="Escreva para a Ilha"><button class="ph-env" aria-label="Enviar">${SV('<path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5"/>', 2)}</button></form></div>`;
   if (tab === "notifs") return vNotifs();
   if (tab === "look") return vLook();
   if (tab === "conta") return vConta();
@@ -878,6 +1176,7 @@ async function acao(a: string, el: HTMLElement) {
   if (a === "pkcopy") copiar(((foto?.rastreio ?? []) as Rastreio[]).map((r) => r.pedido).join("\n"), el);
   if (a === "ddsay") { const b = dd; rid++; indCard(pi, null, b); }
   if (a === "bolha") virarBolha(true);
+  if (a === "notch") virarBolha(false);
   if (a === "notif-abrir") { const n = notifs.find((x) => x.id === Number(el.dataset.nid)); if (n) invoke("midia_abrir", { app: n.app, titulo: "" }).catch(() => say(`Não achei a janela do ${nomeNotif(n.app)}.`)); recolher(); }
   if (a === "notif-limpar") { notifs = []; naoLidas = 0; panel(); }
   if (a === "naoincomodar") invoke("abrir_notif_windows").catch(() => {});
@@ -899,12 +1198,14 @@ function copiar(text: string, el: HTMLElement) {
 }
 isl.addEventListener("click", (e) => {
   if (act(e)) return;
-  if (S === "bolha") { virarBolha(false); return; }
+  // bolinha: um clique abre o card compacto, dois cliques voltam para o notch
+  if (S === "bolha") { clearTimeout(cliqueT); cliqueT = window.setTimeout(() => { rid++; miniCard(); }, 240); return; }
   // espera um instante para saber se é clique simples (perguntar) ou duplo (virar bolinha)
   if (S === "idle") { clearTimeout(cliqueT); cliqueT = window.setTimeout(() => { rid++; go("home"); }, 240); }
 });
 isl.addEventListener("dblclick", (e) => {
   if ((e.target as HTMLElement).closest("input,button,select,.pm")) return;
+  if (S === "bolha" || (modoBolha && !(e.target as HTMLElement).closest(".pm,.app"))) { clearTimeout(cliqueT); virarBolha(false); return; }
   if (S === "idle" || S === "listen" || S === "reply") { clearTimeout(cliqueT); virarBolha(true); }
   else if (S === "home" && (e.target as HTMLElement).closest(".ph-top")) { virarBolha(true); }
 });
@@ -921,6 +1222,7 @@ isl.addEventListener("wheel", (e) => {
 isl.addEventListener("submit", (e) => {
   e.preventDefault();
   const f = e.target as HTMLElement;
+  sugFechar();
   if (f.id === "fq") { const q = $<HTMLInputElement>("#q"); const v = q.value; q.value = ""; run(v); }
   if (f.id === "fq2") { const q = $<HTMLInputElement>("#q2"); const v = q.value; q.value = ""; run(v); }
   if (f.id === "fq3" || f.id === "fq4") { const q = f.querySelector("input") as HTMLInputElement; const v = q.value; q.value = ""; conversar(v); }
