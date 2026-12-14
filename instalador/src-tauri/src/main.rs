@@ -68,7 +68,42 @@ fn abrir(app: AppHandle) {
     app.exit(0);
 }
 
+/// Atualização automática: o próprio app baixa este instalador e o abre com /UPDATE (e /P, /R, /ARGS…).
+/// Aí não aparece janela nenhuma: roda o pacote em silêncio com os mesmos parâmetros (trocando /P por /S),
+/// e o pacote reabre o app sozinho no fim (/R).
+fn atualizar_silencioso(args: &[String]) -> i32 {
+    if PACOTE.is_empty() {
+        return 1;
+    }
+    let tmp = env::temp_dir().join(format!("dyis-mg-atualizacao-{}.exe", env!("CARGO_PKG_VERSION")));
+    if fs::write(&tmp, PACOTE).is_err() {
+        return 2;
+    }
+    let mut cmd = Command::new(&tmp);
+    let mut tem_s = false;
+    for a in args {
+        if a.eq_ignore_ascii_case("/P") || a.eq_ignore_ascii_case("/S") {
+            if !tem_s {
+                cmd.arg("/S");
+                tem_s = true;
+            }
+        } else {
+            cmd.arg(a);
+        }
+    }
+    if !tem_s {
+        cmd.arg("/S");
+    }
+    let codigo = sem_janela(&mut cmd).status().map(|s| s.code().unwrap_or(0)).unwrap_or(3);
+    let _ = fs::remove_file(&tmp);
+    codigo
+}
+
 fn main() {
+    let args: Vec<String> = env::args().skip(1).collect();
+    if args.iter().any(|a| a.eq_ignore_ascii_case("/UPDATE")) {
+        std::process::exit(atualizar_silencioso(&args));
+    }
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![info, instalar, abrir])
         .run(tauri::generate_context!())

@@ -1,8 +1,9 @@
 name: Lançar versão
 
 # Roda quando a versão muda na main (npm run versao 1.2.3 → commit → push) ou pelo botão
-# "Run workflow" na aba Actions. Gera o instalador .exe, assina a atualização e publica
-# um Release v1.2.3 (a tag é criada sozinha) com o latest.json que a ilha consulta.
+# "Run workflow" na aba Actions. Publica um Release v1.2.3 com UM instalador só, o personalizado
+# (Instalar-DYIS-MG.exe), assinado, e o latest.json que o app consulta para se atualizar.
+# O instalador padrão do Tauri é gerado só para ir embutido dentro do personalizado.
 on:
   push:
     branches: [main]
@@ -34,41 +35,48 @@ jobs:
 
       - run: npm ci
 
-      - name: Notas da versão
-        id: notas
-        shell: bash
-        run: |
-          {
-            echo "texto<<FIM_NOTAS"
-            cat NOVIDADES.md
-            echo "FIM_NOTAS"
-          } >> "$GITHUB_OUTPUT"
-
-      - uses: tauri-apps/tauri-action@v0
+      # 1) o app (gera o instalador padrão, que vai embutido no personalizado)
+      - name: App
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        with:
-          tagName: v__VERSION__
-          releaseName: "DYIS - MG v__VERSION__"
-          releaseBody: ${{ steps.notas.outputs.texto }}
-          releaseDraft: false
-          prerelease: false
-          includeUpdaterJson: true
+        run: npx tauri build
 
-      # Instalador personalizado: uma janela própria e animada que leva o setup acima
-      # embutido e o roda em silêncio. Vai para o mesmo Release.
+      # 2) o instalador personalizado com o pacote dentro, assinado para a atualização automática
       - name: Instalador personalizado
         shell: pwsh
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
-          $v = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
           $setup = Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe | Select-Object -First 1
           $env:ILHA_PAYLOAD = $setup.FullName
           Push-Location instalador
           npx tauri build --no-bundle
           Pop-Location
           Copy-Item instalador/src-tauri/target/release/instalador-ilha.exe "Instalar-DYIS-MG.exe"
-          gh release upload "v$v" "Instalar-DYIS-MG.exe" --clobber
+          npx tauri signer sign "Instalar-DYIS-MG.exe"
+          if (!(Test-Path "Instalar-DYIS-MG.exe.sig")) { throw "a assinatura não foi gerada" }
+
+      # 3) latest.json apontando para o instalador personalizado + Release com só ele
+      - name: Publicar
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $v = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          $notas = (Get-Content NOVIDADES.md -Raw).Trim()
+          $assinatura = (Get-Content "Instalar-DYIS-MG.exe.sig" -Raw).Trim()
+          $url = "https://github.com/${{ github.repository }}/releases/download/v$v/Instalar-DYIS-MG.exe"
+          $json = [ordered]@{
+            version  = $v
+            notes    = $notas
+            pub_date = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+            platforms = [ordered]@{
+              "windows-x86_64"      = [ordered]@{ signature = $assinatura; url = $url }
+              "windows-x86_64-nsis" = [ordered]@{ signature = $assinatura; url = $url }
+            }
+          }
+          $json | ConvertTo-Json -Depth 5 | Out-File -Encoding utf8NoBOM latest.json
+          Set-Content -Path notas.md -Value $notas -Encoding utf8NoBOM
+          gh release create "v$v" "Instalar-DYIS-MG.exe" latest.json --title "DYIS - MG v$v" --notes-file notas.md --latest

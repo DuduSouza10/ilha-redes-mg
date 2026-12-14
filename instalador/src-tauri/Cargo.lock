@@ -1378,7 +1378,7 @@ dependencies = [
 
 [[package]]
 name = "instalador-ilha"
-version = "0.1.2"
+version = "0.5.5"
 dependencies = [
  "serde",
  "serde_json",
