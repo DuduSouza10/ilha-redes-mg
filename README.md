@@ -25,7 +25,9 @@ lembretes e alertas. Feito com [Tauri 2](https://tauri.app).
 
 1. Escreva o que mudou em `NOVIDADES.md` (aparece na ilha).
 2. `npm run versao 0.2.0`
-3. `git commit -am "v0.2.0" && git tag v0.2.0 && git push && git push --tags`
+3. `git commit -am "v0.2.0" && git push`
+
+(Também dá para lançar pelo botão **Run workflow** na aba Actions.)
 
 O GitHub Actions gera o instalador e publica o Release em uns 15 minutos.
 Quem já tem a ilha instalada recebe o aviso sozinho.

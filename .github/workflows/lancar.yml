@@ -1,11 +1,15 @@
 name: Lançar versão
 
-# Roda quando uma tag v1.2.3 é enviada (npm run versao 1.2.3 → git tag → git push --tags).
-# Gera o instalador .exe, assina a atualização e publica tudo num Release com o latest.json
-# que a ilha consulta para se atualizar sozinha.
+# Roda quando a versão muda na main (npm run versao 1.2.3 → commit → push) ou pelo botão
+# "Run workflow" na aba Actions. Gera o instalador .exe, assina a atualização e publica
+# um Release v1.2.3 (a tag é criada sozinha) com o latest.json que a ilha consulta.
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
+    paths:
+      - "src-tauri/tauri.conf.json"
+      - ".github/workflows/lancar.yml"
+  workflow_dispatch:
 
 permissions:
   contents: write

@@ -12,4 +12,4 @@ json("package.json", (o) => { o.version = v; });
 json("src-tauri/tauri.conf.json", (o) => { o.version = v; });
 const cargo = readFileSync("src-tauri/Cargo.toml", "utf8").replace(/^version = ".*"$/m, `version = "${v}"`);
 writeFileSync("src-tauri/Cargo.toml", cargo);
-console.log(`Versão ${v} pronta. Agora:\n  git commit -am "v${v}"\n  git tag v${v}\n  git push && git push --tags`);
+console.log(`Versão ${v} pronta. Agora:\n  git commit -am "v${v}"\n  git push\nO GitHub gera o instalador e publica o Release v${v} sozinho.`);
