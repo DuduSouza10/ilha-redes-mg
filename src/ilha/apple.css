@@ -437,3 +437,17 @@ button.w2:hover{background:#232325}button.w2:active{transform:scale(.97)}
 #isl.notch[data-s=idle]:hover{scale:none}
 #isl.notch[data-s=idle]:hover:not([data-look=vidro]):not([data-look=claro]){--ibg:#0e0e10}
 #isl.notch::before,#isl.notch::after{height:var(--orelha)!important}
+
+/* =====================================================================
+   Notch SEM filtros: no Windows, sombra/brilho por "filter" numa janela transparente
+   desenha um retângulo atrás da ilha. O contorno do neon (e do alerta) agora é desenhado
+   direto: na borda do notch e, nas curvinhas, como um anel na própria curva.
+   ===================================================================== */
+#isl.notch,#isl.notch[data-look=neon],#isl.notch.bad,#isl.notch:not([data-look=neon]):not(.bad){filter:none!important}
+#isl.notch::before,#isl.notch::after{z-index:3}
+#isl.notch[data-look=neon]{--rim:var(--mc)}
+#isl.notch.bad{--rim:var(--red)}
+#isl.notch[data-look=neon] .casca,#isl.notch.bad .casca{box-shadow:0 0 0 1.5px var(--rim),0 12px 22px -12px color-mix(in srgb,var(--rim) 75%,transparent)!important;animation:none!important}
+#isl.notch[data-look=neon]::before,#isl.notch.bad::before{background:radial-gradient(circle var(--orelha) at 0 var(--orelha),transparent calc(var(--orelha) - 1.5px),var(--rim) calc(var(--orelha) - 1.5px),var(--rim) var(--orelha),var(--ear) var(--orelha))!important;-webkit-mask:linear-gradient(to right,transparent 0,#000 3px);mask:linear-gradient(to right,transparent 0,#000 3px)}
+#isl.notch[data-look=neon]::after,#isl.notch.bad::after{background:radial-gradient(circle var(--orelha) at 100% var(--orelha),transparent calc(var(--orelha) - 1.5px),var(--rim) calc(var(--orelha) - 1.5px),var(--rim) var(--orelha),var(--ear) var(--orelha))!important;-webkit-mask:linear-gradient(to left,transparent 0,#000 3px);mask:linear-gradient(to left,transparent 0,#000 3px)}
+#isl.notch[data-look=neon] #sat{box-shadow:0 0 0 1.5px var(--mc),0 6px 16px -6px color-mix(in srgb,var(--mc) 70%,transparent)!important}

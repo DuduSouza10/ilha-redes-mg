@@ -3,6 +3,16 @@
 //! O "visualizer" usa o medidor de volume da saída de som, então as barras seguem o áudio real.
 
 use serde::Serialize;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+
+/// nível do som agora (0–1); a ilha pergunta quando vai desenhar o visualizer (sem fila de eventos)
+static NIVEL: AtomicU32 = AtomicU32::new(0);
+/// pedido de leitura imediata (depois de tocar/pausar/pular)
+#[allow(dead_code)]
+static FORCAR: AtomicBool = AtomicBool::new(false);
+pub fn nivel() -> f32 {
+    f32::from_bits(NIVEL.load(Ordering::Relaxed))
+}
 
 #[derive(Serialize, Clone, Default, PartialEq)]
 #[allow(dead_code)]
@@ -98,52 +108,77 @@ mod win {
     }
 
     pub fn iniciar(app: AppHandle) {
+        use super::{FORCAR, NIVEL};
+        use std::sync::atomic::Ordering;
         std::thread::spawn(move || {
             com();
             let mut g: Option<Gerente> = None;
             let mut m: Option<IAudioMeterInformation> = None;
             let mut chave = String::new();
-            let mut tocando = false;
+            let mut ultima = Midia::default();
+            let mut ult_envio = Instant::now() - Duration::from_secs(60);
             let mut ult_info = Instant::now() - Duration::from_secs(10);
             let mut ult_medidor = Instant::now() - Duration::from_secs(60);
             loop {
                 if g.is_none() {
                     g = gerente().ok();
                 }
-                if ult_info.elapsed() >= Duration::from_millis(1000) {
+                // lê a cada 250 ms (ou na hora, depois de um comando), mas só avisa a ilha quando algo muda
+                if FORCAR.swap(false, Ordering::Relaxed) || ult_info.elapsed() >= Duration::from_millis(250) {
                     ult_info = Instant::now();
                     let atual = g.as_ref().and_then(|g| g.GetCurrentSession().ok());
-                    let info = match &atual {
+                    match &atual {
                         Some(s) => {
                             let titulo = s.TryGetMediaPropertiesAsync().and_then(|o| o.join()).and_then(|p| p.Title()).map(|t| t.to_string()).unwrap_or_default();
                             let nova = titulo != chave;
-                            let r = ler(s, nova).unwrap_or_default();
-                            if nova {
-                                chave = titulo;
+                            // primeiro avisa sem a capa (é o que demora), depois manda a capa
+                            let mut info = ler(s, false).unwrap_or_default();
+                            let pos_esperada = ultima.pos + if ultima.tocando { ult_envio.elapsed().as_secs_f64() } else { 0.0 };
+                            let mudou = nova
+                                || info.tocando != ultima.tocando
+                                || info.artista != ultima.artista
+                                || info.app != ultima.app
+                                || (info.dur - ultima.dur).abs() > 0.5
+                                || (info.pos - pos_esperada).abs() > 1.5
+                                || ult_envio.elapsed() >= Duration::from_secs(5);
+                            if mudou {
+                                if nova {
+                                    chave = titulo;
+                                }
+                                let _ = app.emit("midia", info.clone());
+                                ultima = info.clone();
+                                ult_envio = Instant::now();
+                                if nova {
+                                    if let Ok(com_capa) = ler(s, true) {
+                                        if com_capa.capa.is_some() && com_capa.titulo == info.titulo {
+                                            info.capa = com_capa.capa;
+                                            let _ = app.emit("midia", info);
+                                        }
+                                    }
+                                }
                             }
-                            r
                         }
                         None => {
-                            chave.clear();
-                            Midia::default()
+                            if !chave.is_empty() || ultima.tocando {
+                                chave.clear();
+                                ultima = Midia::default();
+                                let _ = app.emit("midia", Midia::default());
+                            }
                         }
-                    };
-                    tocando = info.tocando;
-                    let _ = app.emit("midia", info);
+                    }
                 }
                 // o aparelho de som pode mudar (fone, caixa): refaz o medidor de tempos em tempos
                 if m.is_none() || ult_medidor.elapsed() >= Duration::from_secs(15) {
                     ult_medidor = Instant::now();
                     m = medidor().ok();
                 }
-                if tocando {
-                    if let Some(med) = &m {
-                        let pico = unsafe { med.GetPeakValue() }.unwrap_or(0.0);
-                        let _ = app.emit("nivel", pico);
-                    }
-                    std::thread::sleep(Duration::from_millis(45));
+                if ultima.tocando {
+                    let pico = m.as_ref().map(|med| unsafe { med.GetPeakValue() }.unwrap_or(0.0)).unwrap_or(0.0);
+                    NIVEL.store(pico.to_bits(), Ordering::Relaxed);
+                    std::thread::sleep(Duration::from_millis(30));
                 } else {
-                    std::thread::sleep(Duration::from_millis(250));
+                    NIVEL.store(0f32.to_bits(), Ordering::Relaxed);
+                    std::thread::sleep(Duration::from_millis(120));
                 }
             }
         });
@@ -158,6 +193,7 @@ mod win {
             "anterior" => s.TrySkipPreviousAsync().and_then(|o| o.join()),
             _ => s.TryTogglePlayPauseAsync().and_then(|o| o.join()),
         };
+        super::FORCAR.store(true, std::sync::atomic::Ordering::Relaxed);
         r.map(|_| ()).map_err(|e| e.to_string())
     }
 }

@@ -1716,7 +1716,17 @@ listen<Midia>("midia", ({ payload }) => {
   else if (S === "idle" && tocavaAntes !== payload.tocando) { acordar(); go("idle"); }
   else if (S === "bolha") bolha();
 });
-listen<number>("nivel", ({ payload }) => { nivelAlvo = Math.min(1, Math.sqrt(Math.max(0, payload)) * 1.25 * (Number(cfg.vizSens) || 1)); });
+/* visualizer: pergunta o nível do som quando vai desenhar (sem fila de eventos, então sem atraso) */
+setTimeout(async function lacoNivel() {
+  for (;;) {
+    const m = mid as Midia | null;
+    if (cfg.player && m?.tocando && !document.hidden) {
+      const p = await invoke<number>("midia_nivel").catch(() => 0);
+      nivelAlvo = Math.min(1, Math.sqrt(Math.max(0, p || 0)) * 1.25 * (Number(cfg.vizSens) || 1));
+      await wait(33);
+    } else { nivelAlvo = 0; await wait(300); }
+  }
+}, 0);
 listen<string>("bandeja", ({ payload }) => {
   win.show();
   if (payload === "painel") { rid++; tab = "inicio"; go("panel"); }

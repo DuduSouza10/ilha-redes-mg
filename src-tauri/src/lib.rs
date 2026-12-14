@@ -167,6 +167,12 @@ async fn midia_abrir(app: String, titulo: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || midia::abrir(&app, &titulo)).await.map_err(|e| e.to_string())?
 }
 
+/// nível do som agora, para o visualizer (a ilha pergunta quando vai desenhar)
+#[tauri::command]
+fn midia_nivel() -> f32 {
+    midia::nivel()
+}
+
 /// posição do mouse em relação à janela que pergunta (os olhinhos seguem o mouse).
 /// A ilha pergunta quando vai desenhar, em vez de receber eventos o tempo todo: assim não forma fila e os olhos não atrasam.
 #[tauri::command]
@@ -213,7 +219,7 @@ pub fn run() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
-        .invoke_handler(tauri::generate_handler![sessao_ler, sessao_salvar, sessao_apagar, abrir_setup, midia_controle, ilha_area, abrir_ajustes, midia_abrir, ilha_extra, ilha_extras_fechar, abrir_notif_windows, notif_baloes, cursor_pos])
+        .invoke_handler(tauri::generate_handler![sessao_ler, sessao_salvar, sessao_apagar, abrir_setup, midia_controle, ilha_area, abrir_ajustes, midia_abrir, ilha_extra, ilha_extras_fechar, abrir_notif_windows, notif_baloes, cursor_pos, midia_nivel])
         .setup(|app| {
             let painel = MenuItem::with_id(app, "painel", "Abrir painel", true, None::<&str>)?;
             let config = MenuItem::with_id(app, "config", "Configurações", true, None::<&str>)?;
