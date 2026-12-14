@@ -252,3 +252,4 @@ button.cd:hover::after{opacity:1}button.cd:hover{border-color:color-mix(in srgb,
 .abre-app{display:inline-flex;align-items:center;gap:7px;background:var(--sf2);border-radius:99px;padding:6px 12px 6px 10px;font-size:12px;font-weight:600;transition:background .2s}
 .abre-app:hover{background:color-mix(in srgb,var(--mc) 30%,transparent)}
 .abre-app svg{width:13px;height:13px}
+.aviso{margin:8px 0 0;padding:7px 10px;border-radius:10px;background:rgba(255,179,71,.12);color:#ffcf8a;font-size:12px;line-height:1.35}

@@ -1,1 +1,1 @@
-Sem a onda embaixo do notch, rolar o mouse para baixo no notch abre a tela inicial, a ilha recolhe sozinha depois de 3 segundos sem mexer, botão para abrir o app de onde a música está tocando, disco girando sem travar o nome da música aparecendo uma vez só e o estilo Neon brilhando na cor do álbum.
+SLA atual protegido contra leituras incompletas: se a última atualização do Redes vier com poucas bases (alguém com acesso limitado no JMS), a ilha mostra a última leitura completa do dia e avisa.

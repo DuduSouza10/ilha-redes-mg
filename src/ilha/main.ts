@@ -392,7 +392,7 @@ function indCard(k: Chave, g: "rm" | "sup" | null, base: string | null) {
   dyn("ind", `<div style="padding:14px 16px">
   <div class="row sb st"><span class="row" style="gap:10px"><span class="ico" style="background:${CORES[k]}">${IC[k]}</span><span style="line-height:1.25"><b>${esc(I.nome)}</b><br><small class="mu ell" style="display:block;max-width:250px">${esc(scope)}</small></span></span>${tag}</div>
   <div class="row st" style="--d:1;align-items:end;gap:12px;margin:12px 0 6px"><span class="big" data-cu="${val ?? NaN}" data-f="${I.f}">—</span><span class="mu" style="font-size:12px;padding-bottom:4px">${I.meta != null ? "meta " + FMT.pct(I.meta) : esc(I.u)}</span></div>
-  <div class="st" style="--d:2">${se && !base ? spark(se.v, 44, CORES[k], I.meta) + eixo(se.rotulos) : ""}</div>
+  <div class="st" style="--d:2">${I.aviso && !base ? `<p class="aviso" style="margin:0 0 6px">${esc(I.aviso)}</p>` : ""}${se && !base ? spark(se.v, 44, CORES[k], I.meta) + eixo(se.rotulos) : ""}</div>
   <div class="st" style="--d:3;margin-top:8px"><small class="mu">${label}</small>${rows.map(linha).join("") || '<div class="mu" style="font-size:12px;padding:4px 0">Todas as bases estão na meta.</div>'}</div>
   <div class="row sb st" style="--d:8;margin-top:8px"><small class="mu">${esc(ha(I.atualizado) || I.periodo)}</small><button class="btn" data-go="panel" data-tab="ind" data-ind="${k}" ${base ? `data-dd="${esc(base)}"` : ""}>Detalhar</button></div>
  </div>`);
@@ -615,7 +615,7 @@ function vInd() {
   const rms = [...new Set(I.linhas.map((x) => x.rm).filter(Boolean))].sort();
   return `<div class="seg">${L.map((x) => `<button class="${x.key === pi ? "on" : ""}" data-pind="${x.key}">${esc(x.nome)}</button>`).join("")}</div>
  <div class="cd" style="--c:${CORES[pi]};padding:16px 18px"><div class="row" style="align-items:end;gap:12px;flex-wrap:wrap"><span class="ico" style="background:${CORES[pi]}">${IC[pi]}</span><span class="big" data-cu="${v ?? NaN}" data-f="${I.f}" style="${baixo(I, v) ? "color:#ff8a80" : ""}">—</span><span class="mu" style="font-size:12px;padding-bottom:4px">${I.meta != null ? "meta " + FMT.pct(I.meta) + " · " : esc(I.u) + " · "}${esc(I.periodo)}${I.atualizado ? " · " + esc(ha(I.atualizado)) : ""}</span></div>
- ${I.serie ? `<div style="margin-top:10px">${spark(I.serie.v, 64, CORES[pi], I.meta)}${eixo(I.serie.rotulos)}</div>` : ""}</div>
+ ${I.aviso ? `<p class="aviso">${esc(I.aviso)}</p>` : ""}${I.serie ? `<div style="margin-top:10px">${spark(I.serie.v, 64, CORES[pi], I.meta)}${eixo(I.serie.rotulos)}</div>` : ""}</div>
  <div class="ctr"><div class="seg" style="margin:0">${([["base", "Por base"], ["rm", "Por RM"], ["sup", "Por supervisor"]] as const).map(([k, n]) => `<button class="${k === pg ? "on" : ""}" data-pg="${k}">${n}</button>`).join("")}</div>
  ${pg !== "rm" ? `<select id="frm" aria-label="Filtrar RM"><option value="">Todos os RMs</option>${rms.map((r) => `<option value="${esc(r)}" ${prm === r ? "selected" : ""}>RM ${esc(r)}</option>`).join("")}</select>` : ""}
  <input id="fbusca" placeholder="Buscar…" value="${esc(pq)}" style="flex:1;min-width:120px" aria-label="Buscar">

@@ -1,7 +1,7 @@
 import { supabase, pode } from "./cliente";
 import type { Base, Perfil } from "./site/types";
 import { hojeBR, somarDias, diasEntre } from "./site/sla";
-import { buscarAtual, buscarCurvaAT, montarAT, slaAT, totalAT, type SomaAT } from "./site/slaAtual";
+import { buscarAtual, buscarCurvaAT, montarAT, slaAT, totalAT, type SomaAT, type LinhaJmsAT } from "./site/slaAtual";
 import { montarSM, totalSM, FAIXAS, type ResumoSM, type SomaSM } from "./site/semmov";
 import { buscarEntregas, montarEN, totalEN, type SomaEN } from "./site/entregas";
 import { buscarBacklog, montarBL, totalBL, retidosBL, PEDACOS_BL, somaVaziaBL, somarBL, type SomaBL } from "./site/backlog";
@@ -26,6 +26,8 @@ export type Ind<S = any> = {
   u: string;
   periodo: string;
   atualizado: string | null;
+  /** aviso para quem olha (ex.: leitura incompleta) */
+  aviso?: string;
   linhas: Linha<S>[];
   val: (s: S) => number | null;
   soma: (ss: S[]) => S;
@@ -49,11 +51,34 @@ async function sla(bases: Base[]): Promise<Ind<SomaAT>> {
     supabase.from("sla_config").select("meta").eq("id", 1).maybeSingle(),
     buscarCurvaAT(supabase, null).catch(() => []),
   ]);
-  const ls = montarAT(bases, atual.linhas);
+  // Proteção: se a leitura atual veio com bem menos bases que as anteriores (ex.: alguém atualizou com um
+  // acesso do JMS que só enxerga a própria base), usa a última leitura completa do histórico de hoje.
+  let linhasJms = atual.linhas, periodo = "Hoje", atualizado = atual.meta?.concluido_em ?? null, aviso: string | undefined;
+  if (atual.linhas.length < 50) {
+    const horaBR = +new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", hour12: false }).format(new Date());
+    const { data: h } = await supabase.from("sat_hist").select("hora, rede_chave, a_entregar, no_prazo, contato, prob_cliente, prob_outros, sem_problema")
+      .eq("dia", hojeBR()).gte("hora", Math.max(0, horaBR - 4)).order("hora", { ascending: false }).limit(1000);
+    const porHora = new Map<number, any[]>();
+    for (const r of (h ?? []) as any[]) porHora.set(r.hora, [...(porHora.get(r.hora) ?? []), r]);
+    const boa = [...porHora.entries()].sort((a, b) => b[0] - a[0]).find(([, rs]) => rs.length >= Math.max(5, atual.linhas.length * 3));
+    if (boa) {
+      const [hora, rs] = boa;
+      linhasJms = rs.map((r) => ({
+        codigo: r.rede_chave, turno: "", rede: r.rede_chave, rede_chave: r.rede_chave, centro: null, centro_codigo: null, rodada: null, prazo: null, media: null,
+        entregadores: 0, atraso: 0, a_entregar: +r.a_entregar || 0, no_prazo: +r.no_prazo || 0, contato: +r.contato || 0,
+        prob_cliente: +r.prob_cliente || 0, prob_outros: +r.prob_outros || 0, sem_problema: +r.sem_problema || 0,
+      })) as LinhaJmsAT[];
+      periodo = `Hoje · leitura das ${hora}h`;
+      atualizado = null;
+      const quem = atual.meta?.usuario_nome ? ` (${atual.meta.usuario_nome.split(" ")[0]})` : "";
+      aviso = `A última leitura do Redes${quem} veio com só ${atual.linhas.length} base${atual.linhas.length === 1 ? "" : "s"}. Mostrando a última completa, das ${hora}h, com ${rs.length} bases.`;
+    }
+  }
+  const ls = montarAT(bases, linhasJms);
   const pts = curva.map((p) => ({ r: hm(p.em), v: slaAT(p) })).filter((p) => p.v != null) as { r: string; v: number }[];
   return {
     key: "sla", nome: "SLA atual", f: "pct", meta: cfg.data?.meta != null ? Number(cfg.data.meta) : null, up: true, u: "%",
-    periodo: "Hoje", atualizado: atual.meta?.concluido_em ?? null,
+    periodo, atualizado, aviso,
     linhas: ls.map((l) => ({ ...und(l.base, l.rede), s: l })),
     val: slaAT, soma: totalAT,
     serie: pts.length > 1 ? { rotulos: pts.map((p) => p.r), v: pts.map((p) => p.v) } : null,
