@@ -1,1 +1,1 @@
-Olhinhos seguem o mouse sem travar: a ilha pergunta a posição do mouse quando vai desenhar, em vez de receber uma fila de avisos atrasados.
+Ver dados de: escolha uma RM, um supervisor ou uma base e os cards (notch, painel inicial, bolinha, resumo e Início) mostram só esses dados, com a média certa do grupo. Largura do notch: deixa só o notch fechado mais estreito (até 60%), sem mexer no painel.

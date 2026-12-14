@@ -48,6 +48,7 @@ const sl = (k: keyof Cfg, t: string, d: string, min: number, max: number, passo:
 const seg = (k: keyof Cfg, t: string, d: string, ops: [string, string][]) => lin(t, d, `<span class="seg">${ops.map(([v, n]) => `<button class="${String(cfg[k]) === v ? "on" : ""}" data-seg="${k}:${v}">${n}</button>`).join("")}</span>`);
 const FMTS: Record<string, (v: number) => string> = {
   escala: (v) => Math.round(v * 100) + "%",
+  largura: (v) => Math.round(v * 100) + "%",
   vizSens: (v) => v.toFixed(1).replace(".", ","),
   bannerSeg: (v) => v + " s",
   fechaSeg: (v) => v + " s",
@@ -80,6 +81,7 @@ function aparencia() {
   ${seg("bolinha", "Bolinha", "Como a ilha fica no canto depois de dois cliques", BOLINHAS.map(([v, n]) => [v, n]))}
   ${lin("Cor de destaque", "Usada nos detalhes, gráficos e no visualizer", `<span class="cores">${ACC.map((c) => `<button class="${cfg.acc === c ? "on" : ""}" data-cor="${c}" style="background:${c}" aria-label="Cor ${c}"></button>`).join("")}</span>`)}
   ${sl("escala", "Tamanho", "Do compacto ao grande", 0.8, 1.3, 0.05, FMTS.escala)}
+  ${sl("largura", "Largura do notch", "Deixa só o notch fechado mais estreito; o painel e os cards não mudam", 0.6, 1, 0.05, FMTS.largura)}
   <div class="grupo">Monitor</div>
   ${seg("monitor", "Abrir em", mons.length > 1 ? "Escolha a tela da ilha, ou abra uma em cada monitor" : "Só um monitor conectado agora", [["principal", "Principal"], ...mons.map((m, i): [string, string] => [String(i), `Monitor ${i + 1}${m.name === primNome ? " ★" : ""}`]), ...(mons.length > 1 ? [["todos", "Todos"] as [string, string]] : [])])}
   <div class="grupo">Posição e movimento</div>

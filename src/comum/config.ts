@@ -51,13 +51,17 @@ export type Cfg = {
   bolinha: "anel" | "rosto" | "orbe" | "numero" | "ponto";
   /** os olhinhos seguem o mouse */
   olhosSeguem: boolean;
+  /** de quem são os dados que aparecem nos cards: a regional inteira, uma RM, um supervisor ou uma base */
+  escopo: { tipo: "geral" | "rm" | "sup" | "base"; nome: string };
+  /** largura só do notch fechado, de 0.6 (mais estreito) a 1; painel e cards não mudam */
+  largura: number;
 };
 
 export const PADRAO: Cfg = {
   look: "grafite", acc: "#f5a524", size: "n", pos: "center", ease: "elastica",
   ativos: ["sla", "semmov", "entregas", "backlog", "coletas"],
   atalho: "CommandOrControl+Shift+Space", alertas: true, intervalo: 5, configurado: false, apelido: "", player: true,
-  escala: 1, vizSens: 1, barra: true, banner: true, bannerSeg: 9, fechaSeg: 3, capaGira: true, parada: ["hora", "sla", "backlog", "semmov"], forma: "notch", dormir: true, corAlbum: true, monitor: "principal", notifs: true, semBalao: true, dormirSeg: 30, olhos: "pilula", bolinha: "anel", olhosSeguem: true,
+  escala: 1, vizSens: 1, barra: true, banner: true, bannerSeg: 9, fechaSeg: 3, capaGira: true, parada: ["hora", "sla", "backlog", "semmov"], forma: "notch", dormir: true, corAlbum: true, monitor: "principal", notifs: true, semBalao: true, dormirSeg: 30, olhos: "pilula", bolinha: "anel", olhosSeguem: true, escopo: { tipo: "geral", nome: "" }, largura: 1,
 };
 
 const CHAVE = "ilha-cfg";
