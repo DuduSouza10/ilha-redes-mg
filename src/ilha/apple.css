@@ -413,7 +413,10 @@ button.w2:hover{background:#232325}button.w2:active{transform:scale(.97)}
 /* Vidro: o desfoque também nas curvinhas, senão aparece a emenda */
 #isl.notch[data-look=vidro]::before,#isl.notch[data-look=vidro]::after{backdrop-filter:blur(26px) saturate(1.7)}
 /* sem contorno reto no notch (qualquer tela, inclusive o painel) */
-#isl.notch .casca,#isl.notch[data-s=panel] .casca{box-shadow:0 18px 50px rgba(0,0,0,.55)!important}
+/* nenhuma sombra retangular no notch: ela vazava reta pelos lados (e o neon brilhava em volta dela) */
+#isl.notch .casca,#isl.notch[data-s=panel] .casca{box-shadow:none!important}
+/* a sombra vem do contorno da ilha inteira, com as curvinhas */
+#isl.notch:not([data-look=neon]):not(.bad){filter:drop-shadow(0 12px 22px rgba(0,0,0,.5))}
 /* alerta vermelho no notch: brilho que segue a silhueta inteira, com as curvinhas */
 #isl.notch.bad .casca{animation:none}
 #isl.notch.bad{filter:drop-shadow(0 0 .7px var(--red)) drop-shadow(0 0 .7px var(--red)) drop-shadow(0 0 10px rgba(255,69,58,.45))}
@@ -421,3 +424,16 @@ button.w2:hover{background:#232325}button.w2:active{transform:scale(.97)}
 .sb2{background:linear-gradient(180deg,#19191b,#131315)!important}
 #isl.notch[data-s=panel]{--ear-l:#19191b}
 #isl[data-look=claro].notch[data-s=panel]{--ear-l:#fbfbfd}
+/* ponta das curvinhas: some aos poucos, sem o pontinho de brilho no encontro com o topo da tela */
+#isl.notch::before{-webkit-mask:radial-gradient(circle at 0 100%,transparent calc(var(--orelha) - .5px),#000 var(--orelha)),linear-gradient(to right,transparent 0,#000 3px);-webkit-mask-composite:source-in;mask:radial-gradient(circle at 0 100%,transparent calc(var(--orelha) - .5px),#000 var(--orelha)),linear-gradient(to right,transparent 0,#000 3px);mask-composite:intersect}
+#isl.notch::after{-webkit-mask:radial-gradient(circle at 100% 100%,transparent calc(var(--orelha) - .5px),#000 var(--orelha)),linear-gradient(to left,transparent 0,#000 3px);-webkit-mask-composite:source-in;mask:radial-gradient(circle at 100% 100%,transparent calc(var(--orelha) - .5px),#000 var(--orelha)),linear-gradient(to left,transparent 0,#000 3px);mask-composite:intersect}
+/* curvinhas avançam 1px por baixo do notch: sem emenda entre elas (o neon desenhava a emenda como uma linha reta) */
+#isl.notch::before{left:calc(-1 * var(--orelha))!important;width:calc(var(--orelha) + 1.5px)!important;height:calc(var(--orelha) + .5px)!important}
+#isl.notch::after{right:calc(-1 * var(--orelha))!important;left:auto!important;width:calc(var(--orelha) + 1.5px)!important;height:calc(var(--orelha) + .5px)!important}
+#isl.notch::before{-webkit-mask:radial-gradient(circle var(--orelha) at 0 var(--orelha),transparent calc(var(--orelha) - .5px),#000 var(--orelha)),linear-gradient(to right,transparent 0,#000 3px);mask:radial-gradient(circle var(--orelha) at 0 var(--orelha),transparent calc(var(--orelha) - .5px),#000 var(--orelha)),linear-gradient(to right,transparent 0,#000 3px)}
+#isl.notch::after{-webkit-mask:radial-gradient(circle var(--orelha) at 100% var(--orelha),transparent calc(var(--orelha) - .5px),#000 var(--orelha)),linear-gradient(to left,transparent 0,#000 3px);mask:radial-gradient(circle var(--orelha) at 100% var(--orelha),transparent calc(var(--orelha) - .5px),#000 var(--orelha)),linear-gradient(to left,transparent 0,#000 3px)}
+#isl.notch::before,#isl.notch::after{-webkit-mask-composite:source-in;mask-composite:intersect}
+/* notch não cresce ao passar o mouse (o aumento deixava um filete das curvinhas à mostra); só clareia de leve */
+#isl.notch[data-s=idle]:hover{scale:none}
+#isl.notch[data-s=idle]:hover:not([data-look=vidro]):not([data-look=claro]){--ibg:#0e0e10}
+#isl.notch::before,#isl.notch::after{height:var(--orelha)!important}

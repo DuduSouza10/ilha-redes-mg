@@ -1,1 +1,1 @@
-Notch sem linhas retas: as curvinhas usam exatamente o mesmo fundo da ilha (também no estilo Vidro e no painel aberto, onde a curvinha da esquerda pega a cor da barra lateral), sem contorno reto subindo até o topo da tela, e o aviso vermelho também segue a curva.
+Neon do notch corrigido (contorno fino seguindo a curva, sem o halo grande) e sem nenhuma linha reta nas curvinhas, nem com o mouse em cima: a curvinha passa por baixo do notch sem emenda, a sombra segue o desenho e o notch não cresce mais ao passar o mouse, só clareia de leve.
