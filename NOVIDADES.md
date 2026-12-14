@@ -1,1 +1,1 @@
-Botão "Abrir o site" e os links para o site do Redes voltaram a funcionar; cada indicador ganhou "Abrir no site", que vai direto para a página dele. Procura versão nova a cada 30 minutos, em segundo plano.
+Gráfico do dia em colunas por hora: a escala acompanha os valores (antes a meta achatava tudo), cada coluna mostra o número e um selo mostra quanto subiu ou caiu. Vale também para os gráficos dos outros indicadores.

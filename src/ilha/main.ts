@@ -271,11 +271,45 @@ function burst(col?: string) {
 }
 function spark(v: number[], h: number, col: string, meta?: number | null) {
   if (!v || v.length < 2) return "";
-  const mn = Math.min(...v, meta ?? Infinity), mx = Math.max(...v, meta ?? -Infinity), rg = mx - mn || 1;
+  // a meta só entra na escala quando está perto dos valores; senão achatava a linha (ex.: SLA em 35% com meta 92%)
+  const vmn = Math.min(...v), vmx = Math.max(...v), perto = meta != null && meta >= vmn - (vmx - vmn) * 1.5 - 2 && meta <= vmx + (vmx - vmn) * 1.5 + 2;
+  if (!perto) meta = null;
+  const mn = Math.min(vmn, meta ?? Infinity), mx = Math.max(vmx, meta ?? -Infinity), rg = mx - mn || 1;
   const y = (x: number) => (h - 4 - ((x - mn) / rg) * (h - 10)).toFixed(1);
   const pts = v.map((x, i) => `${((i / (v.length - 1)) * 100).toFixed(1)},${y(x)}`);
   const id = "g" + Math.random().toString(36).slice(2, 7);
   return `<svg class="spk" viewBox="0 0 100 ${h}" preserveAspectRatio="none" style="height:${h}px"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".35"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>${meta != null ? `<line x1="0" x2="100" y1="${y(meta)}" y2="${y(meta)}" stroke="currentColor" stroke-opacity=".35" stroke-dasharray="2 2" vector-effect="non-scaling-stroke"/>` : ""}<path class="ar" d="M0,${h} L${pts.join(" L")} L100,${h}Z" fill="url(#${id})"/><path class="ln" d="M${pts.join(" L")}" stroke="${col}" vector-effect="non-scaling-stroke"/></svg>`;
+}
+/** colunas por hora (ou por dia), com o valor em cima de cada uma e a escala ajustada aos valores */
+function colunas(I: Ind, alt = 120) {
+  const s = I.serie; if (!s || s.v.length < 2) return "";
+  let r = s.rotulos, v = s.v;
+  // leituras com horário: fica a última de cada hora
+  if (r.every((x) => /^\d{1,2}:\d{2}$/.test(x))) {
+    const m = new Map<string, number>();
+    r.forEach((x, i) => m.set(x.split(":")[0].padStart(2, "0") + "h", v[i]));
+    r = [...m.keys()]; v = [...m.values()];
+  }
+  r = r.slice(-12); v = v.slice(-12);
+  const pct = I.f === "pct", mn = Math.min(...v), mx = Math.max(...v), rg = mx - mn;
+  const base = pct ? Math.max(0, mn - Math.max(rg * 0.9, 1.5)) : 0, topo = mx + Math.max(rg * 0.18, pct ? 0.4 : mx * 0.06) || 1;
+  const alto = (x: number) => Math.max(3, ((x - base) / (topo - base)) * 100);
+  const metaDentro = I.meta != null && I.meta > base && I.meta < topo;
+  // dia ainda zerado no fim (sem leitura) não conta na comparação
+  let fim = v.length - 1; while (fim > 0 && !pct && v[fim] === 0) fim--;
+  const d = v[fim] - v[0];
+  const dTxt = pct ? `${d >= 0 ? "+" : "−"}${Math.abs(d).toFixed(1).replace(".", ",")} p.p.` : `${d >= 0 ? "+" : "−"}${FMT.int(Math.abs(d))}`;
+  const bom = I.up ? d >= 0 : d <= 0;
+  const curtoV = (x: number) => (pct ? x.toFixed(1).replace(".", ",") + "%" : curto(x));
+  return `<div class="col-graf">
+   <div class="row sb" style="margin-bottom:8px"><small class="mu">${esc(pct ? "Ao longo do dia" : "Últimos dias")}</small><span class="col-delta ${bom ? "ok" : "no"}">${d === 0 ? "sem mudança" : `${dTxt} de ${esc(r[0])} a ${esc(r[fim])}`}</span></div>
+   <div class="col-area" style="height:${alt}px">
+    ${metaDentro ? `<i class="col-meta" style="bottom:${alto(I.meta!)}%"><b>meta ${FMT.pct(I.meta!)}</b></i>` : ""}
+    ${v.map((x, i) => `<div class="col ${i === v.length - 1 ? "ult" : ""}" title="${esc(r[i])}: ${esc(fmt(I, x))}"><small>${curtoV(x)}</small><b style="height:${alto(x)}%;--c:${baixo(I, x) ? "var(--red)" : CORES[I.key]};animation-delay:${i * 35}ms"></b></div>`).join("")}
+   </div>
+   <div class="col-eixo">${r.map((x) => `<span>${esc(x)}</span>`).join("")}</div>
+   ${I.meta != null && !metaDentro ? `<small class="mu" style="display:block;margin-top:6px">Meta ${FMT.pct(I.meta)} ${I.meta >= topo ? "acima" : "abaixo"} da escala do gráfico</small>` : ""}
+  </div>`;
 }
 function eixo(r: string[]) {
   if (r.length < 2) return "";
@@ -564,7 +598,7 @@ function indCard(k: Chave, g: "rm" | "sup" | null, base: string | null) {
   dyn("ind", `<div style="padding:14px 16px">
   <div class="row sb st"><span class="row" style="gap:10px"><span class="ico" style="background:${CORES[k]}">${IC[k]}</span><span style="line-height:1.25"><b>${esc(I.nome)}</b><br><small class="mu ell" style="display:block;max-width:250px">${esc(scope)}</small></span></span>${tag}</div>
   <div class="row st" style="--d:1;align-items:end;gap:12px;margin:12px 0 6px"><span class="big" data-cu="${val ?? NaN}" data-f="${I.f}">—</span><span class="mu" style="font-size:12px;padding-bottom:4px">${I.meta != null ? "meta " + FMT.pct(I.meta) : esc(I.u)}</span></div>
-  <div class="st" style="--d:2">${I.aviso && !base ? `<p class="aviso" style="margin:0 0 6px">${esc(I.aviso)}</p>` : ""}${se && !base ? spark(se.v, 44, CORES[k], I.meta) + eixo(se.rotulos) : ""}</div>
+  <div class="st" style="--d:2">${I.aviso && !base ? `<p class="aviso" style="margin:0 0 6px">${esc(I.aviso)}</p>` : ""}${se && !base ? colunas(I, 54) : ""}</div>
   <div class="st" style="--d:3;margin-top:8px"><small class="mu">${label}</small>${rows.map(linha).join("") || '<div class="mu" style="font-size:12px;padding:4px 0">Todas as bases estão na meta.</div>'}</div>
   <div class="row sb st" style="--d:8;margin-top:8px"><small class="mu">${esc(ha(I.atualizado) || I.periodo)}</small><span class="row" style="gap:6px"><button class="bt2" data-act="site-ind" data-k="${k}" title="Abrir no site do Redes">Site ↗</button><button class="btn" data-go="panel" data-tab="ind" data-ind="${k}" ${base ? `data-dd="${esc(base)}"` : ""}>Detalhar</button></span></div>
  </div>`);
@@ -1239,7 +1273,7 @@ function vInd() {
   const rms = [...new Set(I.linhas.map((x) => x.rm).filter(Boolean))].sort();
   return `<div class="row" style="gap:10px;margin-bottom:12px"><span class="ico" style="background:${CORES[pi]}">${IC[pi]}</span><h2 style="margin:0">${esc(I.nome)}</h2><span style="flex:1"></span><button class="bt2" data-act="site-ind" data-k="${pi}" title="Abrir esta página no site do Redes">${IC.exp} Abrir no site</button></div>
  <div class="cd" style="--c:${CORES[pi]};padding:16px 18px"><div class="row" style="align-items:end;gap:12px;flex-wrap:wrap"><span class="ico" style="background:${CORES[pi]}">${IC[pi]}</span><span class="big" data-cu="${v ?? NaN}" data-f="${I.f}" style="${baixo(I, v) ? "color:#ff8a80" : ""}">—</span><span class="mu" style="font-size:12px;padding-bottom:4px">${I.meta != null ? "meta " + FMT.pct(I.meta) + " · " : esc(I.u) + " · "}${esc(I.periodo)}${I.atualizado ? " · " + esc(ha(I.atualizado)) : ""}</span></div>
- ${I.aviso ? `<p class="aviso">${esc(I.aviso)}</p>` : ""}${I.serie ? `<div style="margin-top:10px">${spark(I.serie.v, 64, CORES[pi], I.meta)}${eixo(I.serie.rotulos)}</div>` : ""}</div>
+ ${I.aviso ? `<p class="aviso">${esc(I.aviso)}</p>` : ""}${I.serie ? `<div style="margin-top:12px">${colunas(I, 130)}</div>` : ""}</div>
  <div class="ctr"><div class="seg" style="margin:0">${([["base", "Por base"], ["rm", "Por RM"], ["sup", "Por supervisor"]] as const).map(([k, n]) => `<button class="${k === pg ? "on" : ""}" data-pg="${k}">${n}</button>`).join("")}</div>
  ${pg !== "rm" ? `<select id="frm" aria-label="Filtrar RM"><option value="">Todos os RMs</option>${rms.map((r) => `<option value="${esc(r)}" ${prm === r ? "selected" : ""}>RM ${esc(r)}</option>`).join("")}</select>` : ""}
  <input id="fbusca" placeholder="Buscar…" value="${esc(pq)}" style="flex:1;min-width:120px" aria-label="Buscar">

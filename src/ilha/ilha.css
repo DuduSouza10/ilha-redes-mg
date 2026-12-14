@@ -558,3 +558,21 @@ button.cd:hover::after{opacity:1}button.cd:hover{border-color:color-mix(in srgb,
 #isl.notch[data-sat=ponto] #sat{top:9px;margin-top:0}
 .sat-ponto{width:10px;height:10px;border-radius:50%;background:var(--cor);animation:pulso 2s infinite}
 .bt2:has(svg){display:inline-flex;align-items:center;gap:6px}.bt2 svg{width:13px;height:13px}
+
+/* gráfico de colunas por hora */
+.col-graf{width:100%}
+.col-delta{font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:99px;font-variant-numeric:tabular-nums}
+.col-delta.ok{background:rgba(52,211,153,.14);color:#4ade80}
+.col-delta.no{background:rgba(255,107,107,.14);color:#ff8a80}
+.col-area{position:relative;display:flex;align-items:flex-end;gap:6px;border-bottom:1px solid var(--ln)}
+.col{flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px;min-width:0}
+.col small{font-size:10px;color:var(--mu);font-variant-numeric:tabular-nums;white-space:nowrap}
+.col b{width:100%;max-width:38px;border-radius:6px 6px 2px 2px;background:color-mix(in srgb,var(--c) 45%,transparent);transform-origin:bottom;animation:colSobe .6s cubic-bezier(.2,.9,.3,1) both}
+.col.ult small{color:var(--fg);font-weight:700}
+.col.ult b{background:var(--c);box-shadow:0 0 14px color-mix(in srgb,var(--c) 45%,transparent)}
+.col:hover b{filter:brightness(1.25)}
+@keyframes colSobe{from{transform:scaleY(0)}}
+.col-meta{position:absolute;left:0;right:0;border-top:1px dashed color-mix(in srgb,var(--fg) 45%,transparent);pointer-events:none}
+.col-meta b{position:absolute;right:0;top:-15px;font-size:9.5px;color:var(--mu);font-weight:600}
+.col-eixo{display:flex;gap:6px;margin-top:5px}
+.col-eixo span{flex:1;text-align:center;font-size:10px;color:var(--mu);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
