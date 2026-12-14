@@ -1,1 +1,1 @@
-Largura da segunda bolinha ajustável em Ajustes › Aparência (mais larga ela vira uma pílula). Gráfico do dia em colunas por hora com a escala acompanhando os valores.
+Pesquisar uma base (ex.: "BHZ 03"), uma RM ou um supervisor abre no painel a visão geral, em vez de responder no chat: todos os indicadores com posição no ranking, comparação com a regional, meta e faixas; para RM e supervisor, também a tabela com todas as bases do grupo.

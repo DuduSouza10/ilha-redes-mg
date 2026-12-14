@@ -79,6 +79,8 @@ let perfil: Perfil | null = null;
 let foto: Foto | null = null;
 let carregando = false;
 let S = "idle", rid = 0, autoT = 0, slot = 0, live = 0;
+/** visão geral aberta no painel: uma base, uma RM ou um supervisor */
+let vis: { tipo: "base" | "rm" | "sup"; nome: string } | null = null;
 let tab = "inicio", pi: Chave = "sla", pg: "base" | "rm" | "sup" = "base", prm = "", psup = "", pq = "", dd: string | null = null;
 let hist: any[] = [], last: any = null, navBack = false;
 let atualizacao: Update | null = null;
@@ -729,6 +731,52 @@ isl.addEventListener("input", (e) => {
   const q = norm(t.value).trim();
   document.querySelectorAll<HTMLElement>(".ev-i").forEach((b) => { b.style.display = !q || b.dataset.busca!.includes(q) || comp(b.dataset.busca!).includes(comp(q)) ? "" : "none"; });
 });
+/** abre no painel a visão geral de uma base, RM ou supervisor (em vez de responder no chat) */
+function abrirVisao(tipo: "base" | "rm" | "sup", nome: string) {
+  vis = { tipo, nome }; tab = "visao";
+  log.push(["mx", `Abri a visão geral de ${tipo === "rm" ? "RM " : tipo === "sup" ? "supervisor " : ""}${nome}.`]);
+  if (S === "panel") panel(); else go("panel");
+}
+function vVisao() {
+  if (!vis) return vInicio();
+  const v0 = vis, L = inds(), noGrupo = naEscopo(v0);
+  if (!L.length) return `<div class="vazio">${carregando ? "Carregando…" : "Nenhum indicador disponível."}</div>`;
+  const ref = L.find((I) => I.linhas.some(noGrupo));
+  if (!ref) return `<div class="vazio">Não achei dados de ${esc(v0.nome)}.</div>`;
+  const linha0 = ref.linhas.find(noGrupo)!, bases = [...new Set(L.flatMap((I) => I.linhas.filter(noGrupo).map((l) => l.nome)))];
+  const iniciais = (n: string) => n.replace(/-MG$/i, "").split(/\s+/).filter((x) => x.length > 1 && !/^(de|da|do|dos|das)$/i.test(x)).slice(0, 2).map((x) => x[0]).join("").toUpperCase() || "•";
+  const sub = v0.tipo === "base" ? [linha0.tipo, linha0.rm && "RM " + linha0.rm, linha0.sup && "Supervisor " + linha0.sup].filter(Boolean).join(" · ") : `${v0.tipo === "rm" ? "RM" : "Supervisor"} · ${bases.length} base${bases.length === 1 ? "" : "s"}${v0.tipo === "sup" && linha0.rm ? " · RM " + linha0.rm : ""}`;
+  const fixado = cfg.escopo?.tipo === v0.tipo && cfg.escopo?.nome === v0.nome;
+  // um card por indicador: valor, posição no ranking (maior → menor), comparação com a regional e as faixas
+  const cards = L.map((I) => {
+    const ls = I.linhas.filter(noGrupo); if (!ls.length) return "";
+    const v = I.val(I.soma(ls.map((l) => l.s))), reg = total(I), lo = baixo(I, v);
+    const lista = (v0.tipo === "base" ? porBase(I) : grupos(I, v0.tipo)).filter((x) => x.v != null).sort(desc);
+    const pos = lista.findIndex((x) => x.nome === v0.nome) + 1;
+    const fx = I.faixas ? I.faixas.de(I.soma(ls.map((l) => l.s))) : null, ft = fx ? fx.reduce((a, c) => a + c, 0) || 1 : 1;
+    const cor = (i: number) => FXC[Math.round((i / Math.max(1, (fx?.length ?? 1) - 1)) * (FXC.length - 1))];
+    const dif = v != null && reg != null ? v - reg : null;
+    const difTxt = dif == null ? "" : I.f === "pct" ? `${dif >= 0 ? "+" : "−"}${Math.abs(dif).toFixed(1).replace(".", ",")} p.p. vs regional` : "";
+    return `<button class="cd vg-k" data-go="panel" data-tab="ind" data-ind="${I.key}" ${v0.tipo === "base" ? `data-dd="${esc(v0.nome)}"` : ""}>
+     <div class="row sb"><span class="row" style="gap:8px"><span class="w-ic" style="color:${CORES[I.key]}">${IC[I.key]}</span><b>${esc(I.nome)}</b></span>${pos ? `<span class="tag">${pos}º de ${lista.length}</span>` : ""}</div>
+     <div class="vg-v">${I.f === "pct" ? `<span class="vg-anel">${anel(v, I.meta, 74, lo ? "var(--red)" : "var(--acc)", 7)}</span>` : ""}<span><b style="color:${lo ? "#ff8a80" : "inherit"}">${fmt(I, v)}</b><small class="mu">${I.meta != null ? `meta ${FMT.pct(I.meta)} · ` : ""}regional ${fmt(I, reg)}</small>${difTxt ? `<small class="vg-dif ${(I.up ? dif! >= 0 : dif! <= 0) ? "ok" : "no"}">${difTxt}</small>` : ""}</span></div>
+     ${fx && I.faixas ? `<div class="stk" style="margin:10px 0 6px">${fx.map((x, i) => `<i style="width:${(x / ft) * 100}%;background:${cor(i)}"></i>`).join("")}</div><div class="row" style="gap:8px;flex-wrap:wrap">${I.faixas.rotulos.map((r, i) => `<small class="row" style="gap:4px"><i style="width:7px;height:7px;border-radius:2px;background:${cor(i)}"></i>${esc(r)} <b>${FMT.int(fx[i])}</b></small>`).join("")}</div>` : ""}
+    </button>`;
+  }).join("");
+  // RM ou supervisor: tabela com todas as bases do grupo, do maior para o menor SLA
+  let tabela = "";
+  if (v0.tipo !== "base") {
+    const s = ind("sla") ?? ref;
+    const val = (I: Ind, b: string) => { const l = I.linhas.find((x) => x.nome === b); return l ? I.val(l.s) : null; };
+    const ord = [...bases].sort((a, b) => (val(s, b) ?? -1) - (val(s, a) ?? -1));
+    tabela = `<h3 style="margin:18px 0 8px">Bases ${v0.tipo === "rm" ? "da RM" : "do supervisor"}</h3>
+    <div class="vg-tab" style="--cols:${L.length}"><div class="vg-tr vg-th"><span>Base</span>${L.map((I) => `<span>${esc(CURTO[I.key][0].toUpperCase() + CURTO[I.key].slice(1))}</span>`).join("")}</div>
+    ${ord.map((b) => `<button class="vg-tr" data-act="visao" data-t="base" data-n="${esc(b)}"><span class="ell"><b>${esc(b)}</b></span>${L.map((I) => { const x = val(I, b); return `<span style="color:${baixo(I, x) ? "#ff8a80" : "inherit"}">${x == null ? "—" : fmt(I, x)}</span>`; }).join("")}</button>`).join("")}</div>`;
+  }
+  return `<div class="vg-top"><span class="ev-av grande">${esc(iniciais(v0.nome))}</span><span style="flex:1;min-width:0"><h2 style="margin:0">${esc(v0.nome)}</h2><small class="mu">${esc(sub)}</small></span>
+   <button class="bt2" data-act="esc-sel" data-t="${v0.tipo}" data-n="${esc(v0.nome)}" ${fixado ? "disabled" : ""}>${IC.filter} ${fixado ? "Já está nos cards" : "Mostrar nos cards"}</button></div>
+  <div class="vg-grid">${cards}</div>${tabela}`;
+}
 function vNotifs() {
   const quando = (t: number) => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? "agora" : m < 60 ? `há ${m} min` : hm(new Date(t)); };
   const dica = `<div class="cd nt-dica">${IC.bell.replace("<svg", '<svg width="18" height="18"')}<span style="flex:1"><b>${cfg.semBalao ? "Aparecendo só aqui" : "Aparecendo aqui e no canto do Windows"}</b><br><small class="mu">${cfg.semBalao ? "Os balões do canto do Windows estão escondidos. As notificações continuam indo para a central do Windows." : "Ligue para esconder os balões do canto e deixar só a ilha."}</small></span><button class="sw2 ${cfg.semBalao ? "on" : ""}" data-act="sem-balao" role="switch" aria-checked="${cfg.semBalao}" aria-label="Só na ilha"><i></i></button></div>`;
@@ -1032,14 +1080,14 @@ async function run(t: string) {
   // RM ou supervisor citado pelo nome
   if (rm || sup) {
     const quem = (rm ?? sup)!, campo = rm ? "rm" : "sup";
-    if (!k) return resumoDe(quem, (x) => x[campo] === quem, rm ? "RM" : "Supervisor");
+    if (!k) return abrirVisao(rm ? "rm" : "sup", quem);
     const I = ind(k); if (!I) return semAcesso(k);
     const bs = porBase(I).filter((x) => x[campo] === quem);
     const v = I.val(I.soma(bs.map((x) => x.s)));
     const lista = ordenar(I, bs, true).slice(0, 8).map((b) => ({ n: b.nome, v: b.v, X: I }));
     return listaCard(k, `${I.nome} · ${rm ? "RM" : "Supervisor"} ${quem}`, `${fmt(I, v)} no total · ${bs.length} unidades${I.meta != null ? ` · ${bs.filter((b) => baixo(I, b.v)).length} abaixo da meta` : ""}`, lista, rm ? `data-frm="${esc(quem)}"` : "", `${I.nome} de ${quem}: ${fmt(I, v)}. Piores: ${lista.slice(0, 5).map((b) => `${b.n} ${fmt(I, b.v)}`).join(" · ")}.`);
   }
-  if (!k && base) return indCard((ind("sla") ? "sla" : inds()[0]?.key) as Chave, null, base);
+  if (!k && base) return abrirVisao("base", base);
   if (!k && /meta/.test(l)) k = "sla";
   if (!k && /pior|melhor|ranking|top/.test(l)) k = ind("sla") ? "sla" : inds()[0]?.key ?? null;
   if (k) {
@@ -1153,14 +1201,15 @@ async function conversar(t: string) {
 }
 
 /* ---------- painel ---------- */
-const TABS: [string, string, string][] = [["inicio", "Início", "home"], ["conversa", "Conversa", "chat"], ["lembretes", "Lembretes", "bell"], ["notifs", "Notificações", "inbox"], ["escopo", "Ver dados de", "filter"], ["ind", "Indicadores", "chart"], ["pkg", "Pacotes", "pkg"], ["musica", "Música", "music"], ["look", "Aparência", "paint"], ["conta", "Conta", "user"]];
-const snap = () => ({ tab, pi, pg, prm, psup, dd });
+const TABS: [string, string, string][] = [["inicio", "Início", "home"], ["conversa", "Conversa", "chat"], ["lembretes", "Lembretes", "bell"], ["notifs", "Notificações", "inbox"], ["escopo", "Ver dados de", "filter"], ["visao", "Visão geral", "chart"], ["ind", "Indicadores", "chart"], ["pkg", "Pacotes", "pkg"], ["musica", "Música", "music"], ["look", "Aparência", "paint"], ["conta", "Conta", "user"]];
+const snap = () => ({ tab, pi, pg, prm, psup, dd, vis });
 function track() { const s = snap(); if (last && !navBack && JSON.stringify(s) !== JSON.stringify(last)) { hist.push(last); if (hist.length > 30) hist.shift(); } last = s; navBack = false; }
-function back() { if (!hist.length) return; ({ tab, pi, pg, prm, psup, dd } = hist.pop()); navBack = true; panel(); }
+function back() { if (!hist.length) return; ({ tab, pi, pg, prm, psup, dd, vis } = hist.pop()); navBack = true; panel(); }
 function header() {
   const sub = tab === "ind" && ind(pi) && (dd || pg !== "base");
   if (!hist.length && !sub) return "";
   const c = [TABS.find((x) => x[0] === tab)![1]];
+  if (tab === "visao" && vis) c.push((vis.tipo === "rm" ? "RM " : vis.tipo === "sup" ? "Supervisor " : "") + vis.nome);
   if (tab === "ind" && ind(pi)) { c.push(ind(pi)!.nome); if (dd) c.push(dd); else if (pg !== "base") c.push(pg === "rm" ? "Por RM" : "Por supervisor"); }
   return `<div class="nav">${hist.length ? `<button class="bk" data-act="back" title="Voltar (Alt+←)"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 3 5 8l5 5"/></svg>Voltar</button>` : ""}<span class="cr">${c.map((x, i) => (i === c.length - 1 ? `<b>${esc(x)}</b>` : esc(x))).join(" › ")}</span></div>`;
 }
@@ -1207,6 +1256,7 @@ function view(): string {
   if (tab === "conversa") return `<div class="conv"><div class="row" style="gap:10px;margin-bottom:12px">${rosto("lg")}<div><h2 style="margin:0">Conversa</h2><small class="mu">Pergunte sobre os indicadores, peça lembretes ou controle a música</small></div></div><div class="chat">${log.map(([w, m]) => `<div class="msg ${w === "me" ? "me" : "mx"}">${esc(m)}</div>`).join("")}</div><div class="chips" style="margin:10px 0 8px">${["Resumo dos indicadores", "Piores 5 bases no SLA", "Bases abaixo da meta", "SLA por RM", "Backlog acima de 10 dias", "Evolução das entregas", "Coletas pendentes", "Comparar duas bases", "Me lembra de revisar o SLA em 30 min", "Ajuda"].map((c) => `<button class="chip" data-conv="${esc(c)}">${esc(c)}</button>`).join("")}</div><form class="ph-in" id="fq4" style="margin:0">${rosto("sm")}<input autocomplete="off" spellcheck="false" placeholder='Escreva para a Ilha… ex.: "dados de BHZ 05" ou "piores RMs no SLA"' aria-label="Escreva para a Ilha"><button class="ph-env" aria-label="Enviar">${SV('<path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5"/>', 2)}</button></form></div>`;
   if (tab === "notifs") return vNotifs();
   if (tab === "escopo") return vEscopo();
+  if (tab === "visao") return vVisao();
   if (tab === "look") return vLook();
   if (tab === "conta") return vConta();
   return "";
@@ -1379,6 +1429,7 @@ async function acao(a: string, el: HTMLElement) {
   if (a === "ddsay") { const b = dd; rid++; indCard(pi, null, b); }
   if (a === "bolha") virarBolha(true);
   if (a === "notch") virarBolha(false);
+  if (a === "visao") { abrirVisao(el.dataset.t as "base" | "rm" | "sup", el.dataset.n ?? ""); return; }
   if (a === "escopo") { escVisto = false; tab = "escopo"; S === "panel" ? repm() : go("panel"); }
   if (a === "esc-tipo") { escTipo = el.dataset.t as Cfg["escopo"]["tipo"]; const e = escopoAtivo(); if (e && e.tipo !== escTipo) { /* só troca a lista */ } repmSemEsc(); }
   if (a === "esc-sel") { tab = "inicio"; mudarEscopo(el.dataset.t as Cfg["escopo"]["tipo"], el.dataset.n ?? ""); panel(); }
