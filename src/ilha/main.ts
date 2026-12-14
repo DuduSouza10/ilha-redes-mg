@@ -13,6 +13,10 @@ import { situacaoDe, type Rastreio } from "../redes/site/rastreio";
 import type { Perfil } from "../redes/site/types";
 import { lerCfg, gravarCfg, PADRAO, LOOKS, ACC, EASE, ZOOM, CORES, SITE, type Cfg } from "../comum/config";
 
+/* A janela da ilha cobre a área de trabalho inteira e é transparente. A ilha anda e muda de
+   tamanho só com CSS (nada de redimensionar janela no meio da animação, que era o que travava).
+   O Rust deixa os cliques passarem para o que está embaixo sempre que o mouse está fora dela. */
+
 const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector(s) as T;
 const isl = $("#isl");
 const win = getCurrentWindow();
@@ -32,19 +36,33 @@ const ha = (iso: string | null) => {
   const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
   return m < 1 ? "Atualizado agora" : m < 60 ? `Atualizado há ${m} min` : `Atualizado às ${hm(new Date(iso))}`;
 };
+const mmss = (s: number) => (isFinite(s) && s >= 0 ? `${Math.floor(s / 60)}:${pad(Math.floor(s % 60))}` : "0:00");
 
+const SV = (d: string, w = 1.8) => `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const IC: Record<string, string> = {
-  sla: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="8" cy="8" r="6"/><circle cx="8" cy="8" r="2.4"/></svg>',
-  semmov: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="2.5" y="3.5" width="11" height="9.5" rx="2"/><path d="M6.5 6.5v3.5M9.5 6.5v3.5"/></svg>',
-  entregas: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M1.5 4h8v6.5h-8zM9.5 6.5h3l2 2.2v1.8h-5"/><circle cx="4.5" cy="12" r="1.4"/><circle cx="11.5" cy="12" r="1.4"/></svg>',
-  backlog: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 5l6-3 6 3-6 3zM2 8l6 3 6-3M2 11l6 3 6-3"/></svg>',
-  coletas: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7h10v6.5H3zM8 1.5v7M5.5 4L8 1.5 10.5 4"/></svg>',
-  pkg: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 5l6-3 6 3v6l-6 3-6-3zM2 5l6 3 6-3M8 8v6"/></svg>',
-  bell: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7a4 4 0 0 1 8 0v3l1.5 2h-11L4 10zM6.5 14h3"/></svg>',
-  up: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M8 13V3M3.5 7.5 8 3l4.5 4.5"/></svg>',
+  sla: SV('<circle cx="8" cy="8" r="6"/><circle cx="8" cy="8" r="2.4"/>', 1.9),
+  semmov: SV('<rect x="2.5" y="3.5" width="11" height="9.5" rx="2"/><path d="M6.5 6.5v3.5M9.5 6.5v3.5"/>', 1.9),
+  entregas: SV('<path d="M1.5 4h8v6.5h-8zM9.5 6.5h3l2 2.2v1.8h-5"/><circle cx="4.5" cy="12" r="1.4"/><circle cx="11.5" cy="12" r="1.4"/>'),
+  backlog: SV('<path d="M2 5l6-3 6 3-6 3zM2 8l6 3 6-3M2 11l6 3 6-3"/>'),
+  coletas: SV('<path d="M3 7h10v6.5H3zM8 1.5v7M5.5 4L8 1.5 10.5 4"/>'),
+  pkg: SV('<path d="M2 5l6-3 6 3v6l-6 3-6-3zM2 5l6 3 6-3M8 8v6"/>'),
+  bell: SV('<path d="M4 7a4 4 0 0 1 8 0v3l1.5 2h-11L4 10zM6.5 14h3"/>'),
+  up: SV('<path d="M8 13V3M3.5 7.5 8 3l4.5 4.5"/>', 1.9),
+  exp: SV('<path d="M9 2h5v5M7 14H2V9M14 2 9 7M2 14l5-5"/>'),
+  x: SV('<path d="M3 3l10 10M13 3 3 13"/>'),
+  home: SV('<path d="M2.5 7.5 8 3l5.5 4.5V13a.5.5 0 0 1-.5.5H10V10H6v3.5H3a.5.5 0 0 1-.5-.5z"/>'),
+  chart: SV('<path d="M2.5 13.5h11M4.5 11V8M8 11V4.5M11.5 11V6.5"/>'),
+  music: SV('<path d="M6 12V3.5l7-1.5V10.5"/><circle cx="4.5" cy="12" r="1.8"/><circle cx="11.5" cy="10.5" r="1.8"/>'),
+  chat: SV('<path d="M2.5 4a1.5 1.5 0 0 1 1.5-1.5h8A1.5 1.5 0 0 1 13.5 4v5.5A1.5 1.5 0 0 1 12 11H7l-3 2.5V11A1.5 1.5 0 0 1 2.5 9.5z"/>'),
+  paint: SV('<circle cx="8" cy="8" r="5.5"/><circle cx="6" cy="6.5" r=".8" fill="currentColor"/><circle cx="9.5" cy="5.8" r=".8" fill="currentColor"/><circle cx="10.5" cy="9" r=".8" fill="currentColor"/>'),
+  user: SV('<circle cx="8" cy="5.5" r="2.8"/><path d="M2.8 13.5a5.2 5.2 0 0 1 10.4 0"/>'),
+  refresh: SV('<path d="M13 8a5 5 0 1 1-1.5-3.5M13 2.5v3h-3"/>'),
+  prev: '<svg viewBox="0 0 16 16" fill="currentColor"><path d="M3 3h2v10H3zM14 3v10L6 8z"/></svg>',
+  next: '<svg viewBox="0 0 16 16" fill="currentColor"><path d="M11 3h2v10h-2zM2 3v10l8-5z"/></svg>',
+  play: '<svg viewBox="0 0 16 16" fill="currentColor"><path d="M4.5 2.5v11l9-5.5z"/></svg>',
+  pause: '<svg viewBox="0 0 16 16" fill="currentColor"><path d="M4 2.5h3v11H4zM9 2.5h3v11H9z"/></svg>',
 };
 const FXC = ["#7be0a0", "#c8e86a", "#ffd166", "#ffb347", "#ff7f50", "#ff5a4e"];
-/* início (em dias) de cada faixa, para "acima de N dias" */
 const FXMIN: Partial<Record<Chave, number[]>> = { backlog: [0, 6, 8, 11, 16], semmov: [0, 2, 3, 4, 8, 15] };
 
 /* ---------- estado ---------- */
@@ -52,85 +70,98 @@ let cfg: Cfg = lerCfg();
 let perfil: Perfil | null = null;
 let foto: Foto | null = null;
 let carregando = false;
-let S = "idle", rid = 0, autoT = 0, slot = 0, live = 0, curInd = "";
+let S = "idle", rid = 0, autoT = 0, slot = 0, live = 0;
 let tab = "inicio", pi: Chave = "sla", pg: "base" | "rm" | "sup" = "base", prm = "", psup = "", pq = "", dd: string | null = null;
 let hist: any[] = [], last: any = null, navBack = false;
 let atualizacao: Update | null = null;
+let modoBolha = localStorage.getItem("ilha-bolha") === "1";
 const log: [string, string][] = [["mx", 'Oi! Pergunte algo como "SLA por RM" ou "backlog acima de 10 dias".']];
 type Lembrete = { t: string; em: number; d: boolean; avisado?: boolean };
 let rems: Lembrete[] = [];
 try { rems = JSON.parse(localStorage.getItem("ilha-lembretes") || "[]"); } catch { rems = []; }
 const salvarRems = () => { try { localStorage.setItem("ilha-lembretes", JSON.stringify(rems)); } catch { /* sem espaço */ } };
-const quando = (ms: number) => { const d = new Date(ms), h = new Date(); const amanha = new Date(h.getTime() + 864e5); return (d.toDateString() === h.toDateString() ? "hoje " : d.toDateString() === amanha.toDateString() ? "amanhã " : d.toLocaleDateString("pt-BR") + " ") + hm(d); };
+const quando = (ms: number) => { const d = new Date(ms), h = new Date(); const am = new Date(h.getTime() + 864e5); return (d.toDateString() === h.toDateString() ? "hoje " : d.toDateString() === am.toDateString() ? "amanhã " : d.toLocaleDateString("pt-BR") + " ") + hm(d); };
+const nome = () => cfg.apelido?.trim() || perfil?.nome?.split(" ")[0] || "você";
 
 const inds = () => CHAVES.filter((k) => foto?.inds[k]).map((k) => foto!.inds[k]!) as Ind[];
 const ind = (k: Chave) => foto?.inds[k] as Ind | undefined;
+const baixo = (i: Ind, v: number | null) => i.meta != null && v != null && v < i.meta;
+const repouso = () => (modoBolha ? "bolha" : "idle");
 
-/* ---------- aparência e janela ---------- */
+/* ---------- aparência e posição ---------- */
 function applyCfg() {
   const r = document.documentElement.style;
   r.setProperty("--acc", cfg.acc); r.setProperty("--ez", EASE[cfg.ease][0]); r.setProperty("--dur", EASE[cfg.ease][1]);
-  isl.dataset.look = cfg.look; isl.dataset.pos = cfg.pos; (isl.style as any).zoom = String(ZOOM[cfg.size]);
+  isl.dataset.look = cfg.look; (isl.style as any).zoom = String(ZOOM[cfg.size]);
   CORES.sla = cfg.acc;
 }
 
-const M = 22;
-let cur = { w: 0, h: 0 }, encolher = 0;
-async function janela(w: number, h: number) {
-  const k = ZOOM[cfg.size];
-  const W = Math.ceil(w * k + 2 * M), H = Math.ceil(h * k + 2 * M);
-  const aplicar = async (ww: number, hh: number) => {
-    const mon = await currentMonitor();
-    if (!mon) return;
-    const s = mon.scaleFactor, wa = (mon as any).workArea ?? { position: mon.position, size: mon.size };
-    const ax = wa.position.x / s, ay = wa.position.y / s, aw = wa.size.width / s, ah = wa.size.height / s;
-    const x = cfg.pos === "left" ? ax + 6 : cfg.pos === "right" ? ax + aw - ww - 6 : ax + (aw - ww) / 2;
-    const y = cfg.pos === "bottom" ? ay + ah - hh - 6 : ay;
-    await win.setSize(new LogicalSize(ww, hh));
-    await win.setPosition(new LogicalPosition(Math.round(x), Math.round(y)));
-    cur = { w: ww, h: hh };
-  };
-  clearTimeout(encolher);
-  // cresce a janela antes da animação e só encolhe depois que ela termina
-  if (W > cur.w || H > cur.h) await aplicar(Math.max(W, cur.w), Math.max(H, cur.h));
-  if (W !== cur.w || H !== cur.h) encolher = window.setTimeout(() => aplicar(W, H), 720);
+/** deixa a janela do tamanho da área de trabalho (sem a barra de tarefas) */
+async function cobrirTela() {
+  const mon = await currentMonitor();
+  if (!mon) return;
+  const s = mon.scaleFactor, wa = (mon as any).workArea ?? { position: mon.position, size: mon.size };
+  await win.setPosition(new LogicalPosition(wa.position.x / s, wa.position.y / s));
+  await win.setSize(new LogicalSize(wa.size.width / s, wa.size.height / s));
 }
 
 function dims(s: string): [number, number, number] {
-  const sw = (screen.availWidth - 40) / ZOOM[cfg.size], sh = (screen.availHeight - 60) / ZOOM[cfg.size];
+  const k = ZOOM[cfg.size], sw = (innerWidth - 40) / k, sh = (innerHeight - 40) / k;
   const m: Record<string, [number, number, number]> = {
-    idle: [226, 38, 19], listen: [460, 50, 25], think: [270, 50, 25], reply: [480, 50, 25],
-    ind: [470, 300, 30], sum: [Math.max(300, inds().length * 116 + 32), 176, 30], fx: [480, 236, 30],
-    pkg: [470, 250, 30], alert: [460, 100, 28], upd: [460, 112, 28], rem: [440, 100, 28],
-    panel: [920, Math.min(600, sh), 30],
+    idle: [mid?.tocando && cfg.player ? 260 : 226, 38, 19], bolha: [54, 54, 27],
+    listen: [470, 50, 25], think: [280, 50, 25], reply: [490, 50, 25],
+    ind: [480, 304, 32], sum: [Math.max(320, inds().length * 118 + 32), 178, 32], fx: [490, 240, 32],
+    pkg: [480, 252, 32], alert: [470, 100, 30], upd: [470, 114, 30], music: [470, 178, 34],
+    panel: [980, Math.min(640, sh), 32],
   };
   const v = m[s] ?? m.idle;
-  return [Math.min(v[0], sw), v[1], v[2]];
+  return [Math.min(v[0], sw), Math.min(v[1], sh), v[2]];
 }
+function alvo(s: string) {
+  const k = ZOOM[cfg.size], [w, h, r] = dims(s), ww = w * k, hh = h * k, W = innerWidth, H = innerHeight;
+  const canto = modoBolha || s === "bolha";
+  const x = canto ? W - ww - 22 : cfg.pos === "left" ? 16 : cfg.pos === "right" ? W - ww - 16 : (W - ww) / 2;
+  const y = canto ? H - hh - 22 : cfg.pos === "bottom" ? H - hh - 16 : 10;
+  return { x, y, w, h, r, ww, hh };
+}
+/* área clicável enviada ao Rust: durante a animação vale a união do tamanho atual com o final */
+let areaT = 0;
+function area(alvoR?: { x: number; y: number; ww: number; hh: number }) {
+  const r = isl.getBoundingClientRect(), m = 6;
+  let x1 = r.left, y1 = r.top, x2 = r.right, y2 = r.bottom;
+  if (alvoR) { x1 = Math.min(x1, alvoR.x); y1 = Math.min(y1, alvoR.y); x2 = Math.max(x2, alvoR.x + alvoR.ww); y2 = Math.max(y2, alvoR.y + alvoR.hh); }
+  invoke("ilha_area", { x: x1 - m, y: y1 - m, w: x2 - x1 + 2 * m, h: y2 - y1 + 2 * m }).catch(() => {});
+}
+isl.addEventListener("transitionend", (e) => { if (e.target === isl) { clearTimeout(areaT); areaT = window.setTimeout(() => area(), 30); } });
+
 function go(s: string, view?: string) {
   S = s; clearTimeout(autoT); isl.dataset.s = s;
   if (s !== "alert") isl.classList.remove("bad");
-  const [w, h, r] = dims(s);
-  janela(w, h);
-  isl.style.width = w + "px"; isl.style.height = h + "px"; isl.style.borderRadius = r + "px";
+  const k = ZOOM[cfg.size], t = alvo(s);
+  isl.style.left = t.x / k + "px"; isl.style.top = t.y / k + "px";
+  isl.style.width = t.w + "px"; isl.style.height = t.h + "px"; isl.style.borderRadius = t.r + "px";
+  area(t);
   isl.classList.remove("pop"); void isl.offsetWidth; isl.classList.add("pop");
   if (s === "panel") panel();
   if (s === "idle") idle(true);
+  if (s === "bolha") bolha();
   const v = view || s;
   document.querySelectorAll<HTMLElement>("#isl>.v").forEach((e) => e.classList.toggle("on", e.dataset.v === v));
   countUp(isl.querySelector(".v.on"));
   if (s === "listen") setTimeout(() => { win.setFocus(); $<HTMLInputElement>("#q").focus(); }, 60);
+  if (s === "panel") win.setFocus();
 }
 function dyn(s: string, html: string) { slot ^= 1; const el = isl.querySelector(`[data-v=d${slot}]`)!; el.innerHTML = html; go(s, "d" + slot); }
-function later(ms: number) { autoT = window.setTimeout(() => (isl.matches(":hover") ? later(1500) : go("idle")), ms); }
+function later(ms: number) { autoT = window.setTimeout(() => (isl.matches(":hover") ? later(1500) : go(repouso())), ms); }
 function say(m: string, ms = 4200) { log.push(["mx", m]); $("#rp").textContent = m; go("reply"); later(ms); }
+function recolher() { rid++; go(repouso()); }
 
 /* ---------- efeitos ---------- */
 function countUp(root: Element | null) {
   root?.querySelectorAll<HTMLElement>("[data-cu]").forEach((el) => {
     const to = +el.dataset.cu!, f = FMT[(el.dataset.f as "pct" | "int") || "int"];
     if (RM_.matches || !isFinite(to)) { el.textContent = isFinite(to) ? f(to) : "—"; return; }
-    const t0 = performance.now(), d = 1000;
+    const t0 = performance.now(), d = 900;
     const step = (t: number) => { const p = Math.min(1, (t - t0) / d), e = 1 - (1 - p) ** 3; el.textContent = f(to * e); if (p < 1) requestAnimationFrame(step); };
     requestAnimationFrame(step);
   });
@@ -138,9 +169,9 @@ function countUp(root: Element | null) {
 function burst(col?: string) {
   if (RM_.matches) return;
   const r = isl.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-  for (let i = 0; i < 14; i++) {
-    const p = document.createElement("i"), a = Math.random() * Math.PI * 2, d = 18 + Math.random() * 26, sz = 3 + Math.random() * 4;
-    p.style.cssText = `position:fixed;left:${cx + Math.cos(a) * r.width * .35}px;top:${cy + Math.sin(a) * r.height * .35}px;width:${sz}px;height:${sz}px;border-radius:50%;background:${i % 3 ? col || cfg.acc : "#fff"};pointer-events:none;z-index:9`;
+  for (let i = 0; i < 16; i++) {
+    const p = document.createElement("i"), a = Math.random() * Math.PI * 2, d = 26 + Math.random() * 40, sz = 3 + Math.random() * 4;
+    p.style.cssText = `position:fixed;left:${cx + Math.cos(a) * r.width * .4}px;top:${cy + Math.sin(a) * r.height * .4}px;width:${sz}px;height:${sz}px;border-radius:50%;background:${i % 3 ? col || cfg.acc : "#fff"};pointer-events:none;z-index:9`;
     document.body.appendChild(p);
     p.animate([{ transform: "translate(-50%,-50%) scale(1)", opacity: 1 }, { transform: `translate(calc(-50% + ${Math.cos(a) * d}px),calc(-50% + ${Math.sin(a) * d}px)) scale(0)`, opacity: 0 }], { duration: 700 + Math.random() * 400, easing: "cubic-bezier(.2,.8,.3,1)" }).onfinish = () => p.remove();
   }
@@ -158,12 +189,88 @@ function eixo(r: string[]) {
   const n = Math.min(5, r.length), idx = [...new Set(Array.from({ length: n }, (_, i) => Math.round((i * (r.length - 1)) / (n - 1))))];
   return `<div class="row sb mu" style="font-size:10.5px;margin-top:2px">${idx.map((i) => `<span>${esc(r[i])}</span>`).join("")}</div>`;
 }
-const baixo = (i: Ind, v: number | null) => i.meta != null && v != null && v < i.meta;
+/** anel de progresso (0–100) */
+function anel(v: number | null, meta: number | null, tam: number, cor: string, esp = 10) {
+  const r = (tam - esp) / 2, c = 2 * Math.PI * r, p = Math.max(0, Math.min(100, v ?? 0));
+  const mk = meta != null ? (meta / 100) * 360 - 90 : null;
+  return `<svg class="anel" width="${tam}" height="${tam}" viewBox="0 0 ${tam} ${tam}"><circle cx="${tam / 2}" cy="${tam / 2}" r="${r}" fill="none" stroke="var(--sf2)" stroke-width="${esp}"/><circle class="anel-v" cx="${tam / 2}" cy="${tam / 2}" r="${r}" fill="none" stroke="${cor}" stroke-width="${esp}" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c}" style="--fim:${c * (1 - p / 100)};transform:rotate(-90deg);transform-origin:center"/>${mk != null ? `<line x1="${tam / 2}" y1="${esp / 2 - 4}" x2="${tam / 2}" y2="${esp * 1.5 + 4}" stroke="var(--fg)" stroke-width="2.5" stroke-linecap="round" style="transform:rotate(${mk + 90}deg);transform-origin:center"/>` : ""}</svg>`;
+}
 
-/* ---------- ilha parada ---------- */
+/* ---------- player (o que está tocando no Windows) ---------- */
+type Midia = { titulo: string; artista: string; app: string; tocando: boolean; pos: number; dur: number; capa: string | null };
+let mid: Midia | null = null, capaAtual = "", nivelAlvo = 0, nivel = 0, ultTitulo = "";
+const temMusica = () => !!(cfg.player && mid && mid.titulo);
+function nomeApp(a: string) {
+  const s = a.toLowerCase();
+  if (s.includes("spotify")) return "Spotify";
+  if (s.includes("msedge") || s.includes("edge")) return "Edge";
+  if (s.includes("chrome")) return "Chrome";
+  if (s.includes("brave")) return "Brave";
+  if (s.includes("firefox")) return "Firefox";
+  if (s.includes("zune") || s.includes("media")) return "Media Player";
+  if (s.includes("deezer")) return "Deezer";
+  if (s.includes("youtube")) return "YouTube Music";
+  return a.replace(/\.exe$/i, "").split(/[!\\._]/).filter(Boolean).pop() || "Player";
+}
+const viz = (n: number, cls = "") => `<span class="viz ${cls}">${"<i></i>".repeat(n)}</span>`;
+const capaHtml = (tam: number, cls = "") => `<span class="capa ${cls}" style="width:${tam}px;height:${tam}px">${capaAtual ? `<img src="${capaAtual}" alt="">` : IC.music}</span>`;
+function musicCard() {
+  if (!temMusica()) return say("Nada tocando agora.");
+  const m = mid!;
+  dyn("music", `<div class="mpl">
+  <div class="row" style="gap:14px;align-items:flex-start">${capaHtml(78, "st")}
+   <div class="st" style="--d:1;flex:1;padding-top:2px"><small class="mu row" style="gap:6px">${IC.music.replace("<svg", '<svg width="12" height="12"')}${esc(nomeApp(m.app))}</small><b class="mp-tit ell" style="display:block;font-size:16px;margin-top:3px">${esc(m.titulo)}</b><span class="mp-art mu ell" style="display:block">${esc(m.artista)}</span></div>
+   ${viz(5, "st mini")}
+  </div>
+  <div class="st" style="--d:2;margin-top:12px"><div class="trilha"><b class="mp-bar"></b><i class="mp-bol"></i></div><div class="row sb mu" style="font-size:11px;margin-top:4px"><span class="mp-t">0:00</span><span class="mp-d">${mmss(m.dur)}</span></div></div>
+  <div class="row st" style="--d:3;justify-content:center;gap:18px;margin-top:2px">
+   <button class="mbt" data-mid="anterior" aria-label="Voltar">${IC.prev}</button>
+   <button class="mbt grande mp-pp" data-mid="tocar" aria-label="Tocar ou pausar">${m.tocando ? IC.pause : IC.play}</button>
+   <button class="mbt" data-mid="proxima" aria-label="Avançar">${IC.next}</button>
+  </div>
+ </div>`);
+  tickMusica();
+  later(9000);
+}
+function tickMusica() {
+  if (!mid) return;
+  const p = mid.dur > 0 ? Math.min(100, (mid.pos / mid.dur) * 100) : 0;
+  document.querySelectorAll<HTMLElement>(".mp-bar").forEach((e) => (e.style.width = p + "%"));
+  document.querySelectorAll<HTMLElement>(".mp-bol").forEach((e) => (e.style.left = p + "%"));
+  document.querySelectorAll(".mp-t").forEach((e) => (e.textContent = mmss(mid!.pos)));
+  document.querySelectorAll(".mp-d").forEach((e) => (e.textContent = mmss(mid!.dur)));
+  document.querySelectorAll(".mp-pp").forEach((e) => (e.innerHTML = mid!.tocando ? IC.pause : IC.play));
+}
+setInterval(() => { if (mid?.tocando) { mid.pos += 0.5; tickMusica(); } }, 500);
+async function controleMusica(acao: string) {
+  try { await invoke("midia_controle", { acao }); } catch (e) { say(String(e)); return; }
+  if (acao === "tocar" && mid) { mid.tocando = !mid.tocando; tickMusica(); }
+}
+function vizLoop(t: number) {
+  requestAnimationFrame(vizLoop);
+  const els = document.querySelectorAll<HTMLElement>(".viz");
+  if (!els.length) return;
+  if (!mid?.tocando) nivelAlvo *= 0.9;
+  nivel += (nivelAlvo - nivel) * (nivelAlvo > nivel ? 0.45 : 0.1);
+  const s = t / 1000;
+  els.forEach((el) => {
+    const b = el.children as HTMLCollectionOf<HTMLElement>, n = b.length;
+    for (let i = 0; i < n; i++) {
+      const f = 0.55 + 0.45 * Math.sin(s * (3.1 + i * 0.53) + i * 1.7) * Math.sin(s * (1.7 + i * 0.29) + i * 0.6);
+      const meio = 1 - (Math.abs(i - (n - 1) / 2) / Math.max(1, n / 2)) * 0.5;
+      const h = Math.max(0.1, Math.min(1, nivel * (0.3 + 1.1 * f) * meio * 1.5));
+      b[i].style.transform = `scaleY(${h.toFixed(3)})`;
+    }
+  });
+}
+requestAnimationFrame(vizLoop);
+
+/* ---------- ilha parada e bolinha ---------- */
 function idle(reset?: boolean) {
   const r = $("#idr"); if (reset) live = 0;
+  $("#nm").textContent = nome();
   $(".v[data-v=idle] .dot").classList.toggle("off", !foto);
+  if (temMusica() && mid!.tocando) { r.innerHTML = `<span class="rot" style="gap:8px">${capaHtml(20, "mini")}${viz(5, "mini")}</span>`; return; }
   const opts: string[] = [`<span class="rot mu">${hm(new Date())}</span>`];
   const s = ind("sla"), b = ind("backlog"), m = ind("semmov");
   if (s) { const v = total(s); opts.push(`<span class="rot"><span style="width:7px;height:7px;border-radius:50%;background:${baixo(s, v) ? "var(--red)" : "var(--acc)"}"></span><small class="mu">SLA</small><b style="font-size:12.5px">${fmt(s, v)}</b></span>`); }
@@ -173,23 +280,27 @@ function idle(reset?: boolean) {
   r.innerHTML = opts[live % opts.length];
 }
 setInterval(() => { if (S === "idle") { live++; idle(); } }, 4500);
+function bolha() {
+  const s = ind("sla"), v = s ? total(s) : null;
+  const tocando = temMusica() && mid!.tocando;
+  $("#bol").innerHTML = tocando ? `${capaHtml(40, "redonda")}` : s ? `${anel(v, s.meta, 46, baixo(s, v) ? "var(--red)" : "var(--acc)", 5)}<span class="bol-v">${v == null ? "—" : Math.round(v)}</span>` : `<span class="dot" style="width:12px;height:12px"></span>`;
+}
 
-/* ---------- cards ---------- */
+/* ---------- cards de indicadores ---------- */
 function semAcesso(k: string) {
   if (foto?.erros[k as Chave]) return say("Não consegui ler esse indicador agora. Tento de novo na próxima atualização.");
   return say(perfil && !pode(perfil, k) ? "Seu cargo no Redes não tem acesso a esse indicador." : "Esse indicador está desligado nas configurações da ilha.");
 }
 function indCard(k: Chave, g: "rm" | "sup" | null, base: string | null) {
   const I = ind(k); if (!I) return semAcesso(k);
-  curInd = k;
-  let val: number | null, scope: string, tag: string, label: string, rows: { n: string; v: number | null }[];
+  let val: number | null, scope: string, tag: string, label: string, rows: any[];
   const bs = porBase(I).sort(desc);
   if (base) {
     const b = bs.find((x) => x.nome === base)!; val = b.v;
     scope = [b.nome, b.tipo, b.rm && "RM " + b.rm].filter(Boolean).join(" · ");
     tag = `<span class="tag">${bs.indexOf(b) + 1}º de ${bs.length}</span>`;
     label = "Outros indicadores da base";
-    rows = inds().filter((x) => x.key !== k).map((x) => { const l = x.linhas.find((y) => y.nome === base); return { n: x.nome, v: l ? x.val(l.s) : null, x } as any; });
+    rows = inds().filter((x) => x.key !== k).map((x) => { const l = x.linhas.find((y) => y.nome === base); return { n: x.nome, v: l ? x.val(l.s) : null, x }; });
   } else {
     val = total(I);
     if (g) {
@@ -211,7 +322,7 @@ function indCard(k: Chave, g: "rm" | "sup" | null, base: string | null) {
   const se = I.serie;
   dyn("ind", `<div style="padding:14px 16px">
   <div class="row sb st"><span class="row" style="gap:10px"><span class="ico" style="background:${CORES[k]}">${IC[k]}</span><span style="line-height:1.25"><b>${esc(I.nome)}</b><br><small class="mu ell" style="display:block;max-width:250px">${esc(scope)}</small></span></span>${tag}</div>
-  <div class="row st" style="--d:1;align-items:end;gap:12px;margin:12px 0 6px"><span class="big" data-cu="${val ?? NaN}" data-f="${I.f}">—</span>${I.meta != null ? `<span class="mu" style="font-size:12px;padding-bottom:4px">meta ${FMT.pct(I.meta)}</span>` : `<span class="mu" style="font-size:12px;padding-bottom:4px">${esc(I.u)}</span>`}</div>
+  <div class="row st" style="--d:1;align-items:end;gap:12px;margin:12px 0 6px"><span class="big" data-cu="${val ?? NaN}" data-f="${I.f}">—</span><span class="mu" style="font-size:12px;padding-bottom:4px">${I.meta != null ? "meta " + FMT.pct(I.meta) : esc(I.u)}</span></div>
   <div class="st" style="--d:2">${se && !base ? spark(se.v, 44, CORES[k], I.meta) + eixo(se.rotulos) : ""}</div>
   <div class="st" style="--d:3;margin-top:8px"><small class="mu">${label}</small>${rows.map(linha).join("") || '<div class="mu" style="font-size:12px;padding:4px 0">Todas as bases estão na meta.</div>'}</div>
   <div class="row sb st" style="--d:8;margin-top:8px"><small class="mu">${esc(ha(I.atualizado) || I.periodo)}</small><button class="btn" data-go="panel" data-tab="ind" data-ind="${k}" ${base ? `data-dd="${esc(base)}"` : ""}>Detalhar</button></div>
@@ -221,7 +332,6 @@ function indCard(k: Chave, g: "rm" | "sup" | null, base: string | null) {
 }
 function sumCard() {
   const L = inds(); if (!L.length) return say(foto ? "Nenhum indicador disponível para o seu cargo." : "Ainda estou carregando os indicadores…");
-  curInd = "sum";
   dyn("sum", `<div style="padding:14px 16px">
   <div class="row sb st"><b>Resumo · Regional MG</b><small class="mu">${esc(ha(new Date(foto!.em).toISOString()))}</small></div>
   <div class="sv" style="margin-top:10px">${L.map((I, i) => { const v = total(I); return `<button class="st" style="--d:${i + 1}" data-go="${I.key}"><span class="ico" style="width:22px;height:22px;border-radius:7px;background:${CORES[I.key]}">${IC[I.key]}</span><b data-cu="${v ?? NaN}" data-f="${I.f}" style="${baixo(I, v) ? "color:#ff8a80" : ""}">—</b><small class="mu ell" style="display:block">${esc(I.nome)}</small></button>`; }).join("")}</div>
@@ -232,12 +342,10 @@ function sumCard() {
 }
 function faixaCard(k: Chave, n: number) {
   const I = ind(k); if (!I || !I.faixas) return semAcesso(k);
-  curInd = k;
   const tot = I.faixas.de(I.soma(I.linhas.map((l) => l.s)));
   const all = tot.reduce((a, c) => a + c, 0) || 1;
   const mins = FXMIN[k] ?? tot.map((_, i) => i);
   let from = 0; mins.forEach((m, i) => { if (n >= m && n > 0) from = Math.min(i + (n > m ? 1 : 0), mins.length - 1); });
-  if (k === "coletas") from = 0;
   const sel = tot.slice(from).reduce((a, c) => a + c, 0);
   const cor = (i: number) => FXC[Math.round((i / Math.max(1, tot.length - 1)) * (FXC.length - 1))];
   const worst = porBase(I).map((b) => ({ n: b.nome, v: I.faixas!.de(b.s).slice(from).reduce((a, c) => a + c, 0) })).sort(desc).slice(0, 3);
@@ -271,7 +379,7 @@ function alertCard(t: string, s: string, verde = false, k?: Chave, base?: string
   dyn("alert", `<div class="row" style="height:100%;padding:0 14px;gap:12px">
   <span class="ico st" style="background:${verde ? "var(--acc)" : "var(--red)"};color:${verde ? "#111" : "#fff"};width:40px;height:40px;border-radius:12px">${IC.bell}</span>
   <div class="st" style="--d:1;flex:1;line-height:1.3"><b>${esc(t)}</b><br><small class="mu">${esc(s)}</small></div>
-  <div class="row st" style="--d:2;gap:6px"><button class="bt2" data-go="idle">Dispensar</button>${k ? `<button class="btn" data-go="${k}" ${base ? `data-base="${esc(base)}"` : ""}>Ver</button>` : ""}</div>
+  <div class="row st" style="--d:2;gap:6px"><button class="bt2" data-go="fechar">Dispensar</button>${k ? `<button class="btn" data-go="${k}" ${base ? `data-base="${esc(base)}"` : ""}>Ver</button>` : ""}</div>
  </div>`);
   if (!verde) isl.classList.add("bad");
   log.push(["mx", t + ". " + s]);
@@ -280,7 +388,7 @@ function alertCard(t: string, s: string, verde = false, k?: Chave, base?: string
 function updCard() {
   if (!atualizacao) return;
   dyn("upd", `<div style="padding:13px 15px">
-  <div class="row st" style="gap:12px"><span class="ico" style="background:var(--acc);width:38px;height:38px;border-radius:12px">${IC.up}</span><div style="flex:1;line-height:1.3"><b>Nova versão ${esc(atualizacao.version)}</b><br><small class="mu ell" style="display:block" id="unote">${esc(atualizacao.body || "Melhorias e correções")}</small></div><button class="btn" data-act="instalar" id="ubtn">Atualizar</button></div>
+  <div class="row st" style="gap:12px"><span class="ico" style="background:var(--acc);width:38px;height:38px;border-radius:12px">${IC.up}</span><div style="flex:1;line-height:1.3"><b>Nova versão ${esc(atualizacao.version)}</b><br><small class="mu ell" style="display:block">${esc(atualizacao.body || "Melhorias e correções")}</small></div><button class="btn" data-act="instalar" id="ubtn">Atualizar</button></div>
   <div class="bar st" style="--d:1;margin-top:10px"><b id="ubar"></b></div>
  </div>`);
   later(15000);
@@ -295,6 +403,10 @@ async function run(t: string) {
   t = t.trim(); if (!t) return;
   const id = ++rid; log.push(["me", t]);
   const l = norm(t);
+  if (/^(pausa|pausar|play|tocar|continuar|despausa)/.test(l)) { await controleMusica("tocar"); return musicCard(); }
+  if (/^(proxima|pula|pular|avanca|avancar)/.test(l)) { await controleMusica("proxima"); return setTimeout(musicCard, 900); }
+  if (/^(anterior|volta a musica|voltar a musica)/.test(l)) { await controleMusica("anterior"); return setTimeout(musicCard, 900); }
+  if (/musica|tocando|player|spotify/.test(l)) return musicCard();
   go("think");
   if (!foto && carregando) { for (let i = 0; i < 40 && !foto; i++) await wait(250); }
   await wait(450); if (id !== rid) return;
@@ -313,10 +425,13 @@ async function run(t: string) {
   if (base) return indCard((ind("sla") ? "sla" : inds()[0]?.key) as Chave, null, base);
   const tm = (Object.keys(LOOKS) as Cfg["look"][]).find((x) => l.includes(x));
   if (/tema|estilo|visual|aparencia/.test(l) && tm) { cfg.look = tm; gravarCfg(cfg); applyCfg(); burst(); return say(`Pronto, estilo ${LOOKS[tm]} aplicado.`); }
+  if (/bolinha|minimiz|canto/.test(l)) { modoBolha = true; localStorage.setItem("ilha-bolha", "1"); return go("bolha"); }
   if (/site|abrir o redes/.test(l)) { openUrl(SITE); return say("Abrindo o site do Redes MG."); }
   if (/painel|abr(e|a|ir)/.test(l)) return (tab = "inicio", go("panel"));
+  if (/^(oi|ola|bom dia|boa tarde|boa noite)/.test(l)) return say(`${saudacao()}, ${nome()}! Em que posso ajudar?`);
   say('Ainda não sei fazer isso. Tente: "SLA por RM" ou "backlog acima de 10 dias".');
 }
+const saudacao = () => { const h = new Date().getHours(); return h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite"; };
 async function rem(t: string) {
   let x = t.replace(/^.*?lembr\w*\s*(?:de\s+|que\s+)?/i, "").trim(), em: number;
   const nm = t.match(/em\s+(\d+)\s*min/i), nh = t.match(/em\s+(\d+)\s*h/i), as = t.match(/(?:as|às)\s+(\d{1,2})(?:[:h](\d{2}))?/i);
@@ -329,35 +444,36 @@ async function rem(t: string) {
   }
   x = x.trim() || "Lembrete"; x = x[0].toUpperCase() + x.slice(1);
   rems.unshift({ t: x, em, d: false }); salvarRems();
-  say(`Combinado! Vou te lembrar de "${x}" ${quando(em)}.`, 4500); burst();
+  say(`Combinado, ${nome()}! Vou te lembrar de "${x}" ${quando(em)}.`, 4500); burst();
 }
 setInterval(() => {
   const r = rems.find((x) => !x.d && !x.avisado && x.em <= Date.now());
   if (!r) return;
   r.avisado = true; salvarRems();
-  alertCard("Lembrete", r.t, true);
+  alertCard(`Lembrete, ${nome()}`, r.t, true);
 }, 20000);
 
 /* ---------- painel ---------- */
-const TABS: [string, string][] = [["inicio", "Início"], ["ind", "Indicadores"], ["pkg", "Pacotes"], ["lembretes", "Lembretes"], ["conversa", "Conversa"], ["look", "Aparência"], ["conta", "Conta"]];
+const TABS: [string, string, string][] = [["inicio", "Início", "home"], ["ind", "Indicadores", "chart"], ["musica", "Música", "music"], ["pkg", "Pacotes", "pkg"], ["lembretes", "Lembretes", "bell"], ["conversa", "Conversa", "chat"], ["look", "Aparência", "paint"], ["conta", "Conta", "user"]];
 const snap = () => ({ tab, pi, pg, prm, psup, dd });
 function track() { const s = snap(); if (last && !navBack && JSON.stringify(s) !== JSON.stringify(last)) { hist.push(last); if (hist.length > 30) hist.shift(); } last = s; navBack = false; }
 function back() { if (!hist.length) return; ({ tab, pi, pg, prm, psup, dd } = hist.pop()); navBack = true; panel(); }
 function header() {
   const c = [TABS.find((x) => x[0] === tab)![1]];
   if (tab === "ind" && ind(pi)) { c.push(ind(pi)!.nome); if (dd) c.push(dd); else if (pg !== "base") c.push(pg === "rm" ? "Por RM" : "Por supervisor"); }
-  return `<div class="nav">${hist.length ? `<button class="bk" data-act="back" title="Voltar (Alt+←)"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 3 5 8l5 5"/></svg>Voltar</button>` : ""}<span class="cr">${c.map((x, i) => (i === c.length - 1 ? `<b>${esc(x)}</b>` : esc(x))).join(" › ")}</span></div>`;
+  return `<div class="nav">${hist.length ? `<button class="bk" data-act="back" title="Voltar (Alt+←)"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 3 5 8l5 5"/></svg>Voltar</button>` : ""}<span class="cr">${c.map((x, i) => (i === c.length - 1 ? `<b>${esc(x)}</b>` : esc(x))).join(" › ")}</span><span style="flex:1"></span><small class="mu">${foto ? esc(ha(new Date(foto.em).toISOString())) : carregando ? "carregando…" : ""}</small><button class="ib" data-act="refresh" title="Atualizar agora">${IC.refresh}</button><button class="ib" data-go="fechar" title="Recolher (Esc)">${IC.x}</button></div>`;
 }
 function panel() {
   track();
-  const pend = rems.filter((r) => !r.d).length, nm = perfil?.nome?.split(" ")[0] ?? "Você";
-  $("#pv").innerHTML = `<div class="pn"><nav class="side"><div class="me"><span>${esc(nm[0] ?? "R")}</span><div style="line-height:1.25"><b class="ell" style="display:block">${esc(nm)}</b><small class="mu ell" style="display:block">${esc(perfil?.cargos?.[0] ?? perfil?.cargo ?? "")}</small></div></div>${TABS.map(([k, n]) => `<button class="tab ${k === tab ? "on" : ""}" data-tab="${k}">${n}${k === "lembretes" && pend ? `<em class="tag" style="font-style:normal">${pend}</em>` : ""}${k === "conta" && atualizacao ? `<em class="tag ok" style="font-style:normal">nova</em>` : ""}</button>`).join("")}<div style="flex:1"></div><button class="tab" data-go="idle">Recolher</button></nav><div class="pm" id="pm">${header()}${view()}</div></div>`;
+  const pend = rems.filter((r) => !r.d).length;
+  $("#pv").innerHTML = `<div class="pn"><nav class="side"><div class="me"><span>${esc(nome()[0]?.toUpperCase() ?? "R")}</span><div style="line-height:1.25;min-width:0"><b class="ell" style="display:block">${esc(nome())}</b><small class="mu ell" style="display:block">${esc(perfil?.cargos?.[0] ?? perfil?.cargo ?? "")}</small></div></div>${TABS.map(([k, n, ic]) => `<button class="tab ${k === tab ? "on" : ""}" data-tab="${k}"><span class="ti">${IC[ic]}</span><span style="flex:1">${n}</span>${k === "lembretes" && pend ? `<em class="tag">${pend}</em>` : ""}${k === "musica" && temMusica() && mid!.tocando ? viz(3, "mini") : ""}${k === "conta" && atualizacao ? `<em class="tag ok">nova</em>` : ""}</button>`).join("")}<div style="flex:1"></div><button class="tab" data-act="bolha"><span class="ti"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11.5" cy="11.5" r="2.5"/><path d="M3 3h6M3 6h4"/></svg></span><span style="flex:1">Virar bolinha</span></button></nav><div class="pm" id="pm">${header()}${view()}</div></div>`;
   countUp($("#pm"));
 }
-function repm() { const pm = document.querySelector<HTMLElement>("#pm"); if (!pm) return panel(); track(); pm.innerHTML = header() + view(); pm.style.animation = "none"; void pm.offsetWidth; pm.style.animation = ""; countUp(pm); }
+function repm() { const pm = document.querySelector<HTMLElement>("#pm"); if (!pm) return panel(); track(); pm.innerHTML = header() + view(); pm.style.animation = "none"; void pm.offsetWidth; pm.style.animation = ""; countUp(pm); tickMusica(); }
 function view(): string {
   if (tab === "inicio") return vInicio();
   if (tab === "ind") return dd ? vDrill() : vInd();
+  if (tab === "musica") return vMusica();
   if (tab === "pkg") return vPkg();
   if (tab === "lembretes") return `<h2>Lembretes</h2><p class="sub">A ilha te avisa na hora</p><form class="pin" id="rf"><input id="ri" placeholder='Ex.: "revisar o backlog amanhã às 10h"' aria-label="Novo lembrete"><button class="btn">Criar</button></form><div class="chips">${["em 10 min", "em 30 min", "em 1 h", "amanhã às 9h"].map((c) => `<button class="chip" data-when="${c}">${c}</button>`).join("")}</div>${rems.map((r, i) => `<div class="li"><button class="ck ${r.d ? "y" : ""}" data-rck="${i}" aria-label="Concluir">${r.d ? "✓" : ""}</button><span class="${r.d ? "done" : ""}" style="flex:1">${esc(r.t)}<br><small class="mu">${esc(quando(r.em))}</small></span><button class="ib" data-rdel="${i}" aria-label="Apagar">✕</button></div>`).join("") || '<div class="vazio">Nenhum lembrete.</div>'}`;
   if (tab === "conversa") return `<h2>Conversa</h2><p class="sub">Histórico desde que a ilha abriu</p>${log.map(([w, m]) => `<div class="msg ${w === "me" ? "me" : "mx"}">${esc(m)}</div>`).join("")}`;
@@ -366,14 +482,34 @@ function view(): string {
   return "";
 }
 function vInicio() {
-  const h = new Date().getHours(), gr = h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite";
-  const L = inds();
-  const err = foto ? Object.keys(foto.erros) : [];
-  return `<h2>${gr}${perfil ? ", " + esc(perfil.nome.split(" ")[0]) : ""}</h2><p class="sub">Regional MG · ${foto ? esc(ha(new Date(foto.em).toISOString())) : carregando ? "carregando…" : "sem dados ainda"}</p>
-  ${L.length ? `<div class="g5">${L.map((I) => { const v = total(I); return `<button class="cd" data-tab="ind" data-ind="${I.key}"><span class="row sb"><small class="mu">${esc(I.nome)}</small><span class="ico" style="width:22px;height:22px;border-radius:7px;background:${CORES[I.key]}">${IC[I.key]}</span></span><div class="big" style="font-size:24px;margin:6px 0 4px;${baixo(I, v) ? "color:#ff8a80" : ""}" data-cu="${v ?? NaN}" data-f="${I.f}">—</div>${I.serie ? spark(I.serie.v, 26, CORES[I.key]) : `<small class="mu">${esc(I.periodo)}</small>`}</button>`; }).join("")}</div>` : `<div class="vazio">${carregando ? "Carregando os indicadores…" : "Nenhum indicador disponível para o seu cargo."}</div>`}
+  const L = inds(), err = foto ? Object.keys(foto.erros) : [];
+  const hero = L.find((i) => i.key === "sla") ?? L[0];
+  const resto = L.filter((i) => i !== hero);
+  const hoje = new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" });
+  let heroHtml = "";
+  if (hero) {
+    const v = total(hero), cor = baixo(hero, v) ? "var(--red)" : CORES[hero.key];
+    const bs = porBase(hero).sort(desc), abaixo = hero.meta != null ? bs.filter((b) => baixo(hero, b.v)).length : 0;
+    heroHtml = `<button class="cd hero" data-tab="ind" data-ind="${hero.key}" style="--c:${CORES[hero.key]}">
+     <div class="row sb"><span class="row" style="gap:8px"><span class="ico sm" style="background:${CORES[hero.key]}">${IC[hero.key]}</span><b>${esc(hero.nome)}</b></span><small class="mu">${esc(hero.periodo)}</small></div>
+     <div class="hero-c">${hero.f === "pct" ? `<div class="anel-w">${anel(v, hero.meta, 150, cor, 12)}<div class="anel-t"><span class="big" data-cu="${v ?? NaN}" data-f="${hero.f}" style="font-size:30px">—</span>${hero.meta != null ? `<small class="mu">meta ${FMT.pct(hero.meta)}</small>` : ""}</div></div>` : `<span class="big" data-cu="${v ?? NaN}" data-f="${hero.f}" style="font-size:44px">—</span>`}
+      <div class="hero-l">${hero.meta != null ? `<span class="tag ${baixo(hero, v) ? "no" : "ok"}">${baixo(hero, v) ? "Abaixo da meta" : "Na meta"}</span><p><b style="font-size:22px">${abaixo}</b> <span class="mu">de ${bs.length} unidades abaixo da meta</span></p>` : ""}${bs.slice(0, 3).map((b, i) => `<div class="lr" style="grid-template-columns:16px minmax(0,1fr) 64px"><small class="mu">${i + 1}º</small><span class="ell">${esc(b.nome)}</span><b>${fmt(hero, b.v)}</b></div>`).join("")}</div></div>
+     ${hero.serie ? spark(hero.serie.v, 36, CORES[hero.key], hero.meta) : ""}
+    </button>`;
+  }
+  const mini = (I: Ind) => { const v = total(I); return `<button class="cd kpi" data-tab="ind" data-ind="${I.key}" style="--c:${CORES[I.key]}"><span class="row sb"><small class="mu">${esc(I.nome)}</small><span class="ico sm" style="background:${CORES[I.key]}">${IC[I.key]}</span></span><div class="big" style="font-size:26px;margin:8px 0 2px;${baixo(I, v) ? "color:#ff8a80" : ""}" data-cu="${v ?? NaN}" data-f="${I.f}">—</div><small class="mu">${esc(I.u)} · ${esc(I.periodo)}</small>${I.serie ? `<div style="margin-top:8px">${spark(I.serie.v, 28, CORES[I.key])}</div>` : ""}</button>`; };
+  const player = temMusica() ? `<div class="cd mini-player">${capaHtml(46)}<div style="flex:1;min-width:0"><b class="ell" style="display:block">${esc(mid!.titulo)}</b><small class="mu ell" style="display:block">${esc(mid!.artista)} · ${esc(nomeApp(mid!.app))}</small><div class="trilha fina" style="margin-top:7px"><b class="mp-bar"></b></div></div>${viz(14)}<div class="row" style="gap:4px"><button class="mbt" data-mid="anterior" aria-label="Voltar">${IC.prev}</button><button class="mbt mp-pp" data-mid="tocar" aria-label="Tocar ou pausar">${mid!.tocando ? IC.pause : IC.play}</button><button class="mbt" data-mid="proxima" aria-label="Avançar">${IC.next}</button></div></div>` : "";
+  return `<div class="ola"><h2>${saudacao()}, ${esc(nome())}</h2><p class="sub" style="text-transform:capitalize">${esc(hoje)} · Regional MG</p></div>
+  ${L.length ? `<div class="bento">${heroHtml}<div class="kpis">${resto.map(mini).join("")}</div></div>` : `<div class="vazio">${carregando ? "Carregando os indicadores…" : "Nenhum indicador disponível para o seu cargo."}</div>`}
   ${err.length ? `<p class="sub" style="margin-top:10px;color:#ff8a80">Não consegui ler: ${err.map((k) => esc(ind(k as Chave)?.nome ?? k)).join(", ")}.</p>` : ""}
-  <div class="row" style="margin:14px 0 4px;gap:8px"><button class="bt2" data-act="refresh">Atualizar agora</button><button class="bt2" data-act="site">Abrir o site</button></div>
-  <p class="sub" style="margin:16px 0 8px">Experimente perguntar</p><div class="chips">${["Resumo dos indicadores", "SLA por RM", "SLA por supervisor", "Sem movimentação acima de 8 dias", "Backlog acima de 10 dias", "Coletas pendentes", "Me lembra de revisar o backlog em 30 min"].map((c) => `<button class="chip" data-say="${esc(c)}">${esc(c)}</button>`).join("")}</div>`;
+  ${player}
+  <p class="sub" style="margin:18px 0 8px">Experimente perguntar</p><div class="chips">${["Resumo dos indicadores", "SLA por RM", "SLA por supervisor", "Sem movimentação acima de 8 dias", "Backlog acima de 10 dias", "Coletas pendentes", "O que está tocando?"].map((c) => `<button class="chip" data-say="${esc(c)}">${esc(c)}</button>`).join("")}</div>`;
+}
+function vMusica() {
+  if (!cfg.player) return `<h2>Música</h2><div class="vazio">O player está desligado. Ligue na aba Conta.</div>`;
+  if (!temMusica()) return `<h2>Música</h2><div class="vazio">Nada tocando agora. Dê play no Spotify, no YouTube ou em qualquer player e ele aparece aqui.</div>`;
+  const m = mid!;
+  return `<div class="player">${capaHtml(190, "grande")}<div class="pl-info"><small class="mu row" style="gap:6px">${IC.music.replace("<svg", '<svg width="12" height="12"')}Tocando no ${esc(nomeApp(m.app))}</small><h2 style="font-size:28px;margin:6px 0 2px" class="ell">${esc(m.titulo)}</h2><p class="mu" style="margin:0 0 16px">${esc(m.artista)}</p>${viz(36, "grande")}<div class="trilha" style="margin-top:16px"><b class="mp-bar"></b><i class="mp-bol"></i></div><div class="row sb mu" style="font-size:12px;margin-top:5px"><span class="mp-t">0:00</span><span class="mp-d">${mmss(m.dur)}</span></div><div class="row" style="justify-content:center;gap:22px;margin-top:8px"><button class="mbt" data-mid="anterior" aria-label="Voltar">${IC.prev}</button><button class="mbt grande mp-pp" data-mid="tocar" aria-label="Tocar ou pausar">${m.tocando ? IC.pause : IC.play}</button><button class="mbt" data-mid="proxima" aria-label="Avançar">${IC.next}</button></div></div></div>`;
 }
 function rowsFor() {
   const I = ind(pi)!;
@@ -404,8 +540,8 @@ function vInd() {
   const I = ind(pi)!, v = total(I);
   const rms = [...new Set(I.linhas.map((x) => x.rm).filter(Boolean))].sort();
   return `<div class="seg">${L.map((x) => `<button class="${x.key === pi ? "on" : ""}" data-pind="${x.key}">${esc(x.nome)}</button>`).join("")}</div>
- <div class="row" style="align-items:end;gap:12px;flex-wrap:wrap"><span class="ico" style="background:${CORES[pi]}">${IC[pi]}</span><span class="big" data-cu="${v ?? NaN}" data-f="${I.f}" style="${baixo(I, v) ? "color:#ff8a80" : ""}">—</span><span class="mu" style="font-size:12px;padding-bottom:4px">${I.meta != null ? "meta " + FMT.pct(I.meta) + " · " : esc(I.u) + " · "}${esc(I.periodo)}${I.atualizado ? " · " + esc(ha(I.atualizado)) : ""}</span></div>
- ${I.serie ? `<div style="margin-top:10px">${spark(I.serie.v, 64, CORES[pi], I.meta)}${eixo(I.serie.rotulos)}</div>` : ""}
+ <div class="cd" style="--c:${CORES[pi]};padding:16px 18px"><div class="row" style="align-items:end;gap:12px;flex-wrap:wrap"><span class="ico" style="background:${CORES[pi]}">${IC[pi]}</span><span class="big" data-cu="${v ?? NaN}" data-f="${I.f}" style="${baixo(I, v) ? "color:#ff8a80" : ""}">—</span><span class="mu" style="font-size:12px;padding-bottom:4px">${I.meta != null ? "meta " + FMT.pct(I.meta) + " · " : esc(I.u) + " · "}${esc(I.periodo)}${I.atualizado ? " · " + esc(ha(I.atualizado)) : ""}</span></div>
+ ${I.serie ? `<div style="margin-top:10px">${spark(I.serie.v, 64, CORES[pi], I.meta)}${eixo(I.serie.rotulos)}</div>` : ""}</div>
  <div class="ctr"><div class="seg" style="margin:0">${([["base", "Por base"], ["rm", "Por RM"], ["sup", "Por supervisor"]] as const).map(([k, n]) => `<button class="${k === pg ? "on" : ""}" data-pg="${k}">${n}</button>`).join("")}</div>
  ${pg !== "rm" ? `<select id="frm" aria-label="Filtrar RM"><option value="">Todos os RMs</option>${rms.map((r) => `<option value="${esc(r)}" ${prm === r ? "selected" : ""}>RM ${esc(r)}</option>`).join("")}</select>` : ""}
  <input id="fbusca" placeholder="Buscar…" value="${esc(pq)}" style="flex:1;min-width:120px" aria-label="Buscar">
@@ -418,17 +554,20 @@ function vDrill() {
   if (!b) { dd = null; return vInd(); }
   return `${hist.length ? "" : '<button class="bt2" data-dd="" style="margin-bottom:12px">← Voltar à lista</button>'}
  <h2>${esc(b.nome)}</h2><p class="sub">${esc([b.tipo, b.rm && "RM " + b.rm, b.sup && "Supervisor " + b.sup].filter(Boolean).join(" · "))}</p>
- <div class="g5">${L.map((I) => { const l = I.linhas.find((x) => x.nome === dd); const v = l ? I.val(l.s) : null; const bs = porBase(I).sort(desc); const r = l ? bs.findIndex((x) => x.nome === dd) + 1 : 0; return `<button class="cd" data-pind="${I.key}" data-dd=""><span class="row sb"><small class="mu">${esc(I.nome)}</small><span class="ico" style="width:22px;height:22px;border-radius:7px;background:${CORES[I.key]}">${IC[I.key]}</span></span><div class="big" style="font-size:24px;margin:6px 0 2px;${baixo(I, v) ? "color:#ff8a80" : ""}" data-cu="${v ?? NaN}" data-f="${I.f}">—</div><small class="mu">${r ? `${r}º de ${bs.length}` : "sem dados"}</small></button>`; }).join("")}</div>
+ <div class="g5">${L.map((I) => { const l = I.linhas.find((x) => x.nome === dd); const v = l ? I.val(l.s) : null; const bs = porBase(I).sort(desc); const r = l ? bs.findIndex((x) => x.nome === dd) + 1 : 0; return `<button class="cd kpi" data-pind="${I.key}" data-dd="" style="--c:${CORES[I.key]}"><span class="row sb"><small class="mu">${esc(I.nome)}</small><span class="ico sm" style="background:${CORES[I.key]}">${IC[I.key]}</span></span><div class="big" style="font-size:24px;margin:6px 0 2px;${baixo(I, v) ? "color:#ff8a80" : ""}" data-cu="${v ?? NaN}" data-f="${I.f}">—</div><small class="mu">${r ? `${r}º de ${bs.length}` : "sem dados"}</small></button>`; }).join("")}</div>
  ${L.filter((I) => I.faixas).map((I) => { const l = I.linhas.find((x) => x.nome === dd); if (!l) return ""; const f = I.faixas!.de(l.s), t = f.reduce((a, c) => a + c, 0); if (!t) return ""; const cor = (i: number) => FXC[Math.round((i / Math.max(1, f.length - 1)) * (FXC.length - 1))]; return `<h3 style="margin:16px 0 6px">${esc(I.nome)} por faixa · ${FMT.int(t)}</h3><div class="stk">${f.map((v, i) => `<i style="width:${(v / t) * 100}%;background:${cor(i)};animation-delay:${0.2 + i * 0.08}s"></i>`).join("")}</div><div class="row" style="gap:10px;flex-wrap:wrap;margin-top:6px">${I.faixas!.rotulos.map((r, i) => `<small class="row" style="gap:4px"><i style="width:8px;height:8px;border-radius:2px;background:${cor(i)}"></i>${esc(r)}: ${FMT.int(f[i])}</small>`).join("")}</div>`; }).join("")}
  <div class="row" style="margin-top:14px;gap:8px"><button class="btn" data-act="ddsay">Mostrar na ilha</button><button class="bt2" data-copy="${esc(`${b.nome} — ` + L.map((I) => { const l = I.linhas.find((x) => x.nome === dd); return `${I.nome} ${fmt(I, l ? I.val(l.s) : null)}`; }).join(" · "))}">Copiar resumo</button></div>`;
 }
 function vPkg() {
   if (!perfil || !pode(perfil, "rastreio")) return `<h2>Status do pacote</h2><div class="vazio">Seu cargo no Redes não tem acesso ao Status do Pacote.</div>`;
-  const rs = (foto?.rastreio ?? []) as Rastreio[];
-  const f = pq ? rs.filter((r) => r.pedido.toLowerCase().includes(pq.toLowerCase())) : rs;
   return `<h2>Status do pacote</h2><p class="sub">Os pacotes que você consultou no site (só você vê). Para consultar novos, use o site.</p>
  <div class="ctr" style="margin-top:0"><input id="fbusca" placeholder="Buscar ID…" value="${esc(pq)}" style="flex:1" aria-label="Buscar ID"><button class="bt2" data-act="pkcopy">Copiar IDs</button><button class="bt2" data-act="site-pkg">Consultar no site</button></div>
- <div id="rk">${f.slice(0, 200).map((r) => { const s = situacaoDe(r); return `<button class="li" style="width:100%;text-align:left" data-say="status do pacote ${esc(r.pedido)}"><span style="width:9px;height:9px;border-radius:50%;background:${COR_SIT[s] ?? "#ffd166"};flex:none"></span><span style="flex:1;line-height:1.35"><b>${esc(r.pedido)}</b><br><small class="mu">${esc([s, r.base].filter(Boolean).join(" · "))}</small></span><small class="mu">${esc(r.bipado_em ? new Date(r.bipado_em).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "")}</small></button>`; }).join("") || '<div class="vazio">Nenhum pacote consultado.</div>'}</div>`;
+ <div id="rk">${listaPkg()}</div>`;
+}
+function listaPkg() {
+  const rs = (foto?.rastreio ?? []) as Rastreio[];
+  const f = pq ? rs.filter((r) => r.pedido.toLowerCase().includes(pq.toLowerCase())) : rs;
+  return f.slice(0, 200).map((r) => { const s = situacaoDe(r); return `<button class="li" style="width:100%;text-align:left" data-say="status do pacote ${esc(r.pedido)}"><span style="width:9px;height:9px;border-radius:50%;background:${COR_SIT[s] ?? "#ffd166"};flex:none"></span><span style="flex:1;line-height:1.35"><b>${esc(r.pedido)}</b><br><small class="mu">${esc([s, r.base].filter(Boolean).join(" · "))}</small></span><small class="mu">${esc(r.bipado_em ? new Date(r.bipado_em).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "")}</small></button>`; }).join("") || '<div class="vazio">Nenhum pacote consultado.</div>';
 }
 function vLook() {
   const opt = (key: keyof Cfg, list: [string, string, string?][]) => `<div class="opt">${list.map(([v, n, pv]) => `<button class="${cfg[key] === v ? "on" : ""}" data-cfg="${key}:${v}">${pv || ""}${n}</button>`).join("")}</div>`;
@@ -438,29 +577,36 @@ function vLook() {
  <h3>Tamanho</h3>${opt("size", [["c", "Compacta"], ["n", "Normal"], ["g", "Grande"]])}
  <h3>Posição na tela</h3>${opt("pos", [["center", "Topo, centro"], ["left", "Topo, esquerda"], ["right", "Topo, direita"], ["bottom", "Embaixo"]])}
  <h3>Animação</h3>${opt("ease", [["suave", "Suave"], ["elastica", "Elástica"], ["rapida", "Rápida"]])}
+ <p class="sub">Dica: dois cliques na ilha viram uma bolinha no canto inferior direito; um clique na bolinha traz ela de volta.</p>
  <button class="bt2" data-act="reset">Restaurar padrão</button>`;
 }
 let autoOn: boolean | null = null, versao = "";
 function vConta() {
   if (autoOn === null) isEnabled().then((v) => { autoOn = v; if (tab === "conta") repm(); }).catch(() => { autoOn = false; });
+  const ck = (on: boolean | null, act: string, txt: string) => `<div class="li"><span style="flex:1">${txt}</span><button class="ck ${on ? "y" : ""}" data-act="${act}" aria-label="${txt}">${on ? "✓" : ""}</button></div>`;
   return `<h2>Conta e app</h2><p class="sub">Conectado ao Redes MG</p>
  <div class="cd" style="margin-bottom:12px"><b>${esc(perfil?.nome ?? "")}</b><br><small class="mu">@${esc(perfil?.usuario ?? "")} · ${esc((perfil?.cargos?.length ? perfil.cargos : [perfil?.cargo ?? ""]).join(", "))}</small></div>
- <div class="li"><span style="flex:1">Iniciar com o Windows</span><button class="ck ${autoOn ? "y" : ""}" data-act="autostart" aria-label="Iniciar com o Windows">${autoOn ? "✓" : ""}</button></div>
- <div class="li"><span style="flex:1">Alertas na ilha (meta do SLA, backlog acima de 15 dias)</span><button class="ck ${cfg.alertas ? "y" : ""}" data-act="alertas" aria-label="Alertas">${cfg.alertas ? "✓" : ""}</button></div>
+ <form class="pin" id="fap"><input id="iap" value="${esc(cfg.apelido)}" placeholder="Como a ilha deve te chamar?" aria-label="Seu nome na ilha" maxlength="24"><button class="btn">Salvar nome</button></form>
+ ${ck(autoOn, "autostart", "Iniciar com o Windows")}
+ ${ck(cfg.alertas, "alertas", "Alertas na ilha (meta do SLA, backlog acima de 15 dias)")}
+ ${ck(cfg.player, "player", "Mostrar o que está tocando (player com visualizer)")}
  <div class="li"><span style="flex:1">Versão ${esc(versao)}${atualizacao ? ` · <b style="color:var(--acc)">${esc(atualizacao.version)} disponível</b>` : ""}</span><button class="bt2" data-act="${atualizacao ? "mostrar-upd" : "versao"}">${atualizacao ? "Atualizar" : "Verificar atualizações"}</button></div>
  <div class="row" style="gap:8px;margin-top:14px;flex-wrap:wrap"><button class="bt2" data-act="setup">Configurações</button><button class="bt2" data-act="site">Abrir o site</button><button class="bt2" data-act="sair" style="color:#ff8a80">Sair da conta</button></div>`;
 }
 
 /* ---------- eventos ---------- */
+let cliqueT = 0;
 function act(e: Event): boolean {
-  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-go],[data-act],[data-tab],[data-say],[data-rck],[data-rdel],[data-copy],[data-when],[data-pind],[data-pg],[data-dd],[data-frm],[data-fsup],[data-cfg]");
+  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-go],[data-act],[data-tab],[data-say],[data-rck],[data-rdel],[data-copy],[data-when],[data-pind],[data-pg],[data-dd],[data-frm],[data-fsup],[data-cfg],[data-mid]");
   if (!el) return false;
   const d = el.dataset;
+  if (d.mid) { controleMusica(d.mid); return true; }
   if (d.go) {
     rid++;
     const g = d.go;
     if ((CHAVES as string[]).includes(g)) indCard(g as Chave, null, d.base ?? null);
     else if (g === "panel") { if (d.tab) tab = d.tab; if (d.ind) { pi = d.ind as Chave; dd = d.dd ?? null; } go("panel"); }
+    else if (g === "fechar") recolher();
     else go(g);
     return true;
   }
@@ -470,7 +616,7 @@ function act(e: Event): boolean {
   if (d.pg) { pg = d.pg as typeof pg; psup = ""; repm(); return true; }
   if (d.frm != null) { pg = "base"; prm = d.frm; psup = ""; repm(); return true; }
   if (d.fsup != null) { pg = "base"; psup = d.fsup; repm(); return true; }
-  if (d.cfg) { const [k, v] = d.cfg.split(":"); (cfg as any)[k] = v; gravarCfg(cfg); applyCfg(); cur = { w: 0, h: 0 }; go("panel"); return true; }
+  if (d.cfg) { const [k, v] = d.cfg.split(":"); (cfg as any)[k] = v; gravarCfg(cfg); applyCfg(); go("panel"); return true; }
   if (d.act) { acao(d.act, el); return true; }
   if (d.say) { run(d.say); return true; }
   if (d.rck) { const r = rems[+d.rck]; r.d = !r.d; salvarRems(); if (r.d) burst(); repm(); return true; }
@@ -479,6 +625,11 @@ function act(e: Event): boolean {
   if (d.when) { const i = $<HTMLInputElement>("#ri"); rem(`lembrar de ${i.value.trim() || "Lembrete"} ${d.when}`).then(() => { tab = "lembretes"; }); return true; }
   return false;
 }
+function virarBolha(on: boolean) {
+  modoBolha = on;
+  try { localStorage.setItem("ilha-bolha", on ? "1" : "0"); } catch { /* sem espaço */ }
+  rid++; go(on ? "bolha" : "idle");
+}
 async function acao(a: string, el: HTMLElement) {
   if (a === "back") back();
   if (a === "refresh") { await atualizar(); repm(); }
@@ -486,9 +637,11 @@ async function acao(a: string, el: HTMLElement) {
   if (a === "site-pkg") openUrl(SITE + "/indicadores/rastreio");
   if (a === "pkcopy") copiar(((foto?.rastreio ?? []) as Rastreio[]).map((r) => r.pedido).join("\n"), el);
   if (a === "ddsay") { const b = dd; rid++; indCard(pi, null, b); }
-  if (a === "reset") { cfg = { ...PADRAO, ativos: cfg.ativos, atalho: cfg.atalho, configurado: true }; gravarCfg(cfg); applyCfg(); cur = { w: 0, h: 0 }; go("panel"); }
+  if (a === "bolha") virarBolha(true);
+  if (a === "reset") { cfg = { ...PADRAO, ativos: cfg.ativos, atalho: cfg.atalho, apelido: cfg.apelido, configurado: true }; gravarCfg(cfg); applyCfg(); go("panel"); }
   if (a === "autostart") { try { autoOn ? await disable() : await enable(); autoOn = await isEnabled(); } catch { /* sem permissão */ } repm(); }
   if (a === "alertas") { cfg.alertas = !cfg.alertas; gravarCfg(cfg); repm(); }
+  if (a === "player") { cfg.player = !cfg.player; gravarCfg(cfg); repm(); }
   if (a === "versao") verificarVersao(true);
   if (a === "mostrar-upd") updCard();
   if (a === "instalar") instalar();
@@ -499,21 +652,32 @@ function copiar(text: string, el: HTMLElement) {
   navigator.clipboard?.writeText(text).catch(() => {});
   const s = el.querySelector("small"); if (s) s.textContent = "copiado ✓"; else el.animate([{ transform: "scale(1.2)" }, { transform: "scale(1)" }], { duration: 300 });
 }
-isl.addEventListener("click", (e) => { if (!act(e) && S === "idle") { rid++; go("listen"); } });
+isl.addEventListener("click", (e) => {
+  if (act(e)) return;
+  if (S === "bolha") { virarBolha(false); return; }
+  // espera um instante para saber se é clique simples (perguntar) ou duplo (virar bolinha)
+  if (S === "idle") { clearTimeout(cliqueT); cliqueT = window.setTimeout(() => { rid++; go("listen"); }, 240); }
+});
+isl.addEventListener("dblclick", (e) => {
+  if ((e.target as HTMLElement).closest("input,button,select,.pm")) return;
+  if (S === "idle" || S === "listen" || S === "reply") { clearTimeout(cliqueT); virarBolha(true); }
+});
 isl.addEventListener("submit", (e) => {
   e.preventDefault();
   const f = e.target as HTMLElement;
   if (f.id === "fq") { const q = $<HTMLInputElement>("#q"); const v = q.value; q.value = ""; run(v); }
   if (f.id === "rf") { const v = $<HTMLInputElement>("#ri").value.trim(); if (v) rem("lembrar de " + v).then(() => { tab = "lembretes"; }); }
+  if (f.id === "fap") { cfg.apelido = $<HTMLInputElement>("#iap").value.trim().slice(0, 24); gravarCfg(cfg); burst(); panel(); }
 });
-isl.addEventListener("input", (e) => { const t = e.target as HTMLInputElement; if (t.id === "fbusca") { pq = t.value; const r = document.querySelector("#rk"); if (r) r.innerHTML = tab === "pkg" ? (vPkg().split('<div id="rk">')[1] ?? "").replace(/<\/div>$/, "") : rk(); } });
+isl.addEventListener("input", (e) => { const t = e.target as HTMLInputElement; if (t.id === "fbusca") { pq = t.value; const r = document.querySelector("#rk"); if (r) r.innerHTML = tab === "pkg" ? listaPkg() : rk(); } });
 isl.addEventListener("change", (e) => { const t = e.target as HTMLSelectElement; if (t.id === "frm") { prm = t.value; psup = ""; repm(); } });
 addEventListener("keydown", (e) => {
+  if (e.key === "Escape") { e.preventDefault(); recolher(); return; }
   if (S === "panel" && ((e.altKey && e.key === "ArrowLeft") || (e.key === "Backspace" && !/INPUT|TEXTAREA|SELECT/.test((document.activeElement as HTMLElement)?.tagName)))) { e.preventDefault(); back(); }
-  if (e.key === "Escape") { rid++; go("idle"); }
 });
 addEventListener("mouseup", (e) => { if (e.button === 3 && S === "panel") { e.preventDefault(); back(); } });
-win.onFocusChanged(({ payload: focado }) => { if (!focado && (S === "panel" || S === "listen")) setTimeout(() => { if (S === "panel" || S === "listen") go("idle"); }, 200); });
+win.onFocusChanged(({ payload: focado }) => { if (!focado && (S === "panel" || S === "listen")) setTimeout(() => { if (S === "panel" || S === "listen") go(repouso()); }, 200); });
+addEventListener("resize", () => go(S));
 
 /* ---------- dados ---------- */
 async function atualizar() {
@@ -526,7 +690,8 @@ async function atualizar() {
   } catch { /* sem internet: mantém a última leitura */ }
   carregando = false;
   if (S === "idle") idle();
-  if (S === "panel" && !/lembretes/.test(tab) && !(document.activeElement instanceof HTMLInputElement)) repm();
+  if (S === "bolha") bolha();
+  if (S === "panel" && !/lembretes|conta/.test(tab) && !(document.activeElement instanceof HTMLInputElement)) repm();
 }
 function alertas(a: Foto, b: Foto) {
   const sa = a.inds.sla, sb = b.inds.sla;
@@ -554,11 +719,11 @@ async function instalar() {
   const btn = document.querySelector<HTMLButtonElement>("#ubtn"), bar = document.querySelector<HTMLElement>("#ubar");
   if (btn) { btn.disabled = true; btn.textContent = "Baixando…"; }
   clearTimeout(autoT);
-  let total_ = 0, baixado = 0;
+  let tt = 0, baixado = 0;
   try {
     await atualizacao.downloadAndInstall((ev) => {
-      if (ev.event === "Started") total_ = ev.data.contentLength ?? 0;
-      if (ev.event === "Progress") { baixado += ev.data.chunkLength; if (bar && total_) bar.style.width = Math.min(100, (baixado / total_) * 100) + "%"; }
+      if (ev.event === "Started") tt = ev.data.contentLength ?? 0;
+      if (ev.event === "Progress") { baixado += ev.data.chunkLength; if (bar && tt) bar.style.width = Math.min(100, (baixado / tt) * 100) + "%"; }
       if (ev.event === "Finished" && btn) btn.textContent = "Instalando…";
     });
     await relaunch();
@@ -569,28 +734,50 @@ async function instalar() {
 async function atalho() {
   try { await unregisterAll(); await register(cfg.atalho, (e) => { if (e.state !== "Pressed") return; if (!perfil) { invoke("abrir_setup"); return; } win.show(); rid++; go("listen"); }); } catch { /* atalho em uso por outro programa */ }
 }
+let iniciado = false;
 async function iniciar() {
   cfg = lerCfg(); applyCfg();
   versao = await getVersion().catch(() => "");
   const p = await eu();
   if (p === null || !cfg.configurado) { await win.hide(); await invoke("abrir_setup"); return; }
   if (p !== "offline") perfil = p;
-  $("#nm").textContent = perfil?.nome?.split(" ")[0] ?? "Redes";
-  cur = { w: 0, h: 0 }; go("idle");
+  await cobrirTela();
+  await wait(60);
+  go(repouso());
   await win.show();
   await atalho();
   agendar();
   atualizar();
-  setTimeout(() => verificarVersao(false), 8000);
-  setInterval(() => verificarVersao(false), 4 * 3600000);
+  if (!iniciado) {
+    iniciado = true;
+    setTimeout(() => { if (S === repouso()) say(`${saudacao()}, ${nome()}!`, 3200); }, 900);
+    setTimeout(() => verificarVersao(false), 8000);
+    setInterval(() => verificarVersao(false), 4 * 3600000);
+  }
 }
+listen<Midia>("midia", ({ payload }) => {
+  if (!payload.titulo) { mid = null; capaAtual = ""; if (S === "idle") go("idle"); return; }
+  const nova = payload.titulo !== ultTitulo;
+  if (payload.capa) capaAtual = payload.capa;
+  else if (nova) capaAtual = "";
+  const tocavaAntes = !!mid?.tocando;
+  mid = { ...payload, capa: null };
+  ultTitulo = payload.titulo;
+  tickMusica();
+  if (!cfg.player) return;
+  // música nova tocando: mostra o banner por alguns segundos
+  if (nova && payload.tocando && (S === "idle" || S === "bolha" || S === "reply")) musicCard();
+  else if (S === "idle" && tocavaAntes !== payload.tocando) go("idle");
+  else if (S === "bolha") bolha();
+});
+listen<number>("nivel", ({ payload }) => { nivelAlvo = Math.min(1, Math.sqrt(Math.max(0, payload)) * 1.25); });
 listen<string>("bandeja", ({ payload }) => {
   win.show();
-  if (payload === "painel") { rid++; tab = "inicio"; go("panel"); win.setFocus(); }
+  if (payload === "painel") { rid++; tab = "inicio"; go("panel"); }
   if (payload === "config") invoke("abrir_setup");
   if (payload === "atualizar") verificarVersao(true);
   if (payload === "sair") acao("sair", document.body);
 });
-listen("abrir-painel", () => { win.show(); rid++; go("panel"); win.setFocus(); });
+listen("abrir-painel", () => { win.show(); rid++; go("panel"); });
 listen("configurado", () => { iniciar(); });
 iniciar();

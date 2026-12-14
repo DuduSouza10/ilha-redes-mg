@@ -1,8 +1,11 @@
+mod midia;
+
 use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder,
+    AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder,
 };
+use std::sync::Mutex;
 
 /* A sessão do Redes fica no Gerenciador de Credenciais do Windows, nunca em arquivo. */
 const SERVICO: &str = "ilha-redes-mg";
@@ -49,6 +52,45 @@ async fn abrir_setup(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+/// Área da ilha dentro da janela (px lógicos). A janela cobre a tela toda e é transparente;
+/// fora dessa área os cliques passam direto para o que estiver embaixo.
+struct Area(Mutex<[f64; 4]>);
+
+#[tauri::command]
+fn ilha_area(area: State<Area>, x: f64, y: f64, w: f64, h: f64) {
+    if let Ok(mut a) = area.0.lock() {
+        *a = [x, y, w, h];
+    }
+}
+
+/// liga e desliga a passagem de cliques conforme o mouse entra e sai da ilha
+fn vigiar_mouse(app: AppHandle) {
+    std::thread::spawn(move || {
+        let mut dentro_antes: Option<bool> = None;
+        loop {
+            std::thread::sleep(std::time::Duration::from_millis(35));
+            let Some(w) = app.get_webview_window("ilha") else { continue };
+            if !w.is_visible().unwrap_or(false) {
+                continue;
+            }
+            let (Ok(c), Ok(p), Ok(s)) = (app.cursor_position(), w.outer_position(), w.scale_factor()) else { continue };
+            let (x, y) = ((c.x - p.x as f64) / s, (c.y - p.y as f64) / s);
+            let a = app.state::<Area>().0.lock().map(|a| *a).unwrap_or([0.0; 4]);
+            let dentro = x >= a[0] && y >= a[1] && x <= a[0] + a[2] && y <= a[1] + a[3];
+            if dentro_antes != Some(dentro) {
+                let _ = w.set_ignore_cursor_events(!dentro);
+                dentro_antes = Some(dentro);
+            }
+        }
+    });
+}
+
+/// play/pausa, próxima e anterior no player do Windows
+#[tauri::command]
+async fn midia_controle(acao: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || midia::controle(&acao)).await.map_err(|e| e.to_string())?
+}
+
 fn avisar(app: &AppHandle, oque: &str) {
     if let Some(w) = app.get_webview_window("ilha") {
         let _ = w.show();
@@ -59,6 +101,7 @@ fn avisar(app: &AppHandle, oque: &str) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .manage(Area(Mutex::new([0.0; 4])))
         // abrir o app de novo só mostra o painel da ilha que já está aberta
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             avisar(app, "painel");
@@ -71,7 +114,7 @@ pub fn run() {
         ))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![sessao_ler, sessao_salvar, sessao_apagar, abrir_setup])
+        .invoke_handler(tauri::generate_handler![sessao_ler, sessao_salvar, sessao_apagar, abrir_setup, midia_controle, ilha_area])
         .setup(|app| {
             let painel = MenuItem::with_id(app, "painel", "Abrir painel", true, None::<&str>)?;
             let config = MenuItem::with_id(app, "config", "Configurações", true, None::<&str>)?;
@@ -96,6 +139,8 @@ pub fn run() {
                     }
                 })
                 .build(app)?;
+            midia::iniciar(app.handle().clone());
+            vigiar_mouse(app.handle().clone());
             Ok(())
         })
         .run(tauri::generate_context!())

@@ -30,7 +30,7 @@ function marcar() {
 function render() {
   marcar();
   document.documentElement.style.setProperty("--acc", cfg.acc);
-  tela.innerHTML = `<div class="pg">${[boas, login, indicadores, aparencia, pronto][passo]()}</div>`;
+  tela.innerHTML = `<div class="pg">${[boas, login, voce, indicadores, aparencia, pronto][passo]()}</div>`;
   tela.scrollTop = 0;
   const f = tela.querySelector<HTMLInputElement>("input"); f?.focus();
 }
@@ -52,17 +52,25 @@ const login = () => `
   <div class="acoes"><button class="bt2" type="button" data-ir="0">Voltar</button><button class="btn" id="be" ${ocupado ? "disabled" : ""}>${ocupado ? '<span class="spin"></span>Entrando…' : "Entrar"}</button></div>
  </form>`;
 
+const primeiro = () => perfil?.nome?.split(" ")[0] ?? "";
+const voce = () => `
+ <div class="ola"><span>${esc((cfg.apelido || primeiro())[0] ?? "?")}</span><div><b>Olá, ${esc(perfil?.nome ?? "")}</b><br><small style="color:var(--mu)">@${esc(perfil?.usuario ?? "")} · ${esc((perfil?.cargos?.length ? perfil.cargos : [perfil?.cargo ?? ""]).join(", "))}</small></div><button class="bt2" style="margin-left:auto;padding:8px 12px;min-height:0" data-sair>Trocar conta</button></div>
+ <h1>Como a ilha deve te chamar?</h1>
+ <p class="lead">É assim que ela vai te cumprimentar e aparecer no topo da tela.</p>
+ <form id="fn"><label for="ap">Seu nome</label><input type="text" id="ap" maxlength="24" autocomplete="off" value="${esc(cfg.apelido || primeiro())}"></form>
+ <div class="demo"><div class="isl" style="animation:none;width:auto;padding-right:16px"><i></i><span id="prev" style="margin-left:0;color:#fff;font-weight:700">${esc(cfg.apelido || primeiro())}</span><span>${new Date().getHours() < 12 ? "Bom dia" : new Date().getHours() < 18 ? "Boa tarde" : "Boa noite"}!</span></div></div>
+ <div class="acoes"><button class="btn" data-ir="3">Continuar</button></div>`;
+
 const indicadores = () => {
   const lista = CHS.map((k) => {
     const ok = pode(perfil, k), on = ok && cfg.ativos.includes(k);
     return `<button class="it ${on ? "on" : ""}" data-k="${k}" ${ok ? "" : "disabled"}><span class="cor" style="background:${k === "sla" ? cfg.acc : CORES[k]}"></span><span><b>${NOMES[k]}</b><small>${ok ? DESC[k] : "Seu cargo não tem acesso"}</small></span><span class="ck">${on ? "✓" : ""}</span></button>`;
   }).join("");
   return `
- <div class="ola"><span>${esc(perfil?.nome?.[0] ?? "?")}</span><div><b>Olá, ${esc(perfil?.nome ?? "")}</b><br><small style="color:var(--mu)">@${esc(perfil?.usuario ?? "")} · ${esc((perfil?.cargos?.length ? perfil.cargos : [perfil?.cargo ?? ""]).join(", "))}</small></div><button class="bt2" style="margin-left:auto;padding:8px 12px;min-height:0" data-sair>Trocar conta</button></div>
- <h1>O que a ilha deve mostrar?</h1>
+ <h1>O que a ilha deve mostrar, ${esc(cfg.apelido || primeiro())}?</h1>
  <p class="lead">Escolha entre os indicadores que você tem acesso no Redes. Dá para mudar depois.</p>
  <div class="lista">${lista}</div>
- <div class="acoes"><button class="btn" data-ir="3" ${CHS.some((k) => pode(perfil, k) && cfg.ativos.includes(k)) ? "" : "disabled"}>Continuar</button></div>`;
+ <div class="acoes"><button class="bt2" data-ir="2">Voltar</button><button class="btn" data-ir="4" ${CHS.some((k) => pode(perfil, k) && cfg.ativos.includes(k)) ? "" : "disabled"}>Continuar</button></div>`;
 };
 
 const aparencia = () => {
@@ -75,20 +83,20 @@ const aparencia = () => {
  <label>Posição na tela</label>${opt("pos", [["center", "Topo, centro"], ["left", "Topo, esquerda"], ["right", "Topo, direita"], ["bottom", "Embaixo"]])}
  <label>Atalho para perguntar</label>${opt("atalho", ATALHOS.map(([v, n]) => [v, n]))}
  <button class="it ${auto ? "on" : ""}" data-auto><span><b>Iniciar com o Windows</b><small>A ilha abre sozinha quando você liga o computador</small></span><span class="ck">${auto ? "✓" : ""}</span></button>
- <div class="acoes"><button class="bt2" data-ir="2">Voltar</button><button class="btn" data-ir="4">Continuar</button></div>`;
+ <div class="acoes"><button class="bt2" data-ir="3">Voltar</button><button class="btn" data-ir="5">Continuar</button></div>`;
 };
 
 const pronto = () => `
- <h1>Tudo pronto, ${esc(perfil?.nome?.split(" ")[0] ?? "")}!</h1>
+ <h1>Tudo pronto, ${esc(cfg.apelido || primeiro())}!</h1>
  <p class="lead">A ilha vai aparecer no ${cfg.pos === "bottom" ? "pé" : "topo"} da tela. Clique nela ou use <kbd>${esc(ATALHOS.find((a) => a[0] === cfg.atalho)?.[1] ?? cfg.atalho)}</kbd> para perguntar. O ícone dela também fica perto do relógio do Windows.</p>
- <div class="demo"><div class="isl"><i></i>${esc(perfil?.nome?.split(" ")[0] ?? "Redes")}<span>pronto</span></div></div>
- <div class="acoes"><button class="bt2" data-ir="3">Voltar</button><button class="btn" data-fim>Abrir a ilha</button></div>`;
+ <div class="demo"><div class="isl"><i></i>${esc(cfg.apelido || primeiro() || "Redes")}<span>pronto</span></div></div>
+ <div class="acoes"><button class="bt2" data-ir="4">Voltar</button><button class="btn" data-fim>Abrir a ilha</button></div>`;
 
 tela.addEventListener("click", async (e) => {
   const el = (e.target as HTMLElement).closest<HTMLElement>("[data-ir],[data-k],[data-cfg],[data-auto],[data-fim],[data-sair]");
   if (!el) return;
   const d = el.dataset;
-  if (d.ir != null) { passo = +d.ir; erro = ""; render(); }
+  if (d.ir != null) { if (passo === 2 && !cfg.apelido) cfg.apelido = primeiro(); passo = +d.ir; erro = ""; render(); }
   if (d.k) { const k = d.k as Chave; cfg.ativos = cfg.ativos.includes(k) ? cfg.ativos.filter((x) => x !== k) : [...cfg.ativos, k]; render(); }
   if (d.cfg) { const [k, ...v] = d.cfg.split(":"); (cfg as any)[k] = v.join(":"); render(); }
   if (d.auto != null) { auto = !auto; render(); }
@@ -100,8 +108,13 @@ tela.addEventListener("click", async (e) => {
     await getCurrentWindow().close();
   }
 });
+tela.addEventListener("input", (e) => {
+  const t = e.target as HTMLInputElement;
+  if (t.id === "ap") { cfg.apelido = t.value.trim().slice(0, 24); const p = document.querySelector("#prev"); if (p) p.textContent = cfg.apelido || primeiro(); }
+});
 tela.addEventListener("submit", async (e) => {
   e.preventDefault();
+  if ((e.target as HTMLElement).id === "fn") { passo = 3; render(); return; }
   if (ocupado) return;
   const u = $<HTMLInputElement>("#u").value, s = $<HTMLInputElement>("#s").value;
   if (!u.trim() || !s) { erro = "Preencha usuário e senha."; render(); return; }
