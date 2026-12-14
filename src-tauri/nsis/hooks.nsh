@@ -12,3 +12,16 @@
   !define MUI_FINISHPAGE_TEXT "A Ilha Redes MG foi instalada.$\r$\n$\r$\nNa primeira abertura, entre com o mesmo usuário e senha do site do Redes. A ilha aparece no topo da tela e o ícone dela fica perto do relógio do Windows."
   !define MUI_FINISHPAGE_RUN_TEXT "Abrir a Ilha Redes MG agora"
 !macroend
+
+; ao desinstalar, devolve os balões de notificação que a ilha escondeu
+!macro NSIS_HOOK_PREUNINSTALL
+  StrCpy $R1 0
+  ilha_baloes_loop:
+    EnumRegValue $R2 HKCU "Software\IlhaRedesMG\Baloes" $R1
+    StrCmp $R2 "" ilha_baloes_fim
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Notifications\Settings\$R2" "ShowBanner"
+    IntOp $R1 $R1 + 1
+    Goto ilha_baloes_loop
+  ilha_baloes_fim:
+  DeleteRegKey HKCU "Software\IlhaRedesMG"
+!macroend

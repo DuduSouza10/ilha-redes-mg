@@ -67,7 +67,8 @@ function geral() {
   ${sw("alertas", "Alertas na ilha", "Avisa quando o SLA cai abaixo da meta e quando o backlog acima de 15 dias sobe")}
   <div class="grupo">Notificações do Windows</div>
   ${sw("notifs", "Mostrar na ilha", "WhatsApp, Teams, Outlook e os outros apps aparecem no notch, com o ícone de quem mandou")}
-  ${lin("Só na ilha", 'Ligue o "Não incomodar" do Windows: os balões do canto somem e as notificações continuam chegando aqui', `<button class="bt" data-acao="naoincomodar">Abrir no Windows</button>`, cfg.notifs ? "" : "off")}`;
+  ${lin("Só na ilha", "Esconde os balões do canto do Windows. As notificações continuam chegando aqui e na central do Windows; desligando, tudo volta como era", `<button class="sw" role="switch" aria-checked="${cfg.semBalao}" data-sw="semBalao" aria-label="Só na ilha"></button>`, cfg.notifs ? "" : "off")}
+  ${lin("Ajustes do Windows", "Notificações de cada app e o Não incomodar", `<button class="bt" data-acao="naoincomodar">Abrir</button>`)}`;
 }
 function aparencia() {
   return `<div class="grupo">Ilha</div>

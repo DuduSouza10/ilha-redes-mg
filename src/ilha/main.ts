@@ -505,9 +505,11 @@ function notifCard(n: Notif) {
  </div>`);
   auto(2);
 }
+/** só a ilha principal mexe nos balões do Windows */
+const baloes = () => { if (!secundaria) invoke("notif_baloes", { esconder: !!(cfg.notifs && cfg.semBalao && perfil) }).catch(() => {}); };
 function vNotifs() {
   const quando = (t: number) => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? "agora" : m < 60 ? `há ${m} min` : hm(new Date(t)); };
-  const dica = `<div class="cd nt-dica">${IC.bell.replace("<svg", '<svg width="18" height="18"')}<span style="flex:1"><b>Quer que apareçam só aqui?</b><br><small class="mu">Ligue o "Não incomodar" do Windows. Os balões do canto somem e as notificações continuam chegando na ilha.</small></span><button class="bt2" data-act="naoincomodar">Abrir no Windows</button></div>`;
+  const dica = `<div class="cd nt-dica">${IC.bell.replace("<svg", '<svg width="18" height="18"')}<span style="flex:1"><b>${cfg.semBalao ? "Aparecendo só aqui" : "Aparecendo aqui e no canto do Windows"}</b><br><small class="mu">${cfg.semBalao ? "Os balões do canto do Windows estão escondidos. As notificações continuam indo para a central do Windows." : "Ligue para esconder os balões do canto e deixar só a ilha."}</small></span><button class="sw2 ${cfg.semBalao ? "on" : ""}" data-act="sem-balao" role="switch" aria-checked="${cfg.semBalao}" aria-label="Só na ilha"><i></i></button></div>`;
   return `<div class="row sb" style="margin-bottom:4px"><h2 style="margin:0">Notificações</h2>${notifs.length ? `<button class="bt2" data-act="notif-limpar">Limpar</button>` : ""}</div><p class="sub">${cfg.notifs ? "O que chegou no Windows desde que a ilha abriu" : "Desligadas. Ligue em Ajustes › Geral."}</p>
   ${dica}
   ${notifs.map((n) => `<div class="li nt-li">${iconeNotif(n, 36)}<span style="flex:1;min-width:0;line-height:1.3"><small class="mu">${esc(nomeNotif(n.app))} · ${quando(n.em)}</small><b class="ell" style="display:block">${esc(n.titulo)}</b>${n.texto ? `<span class="nt-tx">${esc(n.texto)}</span>` : ""}</span><button class="bt2" data-act="notif-abrir" data-nid="${n.id}">Abrir</button></div>`).join("") || '<div class="vazio">Nenhuma notificação ainda.</div>'}`;
@@ -845,6 +847,7 @@ async function acao(a: string, el: HTMLElement) {
   if (a === "notif-abrir") { const n = notifs.find((x) => x.id === Number(el.dataset.nid)); if (n) invoke("midia_abrir", { app: n.app, titulo: "" }).catch(() => say(`Não achei a janela do ${nomeNotif(n.app)}.`)); recolher(); }
   if (a === "notif-limpar") { notifs = []; naoLidas = 0; panel(); }
   if (a === "naoincomodar") invoke("abrir_notif_windows").catch(() => {});
+  if (a === "sem-balao") { cfg.semBalao = !cfg.semBalao; gravarCfg(cfg); baloes(); repm(); }
   if (a === "abrir-app" && mid) { invoke("midia_abrir", { app: mid.app, titulo: mid.titulo }).catch(() => say("Não achei a janela de onde está tocando.")); recolher(); }
   if (a === "reset") { cfg = { ...PADRAO, ativos: cfg.ativos, atalho: cfg.atalho, apelido: cfg.apelido, configurado: true }; gravarCfg(cfg); applyCfg(); go("panel"); }
   if (a === "autostart") { try { autoOn ? await disable() : await enable(); autoOn = await isEnabled(); } catch { /* sem permissão */ } repm(); }
@@ -854,7 +857,7 @@ async function acao(a: string, el: HTMLElement) {
   if (a === "mostrar-upd") updCard();
   if (a === "instalar") instalar();
   if (a === "setup") invoke("abrir_ajustes", { secao: tab === "look" ? "aparencia" : "geral" });
-  if (a === "sair") { await sair(); perfil = null; foto = null; await invoke("ilha_extras_fechar", { manter: [] }).catch(() => {}); await win.hide(); invoke("abrir_setup"); }
+  if (a === "sair") { await sair(); perfil = null; foto = null; baloes(); await invoke("ilha_extras_fechar", { manter: [] }).catch(() => {}); await win.hide(); invoke("abrir_setup"); }
 }
 function copiar(text: string, el: HTMLElement) {
   navigator.clipboard?.writeText(text).catch(() => {});
@@ -971,6 +974,7 @@ async function iniciar() {
   go(repouso());
   await win.show();
   await atalho();
+  baloes();
   agendar();
   atualizar();
   if (!iniciado) {
@@ -1010,6 +1014,7 @@ listen<{ recarregar?: boolean }>("cfg", ({ payload }) => {
   cfg = lerCfg(); applyCfg();
   if (cfg.monitor !== monitorAntes) cobrirTela().then(() => go(S)); else go(S);
   if (cfg.atalho !== atalhoAntes) atalho();
+  baloes();
   if (cfg.intervalo !== intervaloAntes) agendar();
   if (payload?.recarregar) atualizar();
 });

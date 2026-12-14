@@ -161,6 +161,75 @@ fn ultimo_id(con: &rusqlite::Connection) -> i64 {
     con.query_row("SELECT IFNULL(MAX(Id), 0) FROM Notification", [], |r| r.get(0)).unwrap_or(0)
 }
 
+/* ---------- balões do Windows ----------
+   Para as notificações aparecerem só na ilha, desligamos a opção oficial "Mostrar balões de notificação"
+   de cada app (ShowBanner = 0). Elas continuam chegando e indo para a central de notificações.
+   Guardamos quais apps mudamos para devolver tudo como estava (ao desligar a função ou desinstalar). */
+use std::sync::atomic::{AtomicBool, Ordering};
+static SEM_BALAO: AtomicBool = AtomicBool::new(false);
+
+#[cfg(windows)]
+mod baloes {
+    use winreg::enums::{HKEY_CURRENT_USER, KEY_READ, KEY_WRITE};
+    use winreg::RegKey;
+    const BASE: &str = r"Software\Microsoft\Windows\CurrentVersion\Notifications\Settings";
+    const NOSSO: &str = r"Software\IlhaRedesMG\Baloes";
+
+    fn propria(n: &str) -> bool {
+        let l = n.to_lowercase();
+        l.contains("br.redesmg") || l.contains("ilha")
+    }
+
+    pub fn esconder_um(hk: &RegKey, nome: &str) {
+        if propria(nome) {
+            return;
+        }
+        let Ok(k) = hk.open_subkey_with_flags(format!(r"{BASE}\{nome}"), KEY_READ | KEY_WRITE) else { return };
+        if k.get_value::<u32, _>("ShowBanner").ok() == Some(0) {
+            return; // já estava sem balão (pela pessoa ou por nós): não mexe
+        }
+        if k.set_value("ShowBanner", &0u32).is_ok() {
+            if let Ok((n, _)) = hk.create_subkey(NOSSO) {
+                let _ = n.set_value(nome, &1u32);
+            }
+        }
+    }
+
+    pub fn esconder_todos() {
+        let hk = RegKey::predef(HKEY_CURRENT_USER);
+        let Ok(base) = hk.open_subkey(BASE) else { return };
+        let nomes: Vec<String> = base.enum_keys().flatten().collect();
+        for n in nomes {
+            esconder_um(&hk, &n);
+        }
+    }
+
+    pub fn restaurar() {
+        let hk = RegKey::predef(HKEY_CURRENT_USER);
+        let Ok(n) = hk.open_subkey(NOSSO) else { return };
+        let nomes: Vec<String> = n.enum_values().flatten().map(|(k, _)| k).collect();
+        for nome in nomes {
+            if let Ok(k) = hk.open_subkey_with_flags(format!(r"{BASE}\{nome}"), KEY_WRITE) {
+                let _ = k.delete_value("ShowBanner");
+            }
+        }
+        let _ = hk.delete_subkey_all(NOSSO);
+    }
+}
+
+/// liga (esconde os balões dos outros apps) ou desliga (devolve como estava)
+pub fn baloes(esconder: bool) {
+    SEM_BALAO.store(esconder, Ordering::Relaxed);
+    #[cfg(windows)]
+    {
+        if esconder {
+            baloes::esconder_todos();
+        } else {
+            baloes::restaurar();
+        }
+    }
+}
+
 pub fn iniciar(app: AppHandle) {
     std::thread::spawn(move || {
         #[cfg(windows)]
@@ -170,7 +239,14 @@ pub fn iniciar(app: AppHandle) {
         }
         let mut icones: std::collections::HashMap<String, Option<String>> = std::collections::HashMap::new();
         let mut desde: Option<i64> = None;
+        let mut volta = 0u32;
         loop {
+            // apps novos aparecem na lista do Windows depois da primeira notificação: confere de tempos em tempos
+            volta += 1;
+            if volta % 20 == 0 && SEM_BALAO.load(Ordering::Relaxed) {
+                #[cfg(windows)]
+                baloes::esconder_todos();
+            }
             let espera = match caminho() {
                 None => 30,
                 Some(p) => {
@@ -186,6 +262,10 @@ pub fn iniciar(app: AppHandle) {
                                     // as da própria ilha não voltam para ela
                                     if n.app.to_lowercase().contains("ilha") || n.app.contains("br.redesmg") {
                                         continue;
+                                    }
+                                    #[cfg(windows)]
+                                    if SEM_BALAO.load(Ordering::Relaxed) {
+                                        baloes::esconder_um(&winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER), &n.app);
                                     }
                                     let mut n = n;
                                     if n.icone.is_none() {
