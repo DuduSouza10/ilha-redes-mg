@@ -1,9 +1,9 @@
 import { supabase, pode } from "./cliente";
 import type { Base, Perfil } from "./site/types";
 import { hojeBR, somarDias, diasEntre } from "./site/sla";
-import { buscarAtual, buscarCurvaAT, montarAT, slaAT, totalAT, type SomaAT, type LinhaJmsAT } from "./site/slaAtual";
-import { montarSM, totalSM, FAIXAS, type ResumoSM, type SomaSM } from "./site/semmov";
-import { buscarEntregas, montarEN, totalEN, type SomaEN } from "./site/entregas";
+import { buscarAtual, buscarCurvaAT, buscarDiasAT, juntarDiasAT, porDiaAT, montarAT, slaAT, totalAT, type SomaAT, type LinhaJmsAT } from "./site/slaAtual";
+import { montarSM, totalSM, FAIXAS, type ResumoSM, type SomaSM, type DiaSM } from "./site/semmov";
+import { buscarEntregas, montarEN, totalEN, somaVaziaEN, type SomaEN } from "./site/entregas";
 import { buscarBacklog, montarBL, totalBL, retidosBL, PEDACOS_BL, somaVaziaBL, somarBL, type SomaBL } from "./site/backlog";
 import { buscarColetasBanco, montarCO, somarCO, totalCO, type SomaCO } from "./site/coletas";
 import { buscarRastreio, type Rastreio } from "./site/rastreio";
@@ -39,6 +39,8 @@ export type Foto = {
   inds: Partial<Record<Chave, Ind>>;
   erros: Partial<Record<Chave, string>>;
   rastreio: Rastreio[] | null;
+  /** dia consultado (null = hoje, ao vivo) */
+  dia?: string | null;
 };
 
 const und = (b: Base | null | undefined, nome: string) => ({ nome: b?.nome ?? nome, tipo: b?.tipo ?? "", rm: (b?.rm ?? "").trim(), sup: (b?.supervisor ?? "").trim() });
@@ -151,17 +153,89 @@ async function coletas(bases: Base[]): Promise<Ind<SomaCO>> {
   };
 }
 
+/* ---------- um dia escolhido (consulta por data) ----------
+   Usa o que o site guarda de cada dia: fechamento do SLA, sem movimentação, entregas, backlog e coletas.
+   Cada indicador mostra o valor daquele dia, e o gráfico mostra os 7 dias que terminam nele. */
+const dataLonga = (dia: string) => new Date(dia + "T12:00:00").toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit" });
+async function slaDia(bases: Base[], dia: string): Promise<Ind<SomaAT>> {
+  const [r, cfg] = await Promise.all([buscarDiasAT(supabase, somarDias(dia, -6), dia), supabase.from("sla_config").select("meta").eq("id", 1).maybeSingle()]);
+  const doDia = r.linhas.filter((l) => String(l.dia) === dia);
+  if (!doDia.length) throw new Error(`O SLA de ${dm(dia)} não está salvo no Redes.`);
+  const ls = montarAT(bases, juntarDiasAT(doDia));
+  const pd = porDiaAT(r.linhas).map((p) => ({ r: dm(p.dia), v: slaAT(p.s) })).filter((p) => p.v != null) as { r: string; v: number }[];
+  return {
+    key: "sla", nome: "SLA", f: "pct", meta: cfg.data?.meta != null ? Number(cfg.data.meta) : null, up: true, u: "%",
+    periodo: dataLonga(dia), atualizado: null,
+    linhas: ls.map((l) => ({ ...und(l.base, l.rede), s: l })), val: slaAT, soma: totalAT,
+    serie: pd.length > 1 ? { rotulos: pd.map((p) => p.r), v: pd.map((p) => p.v) } : null, faixas: null,
+  };
+}
+async function semmovDia(bases: Base[], dia: string): Promise<Ind<SomaSM>> {
+  const { data, error } = await supabase.from("semmov_dias").select("dia, base_chave, base, total, d1, d2, d3, d4_7, d8_14, d15").gte("dia", somarDias(dia, -6)).lte("dia", dia);
+  if (error) throw error;
+  const todos = (data ?? []) as DiaSM[], doDia = todos.filter((x) => x.dia === dia);
+  if (!doDia.length) throw new Error(`Sem movimentação de ${dm(dia)} não está salvo no Redes.`);
+  const { linhas } = montarSM(bases, doDia.map((x) => ({ ...x, com_problema: 0, mais_antigo: null })) as ResumoSM[]);
+  const ds = [...new Set(todos.map((x) => x.dia))].sort();
+  return {
+    key: "semmov", nome: "Sem movimentação", f: "int", meta: null, up: false, u: "pacotes",
+    periodo: dataLonga(dia), atualizado: null,
+    linhas: linhas.map((l) => ({ ...und(l.base, l.base.nome), s: l })), val: (s) => s.total, soma: totalSM,
+    serie: ds.length > 1 ? { rotulos: ds.map(dm), v: ds.map((d) => todos.filter((x) => x.dia === d).reduce((a, x) => a + (+x.total || 0), 0)) } : null,
+    faixas: { rotulos: FAIXAS.map((f) => f.rotulo), de: (s) => FAIXAS.map((f) => s[f.k]) },
+  };
+}
+async function entregasDia(bases: Base[], dia: string): Promise<Ind<SomaEN>> {
+  const ini = somarDias(dia, -6);
+  const ls = montarEN(bases, await buscarEntregas(supabase, ini, dia)).linhas.filter((l) => l.base.tipo !== "PA" && l.base.tipo !== "DC");
+  const dias = diasEntre(ini, dia);
+  return {
+    key: "entregas", nome: "Entregas", f: "int", meta: null, up: true, u: "entregas",
+    periodo: dataLonga(dia), atualizado: null,
+    linhas: ls.map((l) => ({ ...und(l.base, l.base.nome), s: l.dias.get(dia) ?? somaVaziaEN() })), val: (s) => s.entregues, soma: totalEN,
+    serie: { rotulos: dias.map(dm), v: dias.map((d) => ls.reduce((a, l) => a + (l.dias.get(d)?.entregues ?? 0), 0)) }, faixas: null,
+  };
+}
+async function backlogDia(bases: Base[], dia: string): Promise<Ind<SomaBL>> {
+  const ini = somarDias(dia, -6);
+  const ls = montarBL(bases, await buscarBacklog(supabase, ini, dia, "geral")).linhas;
+  const dias = diasEntre(ini, dia);
+  return {
+    key: "backlog", nome: "Backlog geral", f: "int", meta: null, up: false, u: "retidos",
+    periodo: dataLonga(dia), atualizado: null,
+    linhas: ls.map((l) => ({ ...und(l.base, l.base.nome), s: l.dias.get(dia) ?? somaVaziaBL() })), val: retidosBL, soma: totalBL,
+    serie: { rotulos: dias.map(dm), v: dias.map((d) => retidosBL(ls.reduce((a, l) => somarBL(a, l.dias.get(d) ?? somaVaziaBL()), somaVaziaBL()))) },
+    faixas: { rotulos: PEDACOS_BL.map((p) => p.rotulo), de: (s) => PEDACOS_BL.map((p) => p.de(s)) },
+  };
+}
+async function coletasDia(bases: Base[], dia: string): Promise<Ind<SomaCO>> {
+  const { dias, pendentes } = await buscarColetasBanco(supabase);
+  if (!dias.some((d) => d.dia === dia)) throw new Error(`As coletas de ${dm(dia)} não estão mais salvas (o Redes guarda só os últimos 3 dias).`);
+  const ls = montarCO(bases, pendentes.filter((p) => p.dia === dia)).linhas;
+  const ds = [...new Set(dias.map((d) => d.dia))].sort();
+  return {
+    key: "coletas", nome: "Coletas pendentes", f: "int", meta: null, up: false, u: "pedidos",
+    periodo: dataLonga(dia), atualizado: null,
+    linhas: ls.map((l) => ({ ...und(l.base, l.base.nome), s: l })), val: totalCO, soma: somarCO,
+    serie: ds.length > 1 ? { rotulos: ds.map(dm), v: ds.map((d) => pendentes.filter((p) => p.dia === d).length) } : null,
+    faixas: { rotulos: ["Dropoff", "Pickup"], de: (s) => [s.dropoff, s.pickup] },
+  };
+}
+const LEITORES_DIA: Record<Chave, (b: Base[], dia: string) => Promise<Ind>> = { sla: slaDia, semmov: semmovDia, entregas: entregasDia, backlog: backlogDia, coletas: coletasDia };
+
 const LEITORES: Record<Chave, (b: Base[]) => Promise<Ind>> = { sla, semmov, entregas, backlog, coletas };
 
 /** lê tudo o que a pessoa tem permissão de ver */
-export async function lerFoto(perfil: Perfil, ativos: Chave[]): Promise<Foto> {
-  const foto: Foto = { em: Date.now(), inds: {}, erros: {}, rastreio: null };
+export async function lerFoto(perfil: Perfil, ativos: Chave[], dia: string | null = null): Promise<Foto> {
+  // hoje = leitura normal (ao vivo); outro dia = o que o Redes guardou daquele dia
+  if (dia && dia >= hojeBR()) dia = null;
+  const foto: Foto = { em: Date.now(), inds: {}, erros: {}, rastreio: null, dia };
   const { data: bases, error } = await supabase.from("bases").select("*").order("nome");
   if (error) throw error;
   const b = (bases ?? []) as Base[];
   await Promise.all([
     ...ativos.filter((k) => pode(perfil, k)).map(async (k) => {
-      try { foto.inds[k] = await LEITORES[k](b); } catch (e) { foto.erros[k] = e instanceof Error ? e.message : String(e); }
+      try { foto.inds[k] = dia ? await LEITORES_DIA[k](b, dia) : await LEITORES[k](b); } catch (e) { foto.erros[k] = e instanceof Error ? e.message : (e as { message?: string })?.message ?? String(e); }
     }),
     pode(perfil, "rastreio") ? buscarRastreio(supabase).then((r) => { foto.rastreio = r; }).catch(() => { foto.rastreio = []; }) : Promise.resolve(),
   ]);

@@ -600,3 +600,23 @@ button.cd:hover::after{opacity:1}button.cd:hover{border-color:color-mix(in srgb,
 .vg-tr>span:first-child{text-align:left}
 .vg-tr:hover{background:var(--sf2)}
 .vg-th{background:none;cursor:default;color:var(--mu);font-size:11px;font-weight:600}.vg-th:hover{background:none}
+
+/* consulta por data */
+.dia-sel{position:relative;display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 12px;margin-left:10px;border-radius:10px;border:1px solid var(--ln);background:var(--sf);color:var(--fg);font-size:12.5px;cursor:pointer;white-space:nowrap;transition:background .2s,border-color .2s}
+.dia-sel:hover{background:var(--sf2)}
+.dia-sel svg{width:14px;height:14px;color:var(--acc)}
+.dia-sel.on{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 12%,var(--sf));font-weight:600}
+.dia-sel.lendo span::after{content:" …"}
+.dia-sel input{position:absolute;inset:0;opacity:0;pointer-events:none;width:100%;color-scheme:dark}
+.dia-chip svg{width:11px;height:11px}
+.dia-chip{border-color:var(--acc)!important}
+
+/* consulta por data */
+.dia-sel{position:relative;display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 12px;margin-left:10px;border-radius:10px;border:1px solid var(--ln);background:var(--sf);color:var(--fg);font-size:12.5px;cursor:pointer;white-space:nowrap;transition:background .2s,border-color .2s}
+.dia-sel:hover{background:var(--sf2)}
+.dia-sel svg{width:14px;height:14px;color:var(--acc)}
+.dia-sel.on{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 12%,var(--sf));font-weight:600}
+.dia-sel.lendo span::after{content:" …"}
+.dia-sel input{position:absolute;inset:0;opacity:0;pointer-events:none;width:100%;color-scheme:dark}
+.dia-chip svg{width:11px;height:11px}
+.dia-chip{border-color:var(--acc)!important}

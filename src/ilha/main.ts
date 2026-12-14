@@ -59,6 +59,7 @@ const IC: Record<string, string> = {
   music: SV('<path d="M6 12V3.5l7-1.5V10.5"/><circle cx="4.5" cy="12" r="1.8"/><circle cx="11.5" cy="10.5" r="1.8"/>'),
   chat: SV('<path d="M2.5 4a1.5 1.5 0 0 1 1.5-1.5h8A1.5 1.5 0 0 1 13.5 4v5.5A1.5 1.5 0 0 1 12 11H7l-3 2.5V11A1.5 1.5 0 0 1 2.5 9.5z"/>'),
   paint: SV('<circle cx="8" cy="8" r="5.5"/><circle cx="6" cy="6.5" r=".8" fill="currentColor"/><circle cx="9.5" cy="5.8" r=".8" fill="currentColor"/><circle cx="10.5" cy="9" r=".8" fill="currentColor"/>'),
+  cal: SV('<rect x="2.5" y="3.5" width="11" height="10" rx="2"/><path d="M2.5 6.5h11M5.5 2v3M10.5 2v3"/>'),
   filter: SV('<path d="M2.5 3.5h11L9.2 8.6v4l-2.4 1.2V8.6z"/>'),
   user: SV('<circle cx="8" cy="5.5" r="2.8"/><path d="M2.8 13.5a5.2 5.2 0 0 1 10.4 0"/>'),
   refresh: SV('<path d="M13 8a5 5 0 1 1-1.5-3.5M13 2.5v3h-3"/>'),
@@ -79,6 +80,44 @@ let perfil: Perfil | null = null;
 let foto: Foto | null = null;
 let carregando = false;
 let S = "idle", rid = 0, autoT = 0, slot = 0, live = 0;
+/* ---------- consulta por data: null = hoje, ao vivo ---------- */
+let diaSel: string | null = null;
+const hojeLocal = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" }).format(new Date());
+const maisDias = (dia: string, n: number) => { const d = new Date(dia + "T12:00:00"); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+const diaCurto = (dia: string) => new Date(dia + "T12:00:00").toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit" }).replace(".", "");
+/** acha uma data no texto: hoje, ontem, anteontem, 10/12, 10/12/2026, dia 10, há 3 dias, segunda… */
+function acharData(l: string): { dia: string | null; resto: string } | null {
+  const hoje = hojeLocal(), tira = (re: RegExp) => l.replace(re, " ").replace(/\s+/g, " ").trim();
+  let m: RegExpMatchArray | null;
+  if ((m = l.match(/\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/))) {
+    const a = m[3] ? (m[3].length === 2 ? "20" + m[3] : m[3]) : hoje.slice(0, 4);
+    let dia = `${a}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+    if (!m[3] && dia > hoje) dia = `${+a - 1}${dia.slice(4)}`;
+    return { dia: dia >= hoje ? null : dia, resto: tira(/\b(?:em |no dia |dia |de )?\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b/) };
+  }
+  if (/\banteontem\b/.test(l)) return { dia: maisDias(hoje, -2), resto: tira(/\b(?:de )?anteontem\b/) };
+  if (/\bontem\b/.test(l)) return { dia: maisDias(hoje, -1), resto: tira(/\b(?:de )?ontem\b/) };
+  if ((m = l.match(/\b(?:ha|faz) (\d{1,2}) dias?\b/))) return { dia: maisDias(hoje, -+m[1]), resto: tira(/\b(?:de )?(?:ha|faz) \d{1,2} dias?\b/) };
+  if ((m = l.match(/\bdia (\d{1,2})\b/))) {
+    let dia = hoje.slice(0, 8) + m[1].padStart(2, "0");
+    if (dia > hoje) { const d = new Date(hoje + "T12:00:00"); d.setMonth(d.getMonth() - 1); dia = d.toISOString().slice(0, 8) + m[1].padStart(2, "0"); }
+    return { dia: dia >= hoje ? null : dia, resto: tira(/\b(?:no |do |de )?dia \d{1,2}\b/) };
+  }
+  const sem = ["domingo", "segunda", "terca", "quarta", "quinta", "sexta", "sabado"].findIndex((d) => new RegExp(`\\b${d}(?:-feira)?(?: passada)?\\b`).test(l));
+  if (sem >= 0) {
+    const d = new Date(hoje + "T12:00:00"); let n = (d.getDay() - sem + 7) % 7; if (n === 0) n = 7;
+    return { dia: maisDias(hoje, -n), resto: tira(new RegExp(`\\b(?:de |na |no )?${["domingo", "segunda", "terca", "quarta", "quinta", "sexta", "sabado"][sem]}(?:-feira)?(?: passada)?\\b`)) };
+  }
+  if (/\b(hoje|agora|ao vivo)\b/.test(l)) return { dia: null, resto: tira(/\b(?:de )?(?:hoje|agora|ao vivo)\b/) };
+  return null;
+}
+/** troca o dia consultado e relê os indicadores */
+async function mudarDia(dia: string | null) {
+  if (dia && dia >= hojeLocal()) dia = null;
+  if (dia === diaSel) return;
+  diaSel = dia;
+  await atualizar(true);
+}
 /** visão geral aberta no painel: uma base, uma RM ou um supervisor */
 let vis: { tipo: "base" | "rm" | "sup"; nome: string } | null = null;
 let tab = "inicio", pi: Chave = "sla", pg: "base" | "rm" | "sup" = "base", prm = "", psup = "", pq = "", dd: string | null = null;
@@ -486,7 +525,7 @@ function idle(reset?: boolean) {
   // indicador zerado (ou sem leitura) não entra no rodízio: com tudo zerado fica só o horário, parado
   const tem = (I?: Ind) => (I && total(I) ? I : undefined);
   const s = tem(quer("sla") ? indC("sla") : undefined), b = tem(quer("backlog") ? indC("backlog") : undefined), m = tem(quer("semmov") ? indC("semmov") : undefined);
-  if (s) { const v = total(s); opts.push(`<span class="rot"><span style="width:7px;height:7px;border-radius:50%;background:${baixo(s, v) ? "var(--red)" : "var(--acc)"}"></span><small class="mu">SLA</small><b style="font-size:12.5px">${fmt(s, v)}</b></span>`); }
+  if (s) { const v = total(s); opts.push(`<span class="rot"><span style="width:7px;height:7px;border-radius:50%;background:${baixo(s, v) ? "var(--red)" : "var(--acc)"}"></span><small class="mu">SLA${diaSel ? " " + diaSel.slice(8) + "/" + diaSel.slice(5, 7) : ""}</small><b style="font-size:12.5px">${fmt(s, v)}</b></span>`); }
   if (b) opts.push(`<span class="rot"><small class="mu">Backlog</small><b style="font-size:12.5px">${fmt(b, total(b))}</b></span>`);
   if (m) opts.push(`<span class="rot"><small class="mu">Parados</small><b style="font-size:12.5px">${fmt(m, total(m))}</b></span>`);
   if (atualizacao) opts.push(`<span class="rot" style="color:var(--acc)"><small>Atualização</small></span>`);
@@ -726,6 +765,16 @@ function vEscopo() {
    <label class="ev-busca">${SV('<circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/>')}<input id="escq" autocomplete="off" spellcheck="false" placeholder="Procurar ${escTipo === "rm" ? "RM" : escTipo === "sup" ? "supervisor" : "base, RM ou supervisor"}…" aria-label="Procurar"></label></div>
   <div class="ev-l">${itens || '<div class="vazio">Nada para escolher ainda.</div>'}</div>`;
 }
+isl.addEventListener("click", (e) => {
+  const lb = (e.target as HTMLElement).closest(".dia-sel"); if (!lb) return;
+  const inp = lb.querySelector<HTMLInputElement>("input"); try { inp?.showPicker(); } catch { inp?.focus(); }
+});
+isl.addEventListener("change", (e) => {
+  const t = e.target as HTMLInputElement; if (t.id !== "diasel") return;
+  const v = t.value || null;
+  t.closest(".dia-sel")!.classList.add("lendo");
+  mudarDia(v).then(() => { if (S === "panel") panel(); });
+});
 isl.addEventListener("input", (e) => {
   const t = e.target as HTMLInputElement; if (t.id !== "escq") return;
   const q = norm(t.value).trim();
@@ -747,6 +796,7 @@ function vVisao() {
   const iniciais = (n: string) => n.replace(/-MG$/i, "").split(/\s+/).filter((x) => x.length > 1 && !/^(de|da|do|dos|das)$/i.test(x)).slice(0, 2).map((x) => x[0]).join("").toUpperCase() || "•";
   const sub = v0.tipo === "base" ? [linha0.tipo, linha0.rm && "RM " + linha0.rm, linha0.sup && "Supervisor " + linha0.sup].filter(Boolean).join(" · ") : `${v0.tipo === "rm" ? "RM" : "Supervisor"} · ${bases.length} base${bases.length === 1 ? "" : "s"}${v0.tipo === "sup" && linha0.rm ? " · RM " + linha0.rm : ""}`;
   const fixado = cfg.escopo?.tipo === v0.tipo && cfg.escopo?.nome === v0.nome;
+  const quando = diaSel ? ` · dados de ${diaCurto(diaSel)}` : " · hoje";
   // um card por indicador: valor, posição no ranking (maior → menor), comparação com a regional e as faixas
   const cards = L.map((I) => {
     const ls = I.linhas.filter(noGrupo); if (!ls.length) return "";
@@ -773,7 +823,7 @@ function vVisao() {
     <div class="vg-tab" style="--cols:${L.length}"><div class="vg-tr vg-th"><span>Base</span>${L.map((I) => `<span>${esc(CURTO[I.key][0].toUpperCase() + CURTO[I.key].slice(1))}</span>`).join("")}</div>
     ${ord.map((b) => `<button class="vg-tr" data-act="visao" data-t="base" data-n="${esc(b)}"><span class="ell"><b>${esc(b)}</b></span>${L.map((I) => { const x = val(I, b); return `<span style="color:${baixo(I, x) ? "#ff8a80" : "inherit"}">${x == null ? "—" : fmt(I, x)}</span>`; }).join("")}</button>`).join("")}</div>`;
   }
-  return `<div class="vg-top"><span class="ev-av grande">${esc(iniciais(v0.nome))}</span><span style="flex:1;min-width:0"><h2 style="margin:0">${esc(v0.nome)}</h2><small class="mu">${esc(sub)}</small></span>
+  return `<div class="vg-top"><span class="ev-av grande">${esc(iniciais(v0.nome))}</span><span style="flex:1;min-width:0"><h2 style="margin:0">${esc(v0.nome)}</h2><small class="mu">${esc(sub + quando)}</small></span>
    <button class="bt2" data-act="esc-sel" data-t="${v0.tipo}" data-n="${esc(v0.nome)}" ${fixado ? "disabled" : ""}>${IC.filter} ${fixado ? "Já está nos cards" : "Mostrar nos cards"}</button></div>
   <div class="vg-grid">${cards}</div>${tabela}`;
 }
@@ -829,6 +879,7 @@ function catalogo(): Sug[] {
   for (const [, n] of OLHOS) add(`Olhos ${n.toLowerCase()}`, "Aparência");
   for (const [, n] of BOLINHAS) add(`Bolinha ${n.toLowerCase()}`, "Aparência");
   for (const k of Object.keys(LOOKS) as Cfg["look"][]) add(`Tema ${LOOKS[k].toLowerCase()}`, "Aparência");
+  add("Indicadores de ontem", "Data"); add("SLA de ontem", "Data"); add("Backlog de anteontem", "Data"); add("Entregas dia 10", "Data"); add("Voltar para hoje", "Data");
   add("Mostrar só a base…", "Cards"); add("Voltar para a regional", "Cards");
   add("Deixar mais estreito", "Aparência"); add("Deixar mais largo", "Aparência");
   add("Que horas são?", "Hora"); add("Ajuda", "O que dá pra pedir");
@@ -998,7 +1049,7 @@ const AJUDA = 'Dá pra pedir: "resumo", "SLA por RM", "piores 5 bases no SLA", "
 async function run(t: string) {
   t = t.trim(); if (!t) return;
   const id = ++rid; log.push(["me", t]); acordar(); recentes(t);
-  const l = norm(t);
+  let l = norm(t);
   // música
   if (/^(pausa|pausar|play|tocar|toca|continuar|despausa|para a musica|parar a musica)/.test(l)) { await controleMusica("tocar"); return musicCard(); }
   if (/^(proxima|pula|pular|avanca|avancar|passa)/.test(l)) { await controleMusica("proxima"); return setTimeout(musicCard, 900); }
@@ -1054,6 +1105,18 @@ async function run(t: string) {
   if (/ver dados de$|escolher (base|rm|supervisor)|trocar (base|rm|supervisor)/.test(l)) { tab = "escopo"; escVisto = false; return go("panel"); }
   // indicadores: espera os dados chegarem
   go("think");
+  // data no pedido ("SLA de ontem", "backlog 10/12", "BHZ 03 dia 8"): lê aquele dia antes de responder
+  const dt = acharData(l);
+  if (dt) {
+    l = dt.resto;
+    await mudarDia(dt.dia);
+    if (id !== rid) return;
+    if (!l.replace(/\b(dados|indicadores|ver|mostra\w*|abre|abrir|volta\w*|para|pra|como (foi|estava)|resultado\w*|de|do|da|o|a|e|me)\b/g, "").trim()) {
+      tab = "inicio"; dd = null;
+      log.push(["mx", diaSel ? `Mostrando os indicadores de ${diaCurto(diaSel)}.` : "Voltei para hoje, ao vivo."]);
+      return S === "panel" ? panel() : go("panel");
+    }
+  }
   if (!foto && carregando) { for (let i = 0; i < 40 && !foto; i++) await wait(250); }
   await wait(350); if (id !== rid) return;
   if (/resumo|indicadores|como (esta|estao|anda|ta)|visao geral|tudo/.test(l) && !qualInd(l)) return sumCard();
@@ -1185,7 +1248,7 @@ function homeCard() {
   const bt = (ic: string, t: string, attr: string) => `<button class="ph-b" ${attr} title="${t}" aria-label="${t}">${IC[ic]}<small>${t}</small></button>`;
   const chip = `<button class="esc-chip ph-chip" data-act="escopo" title="Ver dados de: ${esc(escopoNome())}">${e ? `<span class="ph-chip-av">${esc(nomeCurto(e.nome).split(" ").map((x) => x[0]).join("").slice(0, 2).toUpperCase())}</span>${esc(e.tipo === "rm" ? "RM " : e.tipo === "sup" ? "Sup. " : "")}${esc(nomeCurto(e.nome))}` : `${IC.filter}Regional MG`}</button>`;
   $("#hv").innerHTML = `<div class="ph">
-  <div class="ph-top">${rosto()}<b style="text-transform:capitalize">${esc(dia)}</b><span class="mu">· ${hm(d)}</span>${chip}<span style="flex:1"></span>${atualizacao ? `<button class="ph-mais ph-upd" data-act="mostrar-upd" title="Nova versão ${esc(atualizacao.version)}">${IC.up} Atualizar</button>` : ""}<button class="ph-mais" data-go="panel" data-tab="inicio">Mais ›</button></div>
+  <div class="ph-top">${rosto()}<b style="text-transform:capitalize">${esc(dia)}</b><span class="mu">· ${hm(d)}</span>${chip}${diaSel ? `<button class="esc-chip dia-chip" data-act="dia-hoje" title="Voltar para hoje">${IC.cal}${esc(diaCurto(diaSel))} ✕</button>` : ""}<span style="flex:1"></span>${atualizacao ? `<button class="ph-mais ph-upd" data-act="mostrar-upd" title="Nova versão ${esc(atualizacao.version)}">${IC.up} Atualizar</button>` : ""}<button class="ph-mais" data-go="panel" data-tab="inicio">Mais ›</button></div>
   <div class="ph-mid"><div class="ph-esq">${esq}</div>${meio}<div class="ph-ic">${bt("chart", "Indicadores", 'data-go="panel" data-tab="ind"')}${bt("pkg", "Pacotes", 'data-go="panel" data-tab="pkg"')}${bt("bell", "Lembretes", 'data-go="panel" data-tab="lembretes"')}${bt("chat", "Conversa", 'data-go="panel" data-tab="conversa"')}${bt("music", "Música", 'data-go="panel" data-tab="musica"')}${bt("sliders", "Ajustes", 'data-act="setup"')}</div></div>
   <form class="ph-in" id="fq2">${rosto("sm")}<input id="q2" autocomplete="off" spellcheck="false" placeholder='Peça algo… ex.: "piores bases no SLA" ou "dados de BHZ 05"' aria-label="Peça algo"><button class="ph-env" aria-label="Enviar">${SV('<path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5"/>', 2)}</button></form>
  </div>`;
@@ -1238,7 +1301,7 @@ function panel() {
    ${item(false, IC.sliders, "Ajustes", 'data-act="setup"', atualizacao ? `<i class="sbp"></i>` : "")}
   </aside>
   <section class="mn">
-   <div class="topo2"><form class="busca" id="fq3">${SV('<circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/>')}<input autocomplete="off" spellcheck="false" placeholder="Peça, pergunte ou anote" aria-label="Peça, pergunte ou anote"><span class="kbds"><kbd>Ctrl</kbd><kbd>⇧</kbd><kbd>Espaço</kbd></span></form><span style="flex:1"></span><small class="mu tb-st">${foto ? esc(ha(new Date(foto.em).toISOString())) : carregando ? "carregando…" : ""}</small><button class="tbb" data-act="refresh" title="Atualizar agora">${IC.refresh}</button><button class="tbb" data-act="bolha" title="Virar bolinha">${IC.pin}</button><button class="tbb" data-go="fechar" title="Recolher (Esc)">${IC.x}</button></div>
+   <div class="topo2"><form class="busca" id="fq3">${SV('<circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/>')}<input autocomplete="off" spellcheck="false" placeholder="Peça, pergunte ou anote" aria-label="Peça, pergunte ou anote"><span class="kbds"><kbd>Ctrl</kbd><kbd>⇧</kbd><kbd>Espaço</kbd></span></form><label class="dia-sel ${diaSel ? "on" : ""}" title="Consultar outro dia">${IC.cal}<span>${diaSel ? esc(diaCurto(diaSel)) : "Hoje"}</span><input type="date" id="diasel" value="${diaSel ?? hojeLocal()}" max="${hojeLocal()}" aria-label="Dia"></label>${diaSel ? `<button class="tbb" data-act="dia-hoje" title="Voltar para hoje, ao vivo">${IC.x}</button>` : ""}<span style="flex:1"></span><small class="mu tb-st">${carregando ? "carregando…" : foto ? (foto.dia ? "Dia salvo" : esc(ha(new Date(foto.em).toISOString()))) : ""}</small><button class="tbb" data-act="refresh" title="Atualizar agora">${IC.refresh}</button><button class="tbb" data-act="bolha" title="Virar bolinha">${IC.pin}</button><button class="tbb" data-go="fechar" title="Recolher (Esc)">${IC.x}</button></div>
    <div class="pm" id="pm">${header()}${view()}</div>
   </section>
  </div>`;
@@ -1263,7 +1326,7 @@ function view(): string {
 }
 function vInicio() {
   const L = indsC(), err = foto ? Object.keys(foto.erros) : [];
-  const hoje = new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" });
+  const hoje = (diaSel ? new Date(diaSel + "T12:00:00") : new Date()).toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" }) + (diaSel ? " (dados salvos)" : "");
   let esq = "";
   if (temMusica()) {
     const m = mid!;
@@ -1288,7 +1351,7 @@ function vInicio() {
   return `<div class="ola2"><h2>${saudacao()}, ${esc(nome())}</h2><small class="mu" style="text-transform:capitalize">${esc(hoje)} · ${esc(escopoNome())}</small><button class="esc-chip grande" data-act="escopo">${IC.filter}Ver dados de: <b>${esc(escopoNome(true))}</b> ▾</button></div>
   <div class="w-grid">${esq}<div class="w-col">${cardRM}${cardBL}</div></div>
   ${kpis ? `<div class="k-row">${kpis}</div>` : ""}
-  ${err.length ? `<p class="sub" style="margin:10px 0 0;color:#ff8a80">Não consegui ler: ${err.map((k) => esc(ind(k as Chave)?.nome ?? k)).join(", ")}.</p>` : ""}`;
+  ${err.length ? `<p class="sub" style="margin:10px 0 0;color:#ff8a80">${foto?.dia ? err.map((k) => esc(foto!.erros[k as Chave] ?? "")).join(" ") : `Não consegui ler: ${err.map((k) => esc(ind(k as Chave)?.nome ?? k)).join(", ")}.`}</p>` : ""}`;
 }
 function vMusica() {
   if (!cfg.player) return `<h2>Música</h2><div class="vazio">O player está desligado. Ligue na aba Conta.</div>`;
@@ -1429,6 +1492,7 @@ async function acao(a: string, el: HTMLElement) {
   if (a === "ddsay") { const b = dd; rid++; indCard(pi, null, b); }
   if (a === "bolha") virarBolha(true);
   if (a === "notch") virarBolha(false);
+  if (a === "dia-hoje") { mudarDia(null).then(() => { if (S === "panel") panel(); else if (S === "home") homeCard(); }); return; }
   if (a === "visao") { abrirVisao(el.dataset.t as "base" | "rm" | "sup", el.dataset.n ?? ""); return; }
   if (a === "escopo") { escVisto = false; tab = "escopo"; S === "panel" ? repm() : go("panel"); }
   if (a === "esc-tipo") { escTipo = el.dataset.t as Cfg["escopo"]["tipo"]; const e = escopoAtivo(); if (e && e.tipo !== escTipo) { /* só troca a lista */ } repmSemEsc(); }
@@ -1502,13 +1566,15 @@ win.onFocusChanged(({ payload: focado }) => { if (!focado && aberta()) setTimeou
 addEventListener("resize", () => go(S));
 
 /* ---------- dados ---------- */
-async function atualizar() {
-  if (!perfil || carregando) return;
+async function atualizar(forcar = false) {
+  if (!perfil) return;
+  if (carregando) { if (!forcar) return; for (let i = 0; i < 80 && carregando; i++) await wait(100); }
   carregando = true;
   try {
-    const nova = await lerFoto(perfil, cfg.ativos);
+    const nova = await lerFoto(perfil, cfg.ativos, diaSel);
     const velha = foto; foto = nova;
-    if (velha && cfg.alertas) alertas(velha, nova);
+    // alertas só comparando duas leituras de hoje
+    if (velha && cfg.alertas && !velha.dia && !nova.dia) alertas(velha, nova);
   } catch { /* sem internet: mantém a última leitura */ }
   carregando = false;
   if (S === "idle") idle();

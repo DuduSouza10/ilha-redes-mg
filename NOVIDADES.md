@@ -1,1 +1,1 @@
-Pesquisar uma base (ex.: "BHZ 03"), uma RM ou um supervisor abre no painel a visão geral, em vez de responder no chat: todos os indicadores com posição no ranking, comparação com a regional, meta e faixas; para RM e supervisor, também a tabela com todas as bases do grupo.
+Consulta por data em todos os indicadores: escolha o dia no calendário do painel ou pergunte "SLA de ontem", "backlog 10/12", "BHZ 03 dia 8", "entregas segunda". Os cards, o notch e a visão geral passam a mostrar aquele dia, com o gráfico dos 7 dias até ele. "Voltar para hoje" ou o ✕ voltam ao vivo.
