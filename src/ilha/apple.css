@@ -402,3 +402,22 @@ button.w2:hover{background:#232325}button.w2:active{transform:scale(.97)}
 .ph2-env svg{width:14px;height:14px}
 .ph2-in:focus-within .ph2-env{opacity:1}
 .ph2-env:active{transform:scale(.9)}
+
+/* =====================================================================
+   Notch sem nenhuma linha reta: as curvinhas (orelhas) usam exatamente o mesmo fundo
+   da ilha, recortado em curva, e nada de contorno reto subindo até o topo da tela.
+   ===================================================================== */
+#isl.notch::before,#isl.notch::after{background:var(--ear,var(--ibg))!important}
+#isl.notch::before{--ear:var(--ear-l,var(--ibg));-webkit-mask:radial-gradient(circle at 0 100%,transparent calc(var(--orelha) - .5px),#000 var(--orelha));mask:radial-gradient(circle at 0 100%,transparent calc(var(--orelha) - .5px),#000 var(--orelha))}
+#isl.notch::after{--ear:var(--ear-r,var(--ibg));-webkit-mask:radial-gradient(circle at 100% 100%,transparent calc(var(--orelha) - .5px),#000 var(--orelha));mask:radial-gradient(circle at 100% 100%,transparent calc(var(--orelha) - .5px),#000 var(--orelha))}
+/* Vidro: o desfoque também nas curvinhas, senão aparece a emenda */
+#isl.notch[data-look=vidro]::before,#isl.notch[data-look=vidro]::after{backdrop-filter:blur(26px) saturate(1.7)}
+/* sem contorno reto no notch (qualquer tela, inclusive o painel) */
+#isl.notch .casca,#isl.notch[data-s=panel] .casca{box-shadow:0 18px 50px rgba(0,0,0,.55)!important}
+/* alerta vermelho no notch: brilho que segue a silhueta inteira, com as curvinhas */
+#isl.notch.bad .casca{animation:none}
+#isl.notch.bad{filter:drop-shadow(0 0 .7px var(--red)) drop-shadow(0 0 .7px var(--red)) drop-shadow(0 0 10px rgba(255,69,58,.45))}
+/* painel no notch: a curvinha da esquerda encosta na barra lateral, então tem a cor dela */
+.sb2{background:linear-gradient(180deg,#19191b,#131315)!important}
+#isl.notch[data-s=panel]{--ear-l:#19191b}
+#isl[data-look=claro].notch[data-s=panel]{--ear-l:#fbfbfd}
