@@ -576,3 +576,9 @@ button.cd:hover::after{opacity:1}button.cd:hover{border-color:color-mix(in srgb,
 .col-meta b{position:absolute;right:0;top:-15px;font-size:9.5px;color:var(--mu);font-weight:600}
 .col-eixo{display:flex;gap:6px;margin-top:5px}
 .col-eixo span{flex:1;text-align:center;font-size:10px;color:var(--mu);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* largura da segunda bolinha (Ajustes › Aparência); mais larga vira pílula */
+#sat{width:calc(38px * var(--satk,1));border-radius:99px}
+#isl[data-sat=pilula] #sat{width:auto;min-width:calc(64px * var(--satk,1))}
+#isl[data-sat=ponto] #sat{width:calc(24px * var(--satk,1))}
+#sat{height:calc(38px * min(1, var(--satk,1)))}
+#isl.notch #sat{top:calc(3px + 19px * (1 - min(1, var(--satk,1))))}

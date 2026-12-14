@@ -129,6 +129,7 @@ function applyCfg() {
   r.setProperty("--acc", cfg.acc); r.setProperty("--ez", EASE[cfg.ease][0]); r.setProperty("--dur", EASE[cfg.ease][1]);
   isl.dataset.look = cfg.look; (isl.style as any).zoom = String(k_());
   isl.classList.toggle("olho-fixo", !cfg.olhosSeguem); if (!cfg.olhosSeguem) isl.classList.remove("espia");
+  isl.style.setProperty("--satk", String(Math.min(2.6, Math.max(0.7, Number(cfg.satLarg) || 1))));
   isl.dataset.olhos = cfg.olhos; isl.dataset.bol = cfg.bolinha; bolKey = "";
   isl.classList.toggle("sem-barra", !cfg.barra); isl.classList.toggle("capa-fixa", !cfg.capaGira);
   CORES.sla = cfg.acc;
@@ -198,7 +199,7 @@ function area(alvoR?: { x: number; y: number; ww: number; hh: number }) {
   let x1 = r.left, y1 = r.top, x2 = r.right, y2 = r.bottom;
   if (alvoR) { x1 = Math.min(x1, alvoR.x); y1 = Math.min(y1, alvoR.y); x2 = Math.max(x2, alvoR.x + alvoR.ww); y2 = Math.max(y2, alvoR.y + alvoR.hh); }
   // a segunda bolinha fica fora da ilha, à direita: entra na área clicável
-  if (isl.classList.contains("com-sat")) { const k = k_(); x2 = Math.max(x2, (alvoR ? alvoR.x + alvoR.ww : r.right) + 110 * k); }
+  if (isl.classList.contains("com-sat")) { const k = k_(); x2 = Math.max(x2, (alvoR ? alvoR.x + alvoR.ww : r.right) + (40 + 90 * (Number(cfg.satLarg) || 1)) * k); }
   invoke("ilha_area", { x: x1 - m, y: y1 - m, w: x2 - x1 + 2 * m, h: y2 - y1 + 2 * m }).catch(() => {});
 }
 isl.addEventListener("transitionend", (e) => { if (e.target === isl) { clearTimeout(areaT); areaT = window.setTimeout(() => area(), 30); } });
@@ -974,6 +975,8 @@ async function run(t: string) {
   // aparência
   const olho = OLHOS.find(([v, n]) => l.includes("olho") && (l.includes(norm(n)) || l.includes(v)));
   if (olho) { cfg.olhos = olho[0]; gravarCfg(cfg); applyCfg(); return say(`Olhinhos ${olho[1].toLowerCase()} aplicados.`); }
+  if (/segunda bolinha|bolinha da musica/.test(l) && /(mais )?(larga|largura|maior|aument)/.test(l) && !/(estreit|menor|diminu)/.test(l)) { cfg.satLarg = Math.min(2.6, +((cfg.satLarg ?? 1) + 0.2).toFixed(1)); gravarCfg(cfg); applyCfg(); go(S); return say(`Segunda bolinha com ${Math.round(cfg.satLarg * 100)}% da largura.`); }
+  if (/segunda bolinha|bolinha da musica/.test(l) && /(estreit|menor|diminu)/.test(l)) { cfg.satLarg = Math.max(0.7, +((cfg.satLarg ?? 1) - 0.2).toFixed(1)); gravarCfg(cfg); applyCfg(); go(S); return say(`Segunda bolinha com ${Math.round(cfg.satLarg * 100)}% da largura.`); }
   const sa = SATS.find(([v, n]) => /segunda bolinha|bolinha da musica/.test(l) && (l.includes(norm(n)) || l.includes(v)));
   if (sa) { cfg.satEstilo = sa[0]; gravarCfg(cfg); sat(); return say(`Segunda bolinha: ${sa[1].toLowerCase()}.`); }
   const bol = BOLINHAS.find(([v, n]) => l.includes("bolinha") && (l.includes(norm(n)) || l.includes(v)));

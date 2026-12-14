@@ -1,1 +1,1 @@
-Gráfico do dia em colunas por hora: a escala acompanha os valores (antes a meta achatava tudo), cada coluna mostra o número e um selo mostra quanto subiu ou caiu. Vale também para os gráficos dos outros indicadores.
+Largura da segunda bolinha ajustável em Ajustes › Aparência (mais larga ela vira uma pílula). Gráfico do dia em colunas por hora com a escala acompanhando os valores.
