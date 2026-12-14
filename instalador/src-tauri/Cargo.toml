@@ -1,6 +1,6 @@
 [package]
 name = "instalador-ilha"
-version = "0.3.4"
+version = "0.3.5"
 description = "Instalador da Ilha Redes MG"
 authors = ["Eduardo Rodrigues"]
 edition = "2021"

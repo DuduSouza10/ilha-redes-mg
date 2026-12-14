@@ -409,21 +409,27 @@ setInterval(() => {
 /* Sem requestAnimationFrame: com a janela transparente sem foco o Windows pode segurar os quadros, e os olhos travavam.
    Dormindo, os olhos abrem enquanto o mouse se mexe e fecham quando ele para. */
 let olharEm = 0, mx0 = -1, my0 = -1, espiaT = 0;
-listen<[number, number]>("cursor", ({ payload: [cx, cy] }) => {
-  const mexeu = Math.abs(cx - mx0) + Math.abs(cy - my0) > 2;
-  mx0 = cx; my0 = cy;
-  if (!cfg.olhosSeguem) return;
-  if (mexeu && isl.classList.contains("dorme")) {
-    isl.classList.add("espia");
-    clearTimeout(espiaT);
-    espiaT = window.setTimeout(() => isl.classList.remove("espia"), 1400);
+/* laço que pergunta a posição do mouse ~30 vezes por segundo; espera cada resposta antes de pedir a próxima */
+async function lacoOlhar() {
+  for (;;) {
+    const visivel = !document.hidden && cfg.olhosSeguem && document.querySelector("#isl .rosto, #isl.dorme .olhos");
+    if (visivel) {
+      const p = await invoke<[number, number] | null>("cursor_pos").catch(() => null);
+      if (p) {
+        const [cx, cy] = p, mexeu = Math.abs(cx - mx0) + Math.abs(cy - my0) > 2;
+        mx0 = cx; my0 = cy;
+        if (mexeu && isl.classList.contains("dorme")) {
+          isl.classList.add("espia");
+          clearTimeout(espiaT);
+          espiaT = window.setTimeout(() => isl.classList.remove("espia"), 1400);
+        }
+        if (mexeu || performance.now() - olharEm > 500) olhar(cx, cy);
+      }
+    }
+    await wait(visivel ? 33 : 400);
   }
-  // no máximo um cálculo a cada 30 ms, mas a última posição sempre é aplicada (antes ela se perdia e os olhos paravam no lugar errado)
-  clearTimeout(olharT);
-  const falta = 30 - (performance.now() - olharEm);
-  if (falta > 0) { olharT = window.setTimeout(() => olhar(cx, cy), falta); return; }
-  olhar(cx, cy);
-});
+}
+lacoOlhar();
 let olharT = 0;
 function olhar(cx: number, cy: number) {
   olharEm = performance.now();

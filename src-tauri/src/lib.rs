@@ -108,8 +108,6 @@ fn ilha_extras_fechar(app: AppHandle, manter: Vec<String>) {
 fn vigiar_mouse(app: AppHandle) {
     std::thread::spawn(move || {
         let mut antes: HashMap<String, bool> = HashMap::new();
-        // última posição do mouse mandada para cada ilha (os olhinhos seguem o mouse)
-        let mut visto: HashMap<String, (i32, i32)> = HashMap::new();
         loop {
             std::thread::sleep(std::time::Duration::from_millis(35));
             let Ok(c) = app.cursor_position() else { continue };
@@ -124,11 +122,6 @@ fn vigiar_mouse(app: AppHandle) {
                 let (x, y) = ((c.x - p.x as f64) / s, (c.y - p.y as f64) / s);
                 let a = app.state::<Area>().0.lock().ok().and_then(|a| a.get(&rotulo).copied()).unwrap_or([0.0; 4]);
                 let dentro = x >= a[0] && y >= a[1] && x <= a[0] + a[2] && y <= a[1] + a[3];
-                let pos = (x.round() as i32, y.round() as i32);
-                if visto.get(&rotulo) != Some(&pos) {
-                    visto.insert(rotulo.clone(), pos);
-                    let _ = app.emit_to(rotulo.as_str(), "cursor", [x, y]);
-                }
                 if antes.get(&rotulo) != Some(&dentro) {
                     let _ = w.set_ignore_cursor_events(!dentro);
                     antes.insert(rotulo, dentro);
@@ -174,6 +167,16 @@ async fn midia_abrir(app: String, titulo: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || midia::abrir(&app, &titulo)).await.map_err(|e| e.to_string())?
 }
 
+/// posição do mouse em relação à janela que pergunta (os olhinhos seguem o mouse).
+/// A ilha pergunta quando vai desenhar, em vez de receber eventos o tempo todo: assim não forma fila e os olhos não atrasam.
+#[tauri::command]
+fn cursor_pos(janela: tauri::WebviewWindow) -> Option<[f64; 2]> {
+    let c = janela.cursor_position().ok()?;
+    let p = janela.outer_position().ok()?;
+    let s = janela.scale_factor().ok()?;
+    Some([(c.x - p.x as f64) / s, (c.y - p.y as f64) / s])
+}
+
 /// esconde (ou devolve) os balões de notificação dos outros apps
 #[tauri::command]
 async fn notif_baloes(esconder: bool) -> Result<(), String> {
@@ -210,7 +213,7 @@ pub fn run() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
-        .invoke_handler(tauri::generate_handler![sessao_ler, sessao_salvar, sessao_apagar, abrir_setup, midia_controle, ilha_area, abrir_ajustes, midia_abrir, ilha_extra, ilha_extras_fechar, abrir_notif_windows, notif_baloes])
+        .invoke_handler(tauri::generate_handler![sessao_ler, sessao_salvar, sessao_apagar, abrir_setup, midia_controle, ilha_area, abrir_ajustes, midia_abrir, ilha_extra, ilha_extras_fechar, abrir_notif_windows, notif_baloes, cursor_pos])
         .setup(|app| {
             let painel = MenuItem::with_id(app, "painel", "Abrir painel", true, None::<&str>)?;
             let config = MenuItem::with_id(app, "config", "Configurações", true, None::<&str>)?;

@@ -389,7 +389,7 @@ button.cd:hover::after{opacity:1}button.cd:hover{border-color:color-mix(in srgb,
 /* prévia na aba Aparência */
 .pv-rosto{display:inline-flex;margin-right:7px;vertical-align:middle}
 /* olhinhos seguindo o mouse (--ox/--oy vão de -1 a 1) */
-.rosto i{translate:calc(var(--ox,0)*2.3px*var(--u,1)) calc(var(--oy,0)*1.9px*var(--u,1));transition:translate .14s ease-out}
+.rosto i{translate:calc(var(--ox,0)*2.3px*var(--u,1)) calc(var(--oy,0)*1.9px*var(--u,1));transition:translate .09s linear}
 #isl.olho-fixo .rosto i{translate:none}
 
 /* dormindo: os olhos abrem e seguem o mouse enquanto ele se mexe, e fecham quando ele para */

@@ -1,1 +1,1 @@
-Aviso de atualização: notificação do Windows quando sai versão nova, cartão no notch que fica até você escolher "Atualizar" ou "Depois", e botão "Atualizar" no painel inicial.
+Olhinhos seguem o mouse sem travar: a ilha pergunta a posição do mouse quando vai desenhar, em vez de receber uma fila de avisos atrasados.
