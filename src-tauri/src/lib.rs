@@ -108,6 +108,8 @@ fn ilha_extras_fechar(app: AppHandle, manter: Vec<String>) {
 fn vigiar_mouse(app: AppHandle) {
     std::thread::spawn(move || {
         let mut antes: HashMap<String, bool> = HashMap::new();
+        // última posição do mouse mandada para cada ilha (os olhinhos seguem o mouse)
+        let mut visto: HashMap<String, (i32, i32)> = HashMap::new();
         loop {
             std::thread::sleep(std::time::Duration::from_millis(35));
             let Ok(c) = app.cursor_position() else { continue };
@@ -122,6 +124,11 @@ fn vigiar_mouse(app: AppHandle) {
                 let (x, y) = ((c.x - p.x as f64) / s, (c.y - p.y as f64) / s);
                 let a = app.state::<Area>().0.lock().ok().and_then(|a| a.get(&rotulo).copied()).unwrap_or([0.0; 4]);
                 let dentro = x >= a[0] && y >= a[1] && x <= a[0] + a[2] && y <= a[1] + a[3];
+                let pos = (x.round() as i32, y.round() as i32);
+                if visto.get(&rotulo) != Some(&pos) {
+                    visto.insert(rotulo.clone(), pos);
+                    let _ = app.emit_to(rotulo.as_str(), "cursor", [x, y]);
+                }
                 if antes.get(&rotulo) != Some(&dentro) {
                     let _ = w.set_ignore_cursor_events(!dentro);
                     antes.insert(rotulo, dentro);

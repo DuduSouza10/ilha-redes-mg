@@ -76,6 +76,7 @@ function aparencia() {
   ${seg("forma", "Formato", "Notch colado no topo da tela ou pílula flutuante", [["notch", "Notch"], ["pilula", "Pílula"]])}
   ${seg("look", "Estilo", "", (Object.keys(LOOKS) as Cfg["look"][]).map((k) => [k, LOOKS[k]]))}
   ${seg("olhos", "Olhinhos", "A carinha da ilha, do painel e da bolinha", OLHOS.map(([v, n]) => [v, n]))}
+  ${sw("olhosSeguem", "Olhinhos seguem o mouse", "A carinha olha para onde o mouse está, em qualquer lugar da tela")}
   ${seg("bolinha", "Bolinha", "Como a ilha fica no canto depois de dois cliques", BOLINHAS.map(([v, n]) => [v, n]))}
   ${lin("Cor de destaque", "Usada nos detalhes, gráficos e no visualizer", `<span class="cores">${ACC.map((c) => `<button class="${cfg.acc === c ? "on" : ""}" data-cor="${c}" style="background:${c}" aria-label="Cor ${c}"></button>`).join("")}</span>`)}
   ${sl("escala", "Tamanho", "Do compacto ao grande", 0.8, 1.3, 0.05, FMTS.escala)}

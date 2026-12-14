@@ -100,6 +100,7 @@ function applyCfg() {
   const r = document.documentElement.style;
   r.setProperty("--acc", cfg.acc); r.setProperty("--ez", EASE[cfg.ease][0]); r.setProperty("--dur", EASE[cfg.ease][1]);
   isl.dataset.look = cfg.look; (isl.style as any).zoom = String(k_());
+  isl.classList.toggle("olho-fixo", !cfg.olhosSeguem);
   isl.dataset.olhos = cfg.olhos; isl.dataset.bol = cfg.bolinha; bolKey = "";
   isl.classList.toggle("sem-barra", !cfg.barra); isl.classList.toggle("capa-fixa", !cfg.capaGira);
   CORES.sla = cfg.acc;
@@ -364,12 +365,15 @@ function idle(reset?: boolean) {
   }
   const quer = (x: string) => (cfg.parada ?? ["hora", "sla", "backlog", "semmov"]).includes(x);
   const opts: string[] = quer("hora") ? [`<span class="rot mu">${hm(new Date())}</span>`] : [];
-  const s = quer("sla") ? ind("sla") : undefined, b = quer("backlog") ? ind("backlog") : undefined, m = quer("semmov") ? ind("semmov") : undefined;
+  // indicador zerado (ou sem leitura) não entra no rodízio: com tudo zerado fica só o horário, parado
+  const tem = (I?: Ind) => (I && total(I) ? I : undefined);
+  const s = tem(quer("sla") ? ind("sla") : undefined), b = tem(quer("backlog") ? ind("backlog") : undefined), m = tem(quer("semmov") ? ind("semmov") : undefined);
   if (s) { const v = total(s); opts.push(`<span class="rot"><span style="width:7px;height:7px;border-radius:50%;background:${baixo(s, v) ? "var(--red)" : "var(--acc)"}"></span><small class="mu">SLA</small><b style="font-size:12.5px">${fmt(s, v)}</b></span>`); }
   if (b) opts.push(`<span class="rot"><small class="mu">Backlog</small><b style="font-size:12.5px">${fmt(b, total(b))}</b></span>`);
   if (m) opts.push(`<span class="rot"><small class="mu">Parados</small><b style="font-size:12.5px">${fmt(m, total(m))}</b></span>`);
   if (atualizacao) opts.push(`<span class="rot" style="color:var(--acc)"><small>Atualização</small></span>`);
-  r.innerHTML = opts.length ? opts[live % opts.length] : "";
+  const h = opts.length ? opts[live % opts.length] : "";
+  if (r.dataset.h !== h) { r.dataset.h = h; r.innerHTML = h; } // não redesenha o que não mudou
 }
 setInterval(() => { if (S === "idle") { live++; idle(); } }, 4500);
 /* a ilha "dorme" depois de alguns segundos sem nada acontecendo (30 s por padrão) e acorda quando o mouse passa por ela */
@@ -379,6 +383,21 @@ setInterval(() => {
   const dorme = !!cfg.dormir && parada && !(temMusica() && mid!.tocando) && Date.now() - ultimaAcao > Math.max(5, Number(cfg.dormirSeg) || 30) * 1000;
   if (dorme !== isl.classList.contains("dorme")) { isl.classList.toggle("dorme", dorme); if (S === "idle") go("idle"); }
 }, 1000);
+/* olhinhos seguem o mouse: o Rust manda a posição do mouse mesmo quando ele está fora da ilha */
+let olharT = 0;
+listen<[number, number]>("cursor", ({ payload: [cx, cy] }) => {
+  if (!cfg.olhosSeguem || olharT) return;
+  olharT = requestAnimationFrame(() => {
+    olharT = 0;
+    document.querySelectorAll<HTMLElement>("#isl .rosto").forEach((el) => {
+      const r = el.getBoundingClientRect();
+      if (!r.width) return;
+      const vx = cx - (r.left + r.width / 2), vy = cy - (r.top + r.height / 2), d = Math.hypot(vx, vy) || 1, k = Math.min(1, d / 160);
+      el.style.setProperty("--ox", ((vx / d) * k).toFixed(2));
+      el.style.setProperty("--oy", ((vy / d) * k).toFixed(2));
+    });
+  });
+});
 isl.addEventListener("mouseenter", acordar);
 addEventListener("keydown", acordar);
 let bolKey = "";

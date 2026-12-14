@@ -1,1 +1,1 @@
-Notificações do Windows na ilha, com o ícone do app que mandou, botão "Abrir" e lista no painel; os balões do canto do Windows ficam escondidos (só na ilha). Carinha dorme depois de 30 segundos parada, 6 estilos de olhinhos e 5 estilos de bolinha.
+Olhinhos seguem o mouse (dá para desligar em Ajustes › Aparência). Com os indicadores zerados o notch fica só no horário, sem ficar trocando. Neon do notch contornando certinho o desenho, sem as linhas retas até o topo.

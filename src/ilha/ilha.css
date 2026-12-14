@@ -21,6 +21,10 @@ input,textarea{user-select:text;-webkit-user-select:text}
 /* neon: o brilho segue a cor da capa do álbum quando tem música (--mc), senão a cor de destaque */
 #isl[data-look=neon] .casca{box-shadow:0 0 0 1.5px var(--mc),0 0 16px color-mix(in srgb,var(--mc) 45%,transparent);animation:breath 3.5s ease-in-out infinite;transition:box-shadow .8s}
 @keyframes breath{50%{box-shadow:0 0 0 1.5px var(--mc),0 0 22px color-mix(in srgb,var(--mc) 70%,transparent)}}
+/* neon no notch: a linha contorna o desenho inteiro (corpo + orelhas) e não aparece no topo colado na tela.
+   Feito com drop-shadow no contêiner, que segue a silhueta real; a borda da .casca sairia reta pelos lados até o topo. */
+#isl.notch[data-look=neon] .casca{box-shadow:none;animation:none}
+#isl.notch[data-look=neon]{filter:drop-shadow(0 0 .6px var(--mc)) drop-shadow(0 0 .6px var(--mc)) drop-shadow(0 0 .5px var(--mc)) drop-shadow(0 0 12px color-mix(in srgb,var(--mc) 55%,transparent))}
 #isl[data-look=aurora]{--ibg:#07070b}
 #isl[data-look=claro]{--fg:#121418;--mu:#6b717d;--sf:rgba(0,0,0,.05);--sf2:rgba(0,0,0,.08);--ln:rgba(0,0,0,.09);--ibg:#fbfbfd}
 #isl[data-s=idle],#isl[data-s=bolha]{cursor:pointer}#isl[data-s=idle]:hover{scale:1.05}#isl[data-s=bolha]:hover{scale:1.1}
@@ -384,3 +388,6 @@ button.cd:hover::after{opacity:1}button.cd:hover{border-color:color-mix(in srgb,
 @keyframes pulso{70%{box-shadow:0 0 0 9px transparent}100%{box-shadow:0 0 0 0 transparent}}
 /* prévia na aba Aparência */
 .pv-rosto{display:inline-flex;margin-right:7px;vertical-align:middle}
+/* olhinhos seguindo o mouse (--ox/--oy vão de -1 a 1) */
+.rosto i{translate:calc(var(--ox,0)*2.3px*var(--u,1)) calc(var(--oy,0)*1.9px*var(--u,1));transition:translate .14s ease-out}
+#isl.olho-fixo .rosto i{translate:none}

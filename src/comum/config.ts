@@ -49,13 +49,15 @@ export type Cfg = {
   olhos: "pilula" | "redondos" | "fofos" | "pixel" | "anime" | "piscadinha";
   /** como fica a bolinha do canto */
   bolinha: "anel" | "rosto" | "orbe" | "numero" | "ponto";
+  /** os olhinhos seguem o mouse */
+  olhosSeguem: boolean;
 };
 
 export const PADRAO: Cfg = {
   look: "grafite", acc: "#f5a524", size: "n", pos: "center", ease: "elastica",
   ativos: ["sla", "semmov", "entregas", "backlog", "coletas"],
   atalho: "CommandOrControl+Shift+Space", alertas: true, intervalo: 5, configurado: false, apelido: "", player: true,
-  escala: 1, vizSens: 1, barra: true, banner: true, bannerSeg: 9, fechaSeg: 3, capaGira: true, parada: ["hora", "sla", "backlog", "semmov"], forma: "notch", dormir: true, corAlbum: true, monitor: "principal", notifs: true, semBalao: true, dormirSeg: 30, olhos: "pilula", bolinha: "anel",
+  escala: 1, vizSens: 1, barra: true, banner: true, bannerSeg: 9, fechaSeg: 3, capaGira: true, parada: ["hora", "sla", "backlog", "semmov"], forma: "notch", dormir: true, corAlbum: true, monitor: "principal", notifs: true, semBalao: true, dormirSeg: 30, olhos: "pilula", bolinha: "anel", olhosSeguem: true,
 };
 
 const CHAVE = "ilha-cfg";
