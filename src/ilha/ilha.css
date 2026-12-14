@@ -428,3 +428,5 @@ button.cd:hover::after{opacity:1}button.cd:hover{border-color:color-mix(in srgb,
 .mn-st{display:flex;flex-direction:column;gap:2px;padding:7px 8px;border-radius:10px;background:var(--sf);border:0;color:var(--fg);font:inherit;text-align:left;cursor:pointer;min-width:0}
 .mn-st:hover{background:var(--sf2)}
 .mn-st small{font-size:10.5px}.mn-st b{font-size:13px;font-variant-numeric:tabular-nums}
+.ph-upd{display:inline-flex;align-items:center;gap:5px;color:var(--acc)!important;margin-right:6px}
+.ph-upd svg{width:12px;height:12px}

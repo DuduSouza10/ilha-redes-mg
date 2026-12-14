@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
 import { getVersion } from "@tauri-apps/api/app";
 import { register, unregisterAll } from "@tauri-apps/plugin-global-shortcut";
+import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -600,10 +601,10 @@ function alertCard(t: string, s: string, verde = false, k?: Chave, base?: string
 function updCard() {
   if (!atualizacao) return;
   dyn("upd", `<div style="padding:13px 15px">
-  <div class="row st" style="gap:12px"><span class="ico" style="background:var(--acc);width:38px;height:38px;border-radius:12px">${IC.up}</span><div style="flex:1;line-height:1.3"><b>Nova versão ${esc(atualizacao.version)}</b><br><small class="mu ell" style="display:block">${esc(atualizacao.body || "Melhorias e correções")}</small></div><button class="btn" data-act="instalar" id="ubtn">Atualizar</button></div>
+  <div class="row st" style="gap:12px"><span class="ico" style="background:var(--acc);width:38px;height:38px;border-radius:12px">${IC.up}</span><div style="flex:1;line-height:1.3"><b>Nova versão ${esc(atualizacao.version)}</b><br><small class="mu ell" style="display:block">${esc(atualizacao.body || "Melhorias e correções")}</small></div><button class="bt2" data-go="fechar" id="udep">Depois</button><button class="btn" data-act="instalar" id="ubtn">Atualizar</button></div>
   <div class="bar st" style="--d:1;margin-top:10px"><b id="ubar"></b></div>
  </div>`);
-  auto(3);
+  // fica aberto até a pessoa escolher "Atualizar" ou "Depois"
 }
 
 /* ---------- sugestões enquanto digita ---------- */
@@ -951,7 +952,7 @@ function homeCard() {
   }
   const bt = (ic: string, t: string, attr: string) => `<button class="ph-b" ${attr} title="${t}" aria-label="${t}">${IC[ic]}</button>`;
   $("#hv").innerHTML = `<div class="ph">
-  <div class="ph-top">${rosto()}<b style="text-transform:capitalize">${esc(dia)}</b>${s ? `<span class="mu">·</span><span class="mu">SLA ${fmt(s, v)}</span>` : ""}<span class="mu">·</span><span class="mu">${hm(d)}</span><span style="flex:1"></span><button class="ph-mais" data-go="panel" data-tab="inicio">Mais ›</button></div>
+  <div class="ph-top">${rosto()}<b style="text-transform:capitalize">${esc(dia)}</b>${s ? `<span class="mu">·</span><span class="mu">SLA ${fmt(s, v)}</span>` : ""}<span class="mu">·</span><span class="mu">${hm(d)}</span><span style="flex:1"></span>${atualizacao ? `<button class="ph-mais ph-upd" data-act="mostrar-upd" title="Nova versão ${esc(atualizacao.version)}">${IC.up} Atualizar</button>` : ""}<button class="ph-mais" data-go="panel" data-tab="inicio">Mais ›</button></div>
   <div class="ph-mid"><div class="ph-esq">${esq}</div>${meio}<div class="ph-ic">${bt("chart", "Indicadores", 'data-go="panel" data-tab="ind"')}${bt("pkg", "Pacotes", 'data-go="panel" data-tab="pkg"')}${bt("bell", "Lembretes", 'data-go="panel" data-tab="lembretes"')}${bt("chat", "Conversa", 'data-go="panel" data-tab="conversa"')}${bt("music", "Música", 'data-go="panel" data-tab="musica"')}${bt("sliders", "Ajustes", 'data-act="setup"')}</div></div>
   <form class="ph-in" id="fq2">${rosto("sm")}<input id="q2" autocomplete="off" spellcheck="false" placeholder='Peça algo… ex.: "SLA por RM" ou "backlog acima de 10 dias"' aria-label="Peça algo"><button class="ph-env" aria-label="Enviar">${SV('<path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5"/>', 2)}</button></form>
  </div>`;
@@ -1285,8 +1286,19 @@ async function verificarVersao(avisar: boolean) {
   if (secundaria) return;
   try {
     atualizacao = await check();
-    if (atualizacao) updCard(); else if (avisar) say(`Você já está na versão mais nova (${versao}).`);
+    if (atualizacao) { avisarVersao(atualizacao.version); updCard(); } else if (avisar) say(`Você já está na versão mais nova (${versao}).`);
   } catch { if (avisar) say("Não consegui verificar atualizações agora."); }
+}
+/** notificação do Windows uma vez por versão nova */
+async function avisarVersao(v: string) {
+  try {
+    if (localStorage.getItem("ilha-upd-avisada") === v) return;
+    let ok = await isPermissionGranted();
+    if (!ok) ok = (await requestPermission()) === "granted";
+    if (!ok) return;
+    sendNotification({ title: "Ilha Redes MG · nova versão", body: `A versão ${v} está pronta. Clique em "Atualizar" no notch para instalar.` });
+    localStorage.setItem("ilha-upd-avisada", v);
+  } catch { /* sem notificação: o cartão no notch continua */ }
 }
 async function instalar() {
   if (!atualizacao) return;

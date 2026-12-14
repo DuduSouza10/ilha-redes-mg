@@ -1,1 +1,1 @@
-Olhinhos seguem o mouse sem travar e olhando para o lugar certo (também com a ilha maior ou menor). O "zzz" some quando os olhos acordam.
+Aviso de atualização: notificação do Windows quando sai versão nova, cartão no notch que fica até você escolher "Atualizar" ou "Depois", e botão "Atualizar" no painel inicial.
