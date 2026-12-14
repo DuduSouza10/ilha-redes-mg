@@ -57,6 +57,9 @@ const IC: Record<string, string> = {
   paint: SV('<circle cx="8" cy="8" r="5.5"/><circle cx="6" cy="6.5" r=".8" fill="currentColor"/><circle cx="9.5" cy="5.8" r=".8" fill="currentColor"/><circle cx="10.5" cy="9" r=".8" fill="currentColor"/>'),
   user: SV('<circle cx="8" cy="5.5" r="2.8"/><path d="M2.8 13.5a5.2 5.2 0 0 1 10.4 0"/>'),
   refresh: SV('<path d="M13 8a5 5 0 1 1-1.5-3.5M13 2.5v3h-3"/>'),
+  pin: SV('<path d="M10 2.5 13.5 6 11 7.5 8.5 10 9 13 3 7l3 .5L8.5 5z"/><path d="M5.5 10.5 2.5 13.5"/>'),
+  sliders: SV('<path d="M2.5 4.5h6M11.5 4.5h2M2.5 11.5h2M7.5 11.5h6"/><circle cx="10" cy="4.5" r="1.5"/><circle cx="6" cy="11.5" r="1.5"/>'),
+  site: SV('<circle cx="8" cy="8" r="5.8"/><path d="M2.2 8h11.6M8 2.2c1.8 1.6 2.6 3.6 2.6 5.8S9.8 12.2 8 13.8C6.2 12.2 5.4 10.2 5.4 8S6.2 3.8 8 2.2z"/>'),
   prev: '<svg viewBox="0 0 16 16" fill="currentColor"><path d="M3 3h2v10H3zM14 3v10L6 8z"/></svg>',
   next: '<svg viewBox="0 0 16 16" fill="currentColor"><path d="M11 3h2v10h-2zM2 3v10l8-5z"/></svg>',
   play: '<svg viewBox="0 0 16 16" fill="currentColor"><path d="M4.5 2.5v11l9-5.5z"/></svg>',
@@ -110,11 +113,11 @@ async function cobrirTela() {
 function dims(s: string): [number, number, number] {
   const k = k_(), sw = (innerWidth - 40) / k, sh = (innerHeight - 40) / k;
   const m: Record<string, [number, number, number]> = {
-    idle: [mid?.tocando && cfg.player ? 260 : 226, 38, 19], bolha: [54, 54, 27],
+    idle: temMusica() && mid!.tocando ? [370, 42, 21] : [isl.classList.contains("dorme") ? 200 : 226, 38, 19], bolha: [54, 54, 27],
     listen: [470, 50, 25], think: [280, 50, 25], reply: [490, 50, 25],
     ind: [480, 304, 32], sum: [Math.max(320, inds().length * 118 + 32), 178, 32], fx: [490, 240, 32],
-    pkg: [480, 252, 32], alert: [470, 100, 30], upd: [470, 114, 30], music: [470, 178, 34],
-    panel: [980, Math.min(640, sh), 32],
+    pkg: [480, 252, 32], alert: [470, 100, 30], upd: [470, 114, 30], music: [470, 192, 34],
+    panel: [1000, Math.min(548, sh), 32],
   };
   const v = m[s] ?? m.idle;
   return [Math.min(v[0], sw), Math.min(v[1], sh), v[2]];
@@ -122,9 +125,10 @@ function dims(s: string): [number, number, number] {
 function alvo(s: string) {
   const k = k_(), [w, h, r] = dims(s), ww = w * k, hh = h * k, W = innerWidth, H = innerHeight;
   const canto = modoBolha || s === "bolha";
+  const notch = !canto && cfg.forma !== "pilula" && cfg.pos !== "bottom";
   const x = canto ? W - ww - 22 : cfg.pos === "left" ? 16 : cfg.pos === "right" ? W - ww - 16 : (W - ww) / 2;
-  const y = canto ? H - hh - 22 : cfg.pos === "bottom" ? H - hh - 16 : 10;
-  return { x, y, w, h, r, ww, hh };
+  const y = canto ? H - hh - 22 : cfg.pos === "bottom" ? H - hh - 16 : notch ? 0 : 10;
+  return { x, y, w, h, r, ww, hh, notch };
 }
 /* área clicável enviada ao Rust: durante a animação vale a união do tamanho atual com o final */
 let areaT = 0;
@@ -141,14 +145,18 @@ function go(s: string, view?: string) {
   if (s !== "alert") isl.classList.remove("bad");
   const k = k_(), t = alvo(s);
   isl.style.left = t.x / k + "px"; isl.style.top = t.y / k + "px";
-  isl.style.width = t.w + "px"; isl.style.height = t.h + "px"; isl.style.borderRadius = t.r + "px";
+  isl.style.width = t.w + "px"; isl.style.height = t.h + "px";
+  isl.classList.toggle("notch", t.notch);
+  isl.style.borderRadius = t.notch ? `0 0 ${t.r}px ${t.r}px` : t.r + "px";
+  isl.style.setProperty("--orelha", s === "panel" ? "22px" : t.h > 60 ? "18px" : "12px");
+  isl.classList.toggle("com-musica", temMusica() && !!mid?.tocando);
   area(t);
   isl.classList.remove("pop"); void isl.offsetWidth; isl.classList.add("pop");
   if (s === "panel") panel();
   if (s === "idle") idle(true);
   if (s === "bolha") bolha();
   const v = view || s;
-  document.querySelectorAll<HTMLElement>("#isl>.v").forEach((e) => e.classList.toggle("on", e.dataset.v === v));
+  document.querySelectorAll<HTMLElement>("#isl .casca>.v").forEach((e) => e.classList.toggle("on", e.dataset.v === v));
   countUp(isl.querySelector(".v.on"));
   if (s === "listen") setTimeout(() => { win.setFocus(); $<HTMLInputElement>("#q").focus(); }, 60);
   if (s === "panel") win.setFocus();
@@ -248,6 +256,34 @@ async function controleMusica(acao: string) {
   try { await invoke("midia_controle", { acao }); } catch (e) { say(String(e)); return; }
   if (acao === "tocar" && mid) { mid.tocando = !mid.tocando; tickMusica(); }
 }
+/** tira a cor mais viva da capa do álbum e usa no visualizer, na barra e na linha ondulada */
+function corDaCapa(url: string) {
+  const limpa = () => { isl.style.removeProperty("--mc"); isl.style.removeProperty("--mc2"); };
+  if (!url || !cfg.corAlbum) return limpa();
+  const img = new Image();
+  img.onload = () => {
+    const c = document.createElement("canvas"); c.width = c.height = 32;
+    const g = c.getContext("2d", { willReadFrequently: true }); if (!g) return limpa();
+    g.drawImage(img, 0, 0, 32, 32);
+    const d = g.getImageData(0, 0, 32, 32).data;
+    let br = 0, bg = 0, bb = 0, bp = 0, mr = 0, mg = 0, mb = 0, mp = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      const r = d[i], gg = d[i + 1], b = d[i + 2], mx = Math.max(r, gg, b), mn = Math.min(r, gg, b), l = (mx + mn) / 510, sat = mx ? (mx - mn) / mx : 0;
+      if (l < 0.12 || l > 0.94) continue;
+      const peso = sat * sat * (1 - Math.abs(l - 0.55));
+      br += r * peso; bg += gg * peso; bb += b * peso; bp += peso;
+      mr += r; mg += gg; mb += b; mp++;
+    }
+    if (!mp) return limpa();
+    let [r, gg, b] = bp > 0.5 ? [br / bp, bg / bp, bb / bp] : [mr / mp, mg / mp, mb / mp];
+    const mx = Math.max(r, gg, b); if (mx < 150) { const f = 170 / Math.max(1, mx); r *= f; gg *= f; b *= f; }
+    const cor = `rgb(${Math.min(255, r) | 0},${Math.min(255, gg) | 0},${Math.min(255, b) | 0})`;
+    isl.style.setProperty("--mc", cor);
+    isl.style.setProperty("--mc2", `color-mix(in srgb, ${cor} 55%, #ffffff)`);
+  };
+  img.onerror = limpa;
+  img.src = url;
+}
 function vizLoop(t: number) {
   requestAnimationFrame(vizLoop);
   const els = document.querySelectorAll<HTMLElement>(".viz");
@@ -272,7 +308,18 @@ function idle(reset?: boolean) {
   const r = $("#idr"); if (reset) live = 0;
   $("#nm").textContent = nome();
   $(".v[data-v=idle] .dot").classList.toggle("off", !foto);
-  if (temMusica() && mid!.tocando) { r.innerHTML = `<span class="rot" style="gap:8px">${capaHtml(20, "mini")}${viz(5, "mini")}</span>`; return; }
+  const v = $(".casca>.v[data-v=idle]");
+  let nm = document.querySelector<HTMLElement>("#nmm");
+  if (!nm) { nm = document.createElement("div"); nm.id = "nmm"; nm.className = "nm-mus"; v.appendChild(nm); }
+  const tocando = temMusica() && mid!.tocando;
+  nm.style.display = tocando ? "" : "none";
+  (v.querySelector(".acorda") as HTMLElement).style.display = tocando ? "none" : "";
+  if (tocando) {
+    const txt = `<b>${esc(mid!.titulo)}</b>${mid!.artista ? ` <span>· ${esc(mid!.artista)}</span>` : ""}`;
+    const longo = (mid!.titulo + mid!.artista).length > 34;
+    nm.innerHTML = `${capaHtml(24, "mini")}<span class="tt">${longo ? `<span class="rolando">${txt}</span><span class="rolando">${txt}</span>` : txt}</span>${viz(6, "mini")}`;
+    return;
+  }
   const quer = (x: string) => (cfg.parada ?? ["hora", "sla", "backlog", "semmov"]).includes(x);
   const opts: string[] = quer("hora") ? [`<span class="rot mu">${hm(new Date())}</span>`] : [];
   const s = quer("sla") ? ind("sla") : undefined, b = quer("backlog") ? ind("backlog") : undefined, m = quer("semmov") ? ind("semmov") : undefined;
@@ -283,6 +330,15 @@ function idle(reset?: boolean) {
   r.innerHTML = opts.length ? opts[live % opts.length] : "";
 }
 setInterval(() => { if (S === "idle") { live++; idle(); } }, 4500);
+/* a ilha "dorme" depois de 3 minutos sem nada acontecendo e acorda quando o mouse passa por ela */
+let ultimaAcao = Date.now();
+const acordar = () => { ultimaAcao = Date.now(); if (isl.classList.contains("dorme")) { isl.classList.remove("dorme"); if (S === "idle") go("idle"); } };
+setInterval(() => {
+  const dorme = !!cfg.dormir && S === "idle" && !(temMusica() && mid!.tocando) && Date.now() - ultimaAcao > 180000;
+  if (dorme !== isl.classList.contains("dorme")) { isl.classList.toggle("dorme", dorme); if (S === "idle") go("idle"); }
+}, 10000);
+isl.addEventListener("mouseenter", acordar);
+addEventListener("keydown", acordar);
 function bolha() {
   const s = ind("sla"), v = s ? total(s) : null;
   const tocando = temMusica() && mid!.tocando;
@@ -404,7 +460,7 @@ function acharBase(l: string) {
 }
 async function run(t: string) {
   t = t.trim(); if (!t) return;
-  const id = ++rid; log.push(["me", t]);
+  const id = ++rid; log.push(["me", t]); acordar();
   const l = norm(t);
   if (/^(pausa|pausar|play|tocar|continuar|despausa)/.test(l)) { await controleMusica("tocar"); return musicCard(); }
   if (/^(proxima|pula|pular|avanca|avancar)/.test(l)) { await controleMusica("proxima"); return setTimeout(musicCard, 900); }
@@ -462,15 +518,19 @@ const snap = () => ({ tab, pi, pg, prm, psup, dd });
 function track() { const s = snap(); if (last && !navBack && JSON.stringify(s) !== JSON.stringify(last)) { hist.push(last); if (hist.length > 30) hist.shift(); } last = s; navBack = false; }
 function back() { if (!hist.length) return; ({ tab, pi, pg, prm, psup, dd } = hist.pop()); navBack = true; panel(); }
 function header() {
+  const sub = tab === "ind" && ind(pi) && (dd || pg !== "base");
+  if (!hist.length && !sub) return "";
   const c = [TABS.find((x) => x[0] === tab)![1]];
   if (tab === "ind" && ind(pi)) { c.push(ind(pi)!.nome); if (dd) c.push(dd); else if (pg !== "base") c.push(pg === "rm" ? "Por RM" : "Por supervisor"); }
-  return `<div class="nav">${hist.length ? `<button class="bk" data-act="back" title="Voltar (Alt+←)"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 3 5 8l5 5"/></svg>Voltar</button>` : ""}<span class="cr">${c.map((x, i) => (i === c.length - 1 ? `<b>${esc(x)}</b>` : esc(x))).join(" › ")}</span><span style="flex:1"></span><small class="mu">${foto ? esc(ha(new Date(foto.em).toISOString())) : carregando ? "carregando…" : ""}</small><button class="ib" data-act="refresh" title="Atualizar agora">${IC.refresh}</button><button class="ib" data-go="fechar" title="Recolher (Esc)">${IC.x}</button></div>`;
+  return `<div class="nav">${hist.length ? `<button class="bk" data-act="back" title="Voltar (Alt+←)"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 3 5 8l5 5"/></svg>Voltar</button>` : ""}<span class="cr">${c.map((x, i) => (i === c.length - 1 ? `<b>${esc(x)}</b>` : esc(x))).join(" › ")}</span></div>`;
 }
 function panel() {
   track();
   const pend = rems.filter((r) => !r.d).length;
-  $("#pv").innerHTML = `<div class="pn"><nav class="side"><div class="me"><span>${esc(nome()[0]?.toUpperCase() ?? "R")}</span><div style="line-height:1.25;min-width:0"><b class="ell" style="display:block">${esc(nome())}</b><small class="mu ell" style="display:block">${esc(perfil?.cargos?.[0] ?? perfil?.cargo ?? "")}</small></div></div>${TABS.map(([k, n, ic]) => `<button class="tab ${k === tab ? "on" : ""}" data-tab="${k}"><span class="ti">${IC[ic]}</span><span style="flex:1">${n}</span>${k === "lembretes" && pend ? `<em class="tag">${pend}</em>` : ""}${k === "musica" && temMusica() && mid!.tocando ? viz(3, "mini") : ""}${k === "conta" && atualizacao ? `<em class="tag ok">nova</em>` : ""}</button>`).join("")}<div style="flex:1"></div><button class="tab" data-act="bolha"><span class="ti"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11.5" cy="11.5" r="2.5"/><path d="M3 3h6M3 6h4"/></svg></span><span style="flex:1">Virar bolinha</span></button></nav><div class="pm" id="pm">${header()}${view()}</div></div>`;
+  const tocando = temMusica() && mid!.tocando;
+  $("#pv").innerHTML = `<div class="pn2"><div class="tb">${TABS.map(([k, n, ic]) => `<button class="tbb ${k === tab ? "on" : ""}" data-tab="${k}" title="${n}">${IC[ic]}${k === tab ? `<span>${n}</span>` : ""}${k === "lembretes" && pend ? `<i class="pt"></i>` : ""}${k === "musica" && tocando && k !== tab ? `<i class="pt mus"></i>` : ""}${k === "conta" && atualizacao ? `<i class="pt"></i>` : ""}</button>`).join("")}<span style="flex:1"></span><small class="mu tb-st">${esc(saudacao())}, ${esc(nome())}${foto ? " · " + esc(ha(new Date(foto.em).toISOString()).replace("Atualizado", "atualizado")) : carregando ? " · carregando…" : ""}</small><button class="tbb" data-act="refresh" title="Atualizar agora">${IC.refresh}</button><button class="tbb" data-act="bolha" title="Virar bolinha">${IC.pin}</button><button class="tbb" data-act="setup" title="Configurações">${IC.sliders}</button><button class="tbb" data-go="fechar" title="Recolher (Esc)">${IC.x}</button></div><div class="pm" id="pm">${header()}${view()}</div></div>`;
   countUp($("#pm"));
+  tickMusica();
 }
 function repm() { const pm = document.querySelector<HTMLElement>("#pm"); if (!pm) return panel(); track(); pm.innerHTML = header() + view(); pm.style.animation = "none"; void pm.offsetWidth; pm.style.animation = ""; countUp(pm); tickMusica(); }
 function view(): string {
@@ -486,27 +546,28 @@ function view(): string {
 }
 function vInicio() {
   const L = inds(), err = foto ? Object.keys(foto.erros) : [];
-  const hero = L.find((i) => i.key === "sla") ?? L[0];
-  const resto = L.filter((i) => i !== hero);
-  const hoje = new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" });
-  let heroHtml = "";
-  if (hero) {
-    const v = total(hero), cor = baixo(hero, v) ? "var(--red)" : CORES[hero.key];
-    const bs = porBase(hero).sort(desc), abaixo = hero.meta != null ? bs.filter((b) => baixo(hero, b.v)).length : 0;
-    heroHtml = `<button class="cd hero" data-tab="ind" data-ind="${hero.key}" style="--c:${CORES[hero.key]}">
-     <div class="row sb"><span class="row" style="gap:8px"><span class="ico sm" style="background:${CORES[hero.key]}">${IC[hero.key]}</span><b>${esc(hero.nome)}</b></span><small class="mu">${esc(hero.periodo)}</small></div>
-     <div class="hero-c">${hero.f === "pct" ? `<div class="anel-w">${anel(v, hero.meta, 150, cor, 12)}<div class="anel-t"><span class="big" data-cu="${v ?? NaN}" data-f="${hero.f}" style="font-size:30px">—</span>${hero.meta != null ? `<small class="mu">meta ${FMT.pct(hero.meta)}</small>` : ""}</div></div>` : `<span class="big" data-cu="${v ?? NaN}" data-f="${hero.f}" style="font-size:44px">—</span>`}
-      <div class="hero-l">${hero.meta != null ? `<span class="tag ${baixo(hero, v) ? "no" : "ok"}">${baixo(hero, v) ? "Abaixo da meta" : "Na meta"}</span><p><b style="font-size:22px">${abaixo}</b> <span class="mu">de ${bs.length} unidades abaixo da meta</span></p>` : ""}${bs.slice(0, 3).map((b, i) => `<div class="lr" style="grid-template-columns:16px minmax(0,1fr) 64px"><small class="mu">${i + 1}º</small><span class="ell">${esc(b.nome)}</span><b>${fmt(hero, b.v)}</b></div>`).join("")}</div></div>
-     ${hero.serie ? spark(hero.serie.v, 36, CORES[hero.key], hero.meta) : ""}
-    </button>`;
+  let esq = "";
+  if (temMusica()) {
+    const m = mid!;
+    esq = `<div class="cd pc">${capaAtual ? `<img class="pc-bg" src="${capaAtual}" alt="">` : ""}<div class="pc-c">${capaHtml(150, "grande")}<b class="ell pc-t">${esc(m.titulo)}</b><span class="mu ell">${esc(m.artista || nomeApp(m.app))}</span><div class="trilha" style="width:100%;margin-top:14px"><b class="mp-bar"></b><i class="mp-bol"></i></div><div class="pc-ctl"><span class="mp-t mu">0:00</span><span class="row" style="gap:16px"><button class="mbt" data-mid="anterior" aria-label="Voltar">${IC.prev}</button><button class="mbt grande mp-pp" data-mid="tocar" aria-label="Tocar ou pausar">${m.tocando ? IC.pause : IC.play}</button><button class="mbt" data-mid="proxima" aria-label="Avançar">${IC.next}</button></span><span class="mp-d mu">${mmss(m.dur)}</span></div></div></div>`;
+  } else {
+    const hero = L.find((i) => i.key === "sla") ?? L[0];
+    if (hero) {
+      const v = total(hero), cor = baixo(hero, v) ? "var(--red)" : CORES[hero.key];
+      const bs = porBase(hero).sort(desc), abaixo = hero.meta != null ? bs.filter((b) => baixo(hero, b.v)).length : 0;
+      esq = `<button class="cd pc hero2" data-tab="ind" data-ind="${hero.key}" style="--c:${CORES[hero.key]}"><div class="row sb" style="width:100%"><span class="row" style="gap:8px"><span class="ico sm" style="background:${CORES[hero.key]}">${IC[hero.key]}</span><b>${esc(hero.nome)}</b></span><small class="mu">${esc(hero.periodo)}</small></div>
+       ${hero.f === "pct" ? `<div class="anel-w" style="margin:10px 0 4px">${anel(v, hero.meta, 170, cor, 13)}<div class="anel-t"><span class="big" data-cu="${v ?? NaN}" data-f="${hero.f}" style="font-size:32px">—</span>${hero.meta != null ? `<small class="mu">meta ${FMT.pct(hero.meta)}</small>` : ""}</div></div>` : `<span class="big" data-cu="${v ?? NaN}" data-f="${hero.f}" style="font-size:48px;margin:30px 0">—</span>`}
+       ${hero.meta != null ? `<p style="margin:4px 0 0"><span class="tag ${baixo(hero, v) ? "no" : "ok"}">${baixo(hero, v) ? "Abaixo da meta" : "Na meta"}</span> <span class="mu">${abaixo} de ${bs.length} unidades abaixo</span></p>` : ""}
+       ${hero.serie ? `<div style="width:100%;margin-top:10px">${spark(hero.serie.v, 34, CORES[hero.key], hero.meta)}</div>` : ""}</button>`;
+    } else esq = `<div class="cd pc"><div class="vazio" style="background:none">${carregando ? "Carregando os indicadores…" : "Nenhum indicador disponível para o seu cargo."}</div></div>`;
   }
-  const mini = (I: Ind) => { const v = total(I); return `<button class="cd kpi" data-tab="ind" data-ind="${I.key}" style="--c:${CORES[I.key]}"><span class="row sb"><small class="mu">${esc(I.nome)}</small><span class="ico sm" style="background:${CORES[I.key]}">${IC[I.key]}</span></span><div class="big" style="font-size:26px;margin:8px 0 2px;${baixo(I, v) ? "color:#ff8a80" : ""}" data-cu="${v ?? NaN}" data-f="${I.f}">—</div><small class="mu">${esc(I.u)} · ${esc(I.periodo)}</small>${I.serie ? `<div style="margin-top:8px">${spark(I.serie.v, 28, CORES[I.key])}</div>` : ""}</button>`; };
-  const player = temMusica() ? `<div class="cd mini-player">${capaHtml(46)}<div style="flex:1;min-width:0"><b class="ell" style="display:block">${esc(mid!.titulo)}</b><small class="mu ell" style="display:block">${esc(mid!.artista)} · ${esc(nomeApp(mid!.app))}</small><div class="trilha fina" style="margin-top:7px"><b class="mp-bar"></b></div></div>${viz(14)}<div class="row" style="gap:4px"><button class="mbt" data-mid="anterior" aria-label="Voltar">${IC.prev}</button><button class="mbt mp-pp" data-mid="tocar" aria-label="Tocar ou pausar">${mid!.tocando ? IC.pause : IC.play}</button><button class="mbt" data-mid="proxima" aria-label="Avançar">${IC.next}</button></div></div>` : "";
-  return `<div class="ola"><h2>${saudacao()}, ${esc(nome())}</h2><p class="sub" style="text-transform:capitalize">${esc(hoje)} · Regional MG</p></div>
-  ${L.length ? `<div class="bento">${heroHtml}<div class="kpis">${resto.map(mini).join("")}</div></div>` : `<div class="vazio">${carregando ? "Carregando os indicadores…" : "Nenhum indicador disponível para o seu cargo."}</div>`}
-  ${err.length ? `<p class="sub" style="margin-top:10px;color:#ff8a80">Não consegui ler: ${err.map((k) => esc(ind(k as Chave)?.nome ?? k)).join(", ")}.</p>` : ""}
-  ${player}
-  <p class="sub" style="margin:18px 0 8px">Experimente perguntar</p><div class="chips">${["Resumo dos indicadores", "SLA por RM", "SLA por supervisor", "Sem movimentação acima de 8 dias", "Backlog acima de 10 dias", "Coletas pendentes", "O que está tocando?"].map((c) => `<button class="chip" data-say="${esc(c)}">${esc(c)}</button>`).join("")}</div>`;
+  const tiles: string[] = L.map((I) => { const v = total(I); return `<button class="tile" data-tab="ind" data-ind="${I.key}" style="--c:${CORES[I.key]}"><span class="t-ic">${IC[I.key]}</span><span class="t-tx"><b>${esc(I.nome)}</b><small style="${baixo(I, v) ? "color:#ff8a80" : ""}">${fmt(I, v)}${I.f === "int" ? " " + esc(I.u) : ""}</small></span></button>`; });
+  if (perfil && pode(perfil, "rastreio")) tiles.push(`<button class="tile" data-tab="pkg"><span class="t-ic">${IC.pkg}</span><span class="t-tx"><b>Pacotes</b><small>${(foto?.rastreio ?? []).length} consultados</small></span></button>`);
+  tiles.push(`<button class="tile" data-tab="lembretes"><span class="t-ic">${IC.bell}</span><span class="t-tx"><b>Lembretes</b><small>${rems.filter((r) => !r.d).length} pendentes</small></span></button>`);
+  tiles.push(`<button class="tile" data-act="site"><span class="t-ic">${IC.site}</span><span class="t-tx"><b>Abrir o Redes</b><small>site completo</small></span></button>`);
+  return `<div class="home">${esq}<div class="tiles">${tiles.slice(0, 8).join("")}</div></div>
+  ${err.length ? `<p class="sub" style="margin:10px 0 0;color:#ff8a80">Não consegui ler: ${err.map((k) => esc(ind(k as Chave)?.nome ?? k)).join(", ")}.</p>` : ""}
+  <div class="dock"><small class="mu" style="flex:none">Pergunte</small>${["Resumo dos indicadores", "SLA por RM", "SLA por supervisor", "Backlog acima de 10 dias", "Sem movimentação acima de 8 dias", "Coletas pendentes"].map((c) => `<button class="chip" data-say="${esc(c)}">${esc(c)}</button>`).join("")}</div>`;
 }
 function vMusica() {
   if (!cfg.player) return `<h2>Música</h2><div class="vazio">O player está desligado. Ligue na aba Conta.</div>`;
@@ -761,16 +822,17 @@ async function iniciar() {
 listen<Midia>("midia", ({ payload }) => {
   if (!payload.titulo) { mid = null; capaAtual = ""; if (S === "idle") go("idle"); return; }
   const nova = payload.titulo !== ultTitulo;
-  if (payload.capa) capaAtual = payload.capa;
-  else if (nova) capaAtual = "";
+  if (payload.capa) { capaAtual = payload.capa; corDaCapa(capaAtual); }
+  else if (nova) { capaAtual = ""; corDaCapa(""); }
   const tocavaAntes = !!mid?.tocando;
   mid = { ...payload, capa: null };
   ultTitulo = payload.titulo;
+  isl.classList.toggle("com-musica", cfg.player && payload.tocando);
   tickMusica();
   if (!cfg.player) return;
   // música nova tocando: mostra o banner por alguns segundos
   if (nova && payload.tocando && cfg.banner && (S === "idle" || S === "bolha" || S === "reply")) musicCard();
-  else if (S === "idle" && tocavaAntes !== payload.tocando) go("idle");
+  else if (S === "idle" && tocavaAntes !== payload.tocando) { acordar(); go("idle"); }
   else if (S === "bolha") bolha();
 });
 listen<number>("nivel", ({ payload }) => { nivelAlvo = Math.min(1, Math.sqrt(Math.max(0, payload)) * 1.25 * (Number(cfg.vizSens) || 1)); });

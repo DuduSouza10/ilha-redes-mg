@@ -29,13 +29,19 @@ export type Cfg = {
   capaGira: boolean;
   /** o que a ilha parada mostra, em rodízio */
   parada: string[];
+  /** notch colado no topo ou pílula flutuante */
+  forma: "notch" | "pilula";
+  /** a ilha "dorme" depois de um tempo sem nada acontecendo */
+  dormir: boolean;
+  /** visualizer e detalhes com as cores da capa do álbum */
+  corAlbum: boolean;
 };
 
 export const PADRAO: Cfg = {
   look: "grafite", acc: "#b8f34a", size: "n", pos: "center", ease: "elastica",
   ativos: ["sla", "semmov", "entregas", "backlog", "coletas"],
   atalho: "CommandOrControl+Shift+Space", alertas: true, intervalo: 5, configurado: false, apelido: "", player: true,
-  escala: 1, vizSens: 1, barra: true, banner: true, bannerSeg: 9, capaGira: true, parada: ["hora", "sla", "backlog", "semmov"],
+  escala: 1, vizSens: 1, barra: true, banner: true, bannerSeg: 9, capaGira: true, parada: ["hora", "sla", "backlog", "semmov"], forma: "notch", dormir: true, corAlbum: true,
 };
 
 const CHAVE = "ilha-cfg";

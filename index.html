@@ -8,9 +8,10 @@
 </head>
 <body>
 <div id="isl" data-s="idle" data-look="grafite" role="region" aria-label="Ilha" aria-live="polite">
+ <div class="casca">
  <i class="ring"></i>
 
- <div class="v on" data-v="idle"><div class="row sb" style="height:100%;padding:0 14px">
+ <div class="v on" data-v="idle"><span class="olhos" aria-hidden="true"><i></i><i></i><b>z</b></span><div class="row sb acorda" style="height:100%;padding:0 14px">
   <div class="row" style="gap:8px"><span class="dot"></span><b id="nm" style="font-weight:700">Redes</b></div>
   <div id="idr" class="row"></div>
  </div></div>
@@ -34,6 +35,8 @@
  <div class="v" data-v="d0"></div>
  <div class="v" data-v="d1"></div>
  <div class="v" data-v="panel" id="pv"></div>
+ <svg class="onda" viewBox="0 0 240 8" preserveAspectRatio="none" aria-hidden="true"><path d="M0 4 Q 7.5 0 15 4 T 30 4 T 45 4 T 60 4 T 75 4 T 90 4 T 105 4 T 120 4 T 135 4 T 150 4 T 165 4 T 180 4 T 195 4 T 210 4 T 225 4 T 240 4" fill="none" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>
+ </div>
 </div>
 <script type="module" src="/src/ilha/main.ts"></script>
 </body>

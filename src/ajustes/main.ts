@@ -63,6 +63,7 @@ function geral() {
 }
 function aparencia() {
   return `<div class="grupo">Ilha</div>
+  ${seg("forma", "Formato", "Notch colado no topo da tela ou pílula flutuante", [["notch", "Notch"], ["pilula", "Pílula"]])}
   ${seg("look", "Estilo", "", (Object.keys(LOOKS) as Cfg["look"][]).map((k) => [k, LOOKS[k]]))}
   ${lin("Cor de destaque", "Usada nos detalhes, gráficos e no visualizer", `<span class="cores">${ACC.map((c) => `<button class="${cfg.acc === c ? "on" : ""}" data-cor="${c}" style="background:${c}" aria-label="Cor ${c}"></button>`).join("")}</span>`)}
   ${sl("escala", "Tamanho", "Do compacto ao grande", 0.8, 1.3, 0.05, FMTS.escala)}
@@ -76,12 +77,14 @@ function widgets() {
   return `<div class="grupo">Indicadores do Redes</div>
   <div class="lin" style="display:block"><div class="tx"><b>Mostrar na ilha</b><small>Só aparecem os que o seu cargo pode ver no site</small></div><div class="tags">${ind}</div></div>
   <div class="grupo">Ilha parada</div>
+  ${sw("dormir", "Carinha dormindo", "Depois de 3 minutos sem nada acontecendo a ilha fecha os olhos; passe o mouse para acordar")}
   <div class="lin" style="display:block"><div class="tx"><b>Informações em rodízio</b><small>O que passa no lado direito da ilha recolhida</small></div><div class="tags">${par}</div></div>`;
 }
 function player() {
   const off = cfg.player ? "" : "off";
   return `<div class="grupo">Player</div>
   ${sw("player", "Media player", "Mostra o que está tocando no Windows: Spotify, YouTube, qualquer player")}
+  ${lin("Cores da capa do álbum", "O visualizer, a barra e a linha ondulada pegam as cores da música", `<button class="sw" role="switch" aria-checked="${cfg.corAlbum}" data-sw="corAlbum" aria-label="Cores da capa"></button>`, cfg.player ? "" : "off")}
   <div class="grupo">Detalhes</div>
   ${lin("Barra de progresso", "Linha do tempo com minuto e segundo", `<button class="sw" role="switch" aria-checked="${cfg.barra}" data-sw="barra" aria-label="Barra de progresso"></button>`, off)}
   ${lin("Banner ao trocar de música", "A ilha abre sozinha mostrando a capa e os controles", `<button class="sw" role="switch" aria-checked="${cfg.banner}" data-sw="banner" aria-label="Banner"></button>`, off)}

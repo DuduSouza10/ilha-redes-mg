@@ -1,1 +1,1 @@
-Animações sem travar, dois cliques viram uma bolinha no canto, Esc recolhe, player com capa, controles, barra de progresso e visualizer, seu nome na ilha, painel redesenhado e uma janela nova de configurações.
+Novo visual de notch colado no topo da tela, música dentro do notch com capa, nome, visualizer e linha ondulada nas cores do álbum, painel com abas no topo e player grande, e uma carinha dormindo quando não tem nada acontecendo.
