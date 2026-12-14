@@ -417,18 +417,29 @@ listen<[number, number]>("cursor", ({ payload: [cx, cy] }) => {
     clearTimeout(espiaT);
     espiaT = window.setTimeout(() => isl.classList.remove("espia"), 1400);
   }
-  const agora = performance.now();
-  if (agora - olharEm < 30) return;
-  olharEm = agora;
+  // no máximo um cálculo a cada 30 ms, mas a última posição sempre é aplicada (antes ela se perdia e os olhos paravam no lugar errado)
+  clearTimeout(olharT);
+  const falta = 30 - (performance.now() - olharEm);
+  if (falta > 0) { olharT = window.setTimeout(() => olhar(cx, cy), falta); return; }
+  olhar(cx, cy);
+});
+let olharT = 0;
+function olhar(cx: number, cy: number) {
+  olharEm = performance.now();
+  // posição na tela calculada a partir do tamanho real da ilha: não depende de como o navegador mede elementos com zoom
+  const t = alvo(S), ir = isl.getBoundingClientRect();
+  if (!ir.width || !ir.height) return;
+  const ex = t.ww / ir.width, ey = t.hh / ir.height;
   document.querySelectorAll<HTMLElement>("#isl .rosto, #isl .olhos").forEach((el) => {
     const r = el.getBoundingClientRect();
     if (!r.width || !r.height) return;
-    const vx = cx - (r.left + r.width / 2), vy = cy - (r.top + r.height / 2), d = Math.hypot(vx, vy) || 1;
-    const k = Math.min(1, d / Math.max(60, r.width * 3));
+    const fx = t.x + (r.left + r.width / 2 - ir.left) * ex, fy = t.y + (r.top + r.height / 2 - ir.top) * ey;
+    const vx = cx - fx, vy = cy - fy, d = Math.hypot(vx, vy) || 1;
+    const k = Math.min(1, d / Math.max(50, r.width * ex * 2.5));
     el.style.setProperty("--ox", ((vx / d) * k).toFixed(2));
     el.style.setProperty("--oy", ((vy / d) * k).toFixed(2));
   });
-});
+}
 isl.addEventListener("mouseenter", acordar);
 addEventListener("keydown", acordar);
 let bolKey = "";
