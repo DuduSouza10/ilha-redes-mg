@@ -1451,7 +1451,7 @@ async function avisarVersao(v: string) {
     let ok = await isPermissionGranted();
     if (!ok) ok = (await requestPermission()) === "granted";
     if (!ok) return;
-    sendNotification({ title: "Ilha Redes MG · nova versão", body: `A versão ${v} está pronta. Clique em "Atualizar" no notch para instalar.` });
+    sendNotification({ title: "DYIS - MG · nova versão", body: `A versão ${v} está pronta. Clique em "Atualizar" no notch para instalar.` });
     localStorage.setItem("ilha-upd-avisada", v);
   } catch { /* sem notificação: o cartão no notch continua */ }
 }

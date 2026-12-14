@@ -8,7 +8,7 @@ const EXE: &str = "ilha-redes-mg.exe";
 
 /// pasta onde o instalador padrão coloca a ilha (instalação por usuário)
 fn pasta() -> PathBuf {
-    PathBuf::from(env::var("LOCALAPPDATA").unwrap_or_default()).join("Ilha Redes MG")
+    PathBuf::from(env::var("LOCALAPPDATA").unwrap_or_default()).join("DYIS - MG")
 }
 
 fn sem_janela(c: &mut Command) -> &mut Command {

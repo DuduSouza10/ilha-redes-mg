@@ -43,7 +43,7 @@ async fn abrir_setup(app: AppHandle) -> Result<(), String> {
         return Ok(());
     }
     WebviewWindowBuilder::new(&app, "setup", WebviewUrl::App("setup.html".into()))
-        .title("Ilha Redes MG — configuração")
+        .title("DYIS - MG — configuração")
         .inner_size(900.0, 640.0)
         .min_inner_size(760.0, 580.0)
         .background_color(tauri::window::Color(12, 13, 16, 255))
@@ -79,7 +79,7 @@ async fn ilha_extra(app: AppHandle, rotulo: String, x: f64, y: f64, w: f64, h: f
         return Ok(());
     }
     WebviewWindowBuilder::new(&app, &rotulo, WebviewUrl::App("index.html".into()))
-        .title("Ilha Redes MG")
+        .title("DYIS - MG")
         .transparent(true)
         .decorations(false)
         .always_on_top(true)
@@ -148,7 +148,7 @@ async fn abrir_ajustes(app: AppHandle, secao: Option<String>) -> Result<(), Stri
     }
     let url = format!("ajustes.html#{}", secao.unwrap_or_default());
     WebviewWindowBuilder::new(&app, "ajustes", WebviewUrl::App(url.into()))
-        .title("Ilha Redes MG — configurações")
+        .title("DYIS - MG — configurações")
         .inner_size(880.0, 600.0)
         .min_inner_size(720.0, 480.0)
         .decorations(false)
@@ -225,7 +225,7 @@ pub fn run() {
 
             TrayIconBuilder::with_id("ilha")
                 .icon(app.default_window_icon().cloned().expect("ícone do app"))
-                .tooltip("Ilha Redes MG")
+                .tooltip("DYIS - MG")
                 .menu(&menu)
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, e| match e.id.as_ref() {

@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Instalar Ilha Redes MG",
-  "version": "0.3.8",
+  "productName": "Instalar DYIS - MG",
+  "version": "0.4.0",
   "identifier": "br.redesmg.ilha.instalador",
   "build": {
     "beforeDevCommand": "npx vite --config vite.config.ts",
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Instalar a Ilha Redes MG",
+        "title": "Instalar o DYIS - MG",
         "width": 1080,
         "height": 680,
         "minWidth": 900,

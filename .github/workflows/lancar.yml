@@ -51,7 +51,7 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tagName: v__VERSION__
-          releaseName: "Ilha Redes MG v__VERSION__"
+          releaseName: "DYIS - MG v__VERSION__"
           releaseBody: ${{ steps.notas.outputs.texto }}
           releaseDraft: false
           prerelease: false
@@ -70,5 +70,5 @@ jobs:
           Push-Location instalador
           npx tauri build --no-bundle
           Pop-Location
-          Copy-Item instalador/src-tauri/target/release/instalador-ilha.exe "Instalar-Ilha-Redes-MG.exe"
-          gh release upload "v$v" "Instalar-Ilha-Redes-MG.exe" --clobber
+          Copy-Item instalador/src-tauri/target/release/instalador-ilha.exe "Instalar-DYIS-MG.exe"
+          gh release upload "v$v" "Instalar-DYIS-MG.exe" --clobber

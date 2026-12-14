@@ -118,7 +118,7 @@ function conta() {
   ${lin("Sair da conta", "A ilha some até você entrar de novo", `<button class="bt perigo" data-acao="sair">Sair</button>`)}`;
 }
 function sobre() {
-  return `<div class="sobre"><span class="pill"><i></i></span><div><b style="font-size:16px">Ilha Redes MG</b><br><small style="color:var(--mu)">Versão ${esc(versao)} · Developed by: Eduardo Rodrigues</small></div></div>
+  return `<div class="sobre"><span class="pill"><i></i></span><div><b style="font-size:16px">DYIS - MG</b><br><small style="color:var(--mu)">Versão ${esc(versao)} · Developed by: Eduardo Rodrigues</small></div></div>
   ${lin("Atualizações", "A ilha procura versões novas ao abrir e a cada 4 horas", `<button class="bt acc" data-acao="atualizar">Verificar agora</button>`)}
   ${lin("Restaurar configurações", "Volta aparência, widgets e player ao padrão", `<button class="bt" data-acao="padrao">Restaurar</button>`)}`;
 }

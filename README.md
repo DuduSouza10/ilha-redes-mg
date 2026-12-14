@@ -1,4 +1,4 @@
-# Ilha Redes MG
+# DYIS - MG
 
 App do Windows que deixa uma "ilha" fixa no topo da tela com os indicadores do
 [Redes MG](https://redes-mg.vercel.app): SLA atual, sem movimentação, entregas,

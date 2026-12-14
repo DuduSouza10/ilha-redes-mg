@@ -1,1 +1,1 @@
-Segunda bolinha: brilho do neon igual ao do notch (sem o halo branco) e 5 estilos para escolher (anel, pílula, só o número, carinha, pontinho), além de escolher se ela faz rodízio ou mostra um indicador fixo. Fica em Ajustes › Aparência.
+Novo nome: DYIS - MG. A instalação antiga (Ilha Redes MG) é removida sozinha na atualização, e a conta, os ajustes e o "abrir com o Windows" continuam.
