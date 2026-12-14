@@ -174,7 +174,7 @@ function dims(s: string): [number, number, number] {
     idle: temMusica() && mid!.tocando ? [370, 42, 21] : [isl.classList.contains("dorme") ? 200 : 226, 38, 19], bolha: cfg.bolinha === "ponto" ? [38, 38, 19] : [54, 54, 27],
     listen: [470, 50 + sugAlt, 25], think: [280, 50, 25], reply: [490, rpAlt, 25], lst: [500, lstH, 32],
     ind: [480, 304, 32], sum: [Math.max(320, inds().length * 118 + 32), 178, 32], fx: [490, 240, 32],
-    pkg: [480, 252, 32], mini: [340, temMusica() ? 214 : 116, 26], alert: [470, 100, 30], notif: [480, 104, 30], upd: [470, 114, 30], music: [470, 192, 34],
+    pkg: [480, 252, 32], mini: [340, temMusica() ? 214 : 116, 26], alert: [470, 100, 30], notif: [480, notifAlt, 30], upd: [470, 114, 30], music: [470, 192, 34],
     panel: [1040, Math.min(600, sh), 26], home: [660, 322, 30],
   };
   const v = m[s] ?? m.idle;
@@ -197,6 +197,8 @@ function area(alvoR?: { x: number; y: number; ww: number; hh: number }) {
   const r = isl.getBoundingClientRect(), m = 6;
   let x1 = r.left, y1 = r.top, x2 = r.right, y2 = r.bottom;
   if (alvoR) { x1 = Math.min(x1, alvoR.x); y1 = Math.min(y1, alvoR.y); x2 = Math.max(x2, alvoR.x + alvoR.ww); y2 = Math.max(y2, alvoR.y + alvoR.hh); }
+  // a segunda bolinha fica fora da ilha, à direita: entra na área clicável
+  if (isl.classList.contains("com-sat")) { const k = k_(); x2 = Math.max(x2, (alvoR ? alvoR.x + alvoR.ww : r.right) + 70 * k); }
   invoke("ilha_area", { x: x1 - m, y: y1 - m, w: x2 - x1 + 2 * m, h: y2 - y1 + 2 * m }).catch(() => {});
 }
 isl.addEventListener("transitionend", (e) => { if (e.target === isl) { clearTimeout(areaT); areaT = window.setTimeout(() => area(), 30); } });
@@ -213,6 +215,7 @@ function go(s: string, view?: string) {
   isl.style.borderRadius = t.notch ? `0 0 ${t.r}px ${t.r}px` : t.r + "px";
   isl.style.setProperty("--orelha", s === "panel" ? "22px" : t.h > 60 ? "18px" : "12px");
   isl.classList.toggle("com-musica", temMusica() && !!mid?.tocando);
+  sat();
   area(t);
   isl.classList.remove("pop"); void isl.offsetWidth; isl.classList.add("pop");
   if (s === "panel") panel();
@@ -399,6 +402,23 @@ function vizLoop(t: number) {
 requestAnimationFrame(vizLoop);
 
 /* ---------- ilha parada e bolinha ---------- */
+/* ---------- segunda bolinha (como no iPhone com dois apps): só com música tocando, mostra os indicadores ao lado do notch ---------- */
+const curto = (v: number | null) => v == null ? "—" : v >= 1e6 ? (v / 1e6).toFixed(1).replace(".", ",") + "M" : v >= 1e4 ? Math.round(v / 1e3) + "k" : v >= 1e3 ? (v / 1e3).toFixed(1).replace(".", ",") + "k" : String(Math.round(v));
+let satI = 0;
+function sat() {
+  const el = $("#sat");
+  const quer = (cfg.parada ?? ["hora", "sla", "backlog", "semmov"]).filter((x) => x !== "hora") as Chave[];
+  const L = (quer.length ? quer : (["sla", "backlog", "semmov"] as Chave[])).map((k) => indC(k)).filter((I) => I && total(I) != null) as Ind[];
+  const mostra = S === "idle" && !modoBolha && temMusica() && !!mid!.tocando && L.length > 0;
+  isl.classList.toggle("com-sat", mostra);
+  if (!mostra) return;
+  const I = L[satI % L.length], v = total(I), lo = baixo(I, v);
+  const h = I.f === "pct"
+    ? `<span class="sat-anel">${anel(v, I.meta, 30, lo ? "var(--red)" : "var(--acc)", 3.5)}</span><b>${v == null ? "—" : Math.round(v)}</b>`
+    : `<span class="sat-ic" style="color:${CORES[I.key]}">${IC[I.key]}</span><b class="sat-n">${curto(v)}</b>`;
+  if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; el.title = `${I.nome}: ${fmt(I, v)}`; }
+}
+setInterval(() => { if (isl.classList.contains("com-sat")) { satI++; sat(); } }, 4500);
 function idle(reset?: boolean) {
   const r = $("#idr"); if (reset) live = 0;
   $("#nm").textContent = nome();
@@ -607,11 +627,14 @@ function badgeNotifs() {
   el.querySelector(".sbn")?.remove();
   if (naoLidas) el.insertAdjacentHTML("beforeend", `<em class="sbn">${naoLidas}</em>`);
 }
+let notifAlt = 84;
 function notifCard(n: Notif) {
+  // altura conforme o texto: título só, ou título + 1 ou 2 linhas
+  notifAlt = !n.texto ? 70 : n.texto.length > 52 ? 96 : 80;
   dyn("notif", `<div class="nt">
   ${iconeNotif(n, 44).replace('class="nt-ic"', 'class="nt-ic st"')}
   <div class="st" style="--d:1;flex:1;min-width:0;line-height:1.3"><small class="mu row" style="gap:6px"><span class="ell">${esc(nomeNotif(n.app))}</span><span>· agora</span></small><b class="ell" style="display:block">${esc(n.titulo)}</b>${n.texto ? `<span class="nt-tx">${esc(n.texto)}</span>` : ""}</div>
-  <div class="row st" style="--d:2;gap:6px;align-self:center"><button class="btn" data-act="notif-abrir" data-nid="${n.id}" title="Traz o ${esc(nomeNotif(n.app))} para a frente">Abrir</button><button class="ib" data-go="fechar" aria-label="Dispensar">${IC.x}</button></div>
+  <div class="row st" style="--d:2;gap:6px"><button class="btn" data-act="notif-abrir" data-nid="${n.id}" title="Traz o ${esc(nomeNotif(n.app))} para a frente">Abrir</button><button class="ib" data-go="fechar" aria-label="Dispensar">${IC.x}</button></div>
  </div>`);
   auto(2);
 }
@@ -625,25 +648,42 @@ function vEscopo() {
   if (e && !escTravado && tab === "escopo" && !escVisto) escTipo = e.tipo;
   escVisto = true;
   const { bases, rms, sups } = entidades();
-  const nomes = escTipo === "rm" ? rms : escTipo === "sup" ? sups : bases;
-  const valor = (n: string) => {
-    if (!s) return "";
-    const ls = s.linhas.filter((l) => (escTipo === "base" ? l.nome === n : l[escTipo as "rm" | "sup"] === n));
-    if (!ls.length) return "";
-    const v = s.val(s.soma(ls.map((l) => l.s)));
-    return `<b style="color:${baixo(s, v) ? "#ff8a80" : "inherit"}">${fmt(s, v)}</b>${escTipo !== "base" ? `<small class="mu">${ls.length} base${ls.length === 1 ? "" : "s"}</small>` : ""}`;
-  };
-  const seg = (t: Cfg["escopo"]["tipo"], n: string) => `<button class="${escTipo === t ? "on" : ""}" data-act="esc-tipo" data-t="${t}">${n}</button>`;
-  return `<h2>Ver dados de</h2><p class="sub">Os cards do notch, do painel inicial, da bolinha e do Início mostram só o que você escolher aqui. As páginas de indicadores continuam com tudo.</p>
-  <div class="row" style="gap:10px;margin-bottom:12px;flex-wrap:wrap"><button class="esc-geral ${!e ? "on" : ""}" data-act="esc-sel" data-t="geral" data-n="">${IC.home}<span><b>Regional MG</b><br><small class="mu">Todas as bases</small></span>${!e ? "<i>✓</i>" : ""}</button>${e ? `<span class="tag ok" style="align-self:center">Agora: ${esc(escopoNome())}</span>` : ""}</div>
-  <div class="seg2">${seg("rm", "RM")}${seg("sup", "Supervisor")}${seg("base", "Base")}</div>
-  <input class="esc-q" id="escq" autocomplete="off" spellcheck="false" placeholder="Procurar ${escTipo === "rm" ? "RM" : escTipo === "sup" ? "supervisor" : "base"}…" aria-label="Procurar">
-  <div class="esc-l">${nomes.map((n) => { const on = e && e.tipo === escTipo && e.nome === n; return `<button class="esc-i ${on ? "on" : ""}" data-act="esc-sel" data-t="${escTipo}" data-n="${esc(n)}" data-busca="${esc(norm(n))}"><span class="ell">${esc(n)}</span><span class="esc-v">${valor(n)}</span>${on ? "<i>✓</i>" : ""}</button>`; }).join("") || '<div class="vazio">Nada para escolher ainda.</div>'}</div>`;
+  const listaDe = (t: Cfg["escopo"]["tipo"]) => (t === "rm" ? rms : t === "sup" ? sups : bases);
+  const linhasDe = (t: Cfg["escopo"]["tipo"], n: string) => (s ? s.linhas.filter((l) => (t === "base" ? l.nome === n : t === "geral" ? true : l[t as "rm" | "sup"] === n)) : []);
+  const valor = (t: Cfg["escopo"]["tipo"], n: string) => { const ls = linhasDe(t, n); return { v: s && ls.length ? s.val(s.soma(ls.map((l) => l.s))) : null, n: ls.length, rm: ls[0]?.rm ?? "", sup: ls[0]?.sup ?? "" }; };
+  const iniciais = (n: string) => n.replace(/-MG$/i, "").split(/\s+/).filter((x) => x.length > 1 && !/^(de|da|do|dos|das)$/i.test(x)).slice(0, 2).map((x) => x[0]).join("").toUpperCase() || "•";
+  const tipoNome = (t: Cfg["escopo"]["tipo"]) => (t === "rm" ? "RM" : t === "sup" ? "Supervisor" : t === "base" ? "Base" : "Regional");
+  const barra = (v: number | null) => s && s.f === "pct" ? `<span class="ev-bar"><b style="width:${Math.max(3, Math.min(100, v ?? 0))}%;background:${baixo(s, v) ? "var(--red)" : "var(--acc)"}"></b>${s.meta != null ? `<i style="left:${s.meta}%"></i>` : ""}</span>` : "";
+  // card da escolha atual
+  const at = e ? valor(e.tipo, e.nome) : valor("geral", "");
+  const atual = `<div class="ev-atual">
+   <span class="ev-av grande ${s && baixo(s, at.v) ? "no" : ""}">${e ? esc(iniciais(e.nome)) : IC.home}</span>
+   <span class="ev-at-t"><small class="mu">Os cards estão mostrando</small><b>${esc(e ? e.nome : "Regional MG")}</b><small class="mu">${e ? `${tipoNome(e.tipo)} · ${at.n} base${at.n === 1 ? "" : "s"}` : `Todas as ${at.n} bases`}</small></span>
+   ${s ? `<span class="ev-at-v"><span class="ev-at-anel">${anel(at.v, s.meta, 64, baixo(s, at.v) ? "var(--red)" : "var(--acc)", 6)}<b>${at.v == null ? "—" : Math.round(at.v) + "%"}</b></span><small class="mu">${esc(s.nome)}</small></span>` : ""}
+   ${e ? `<button class="bt2" data-act="esc-sel" data-t="geral" data-n="">${IC.home} Voltar para a regional</button>` : ""}
+  </div>`;
+  const seg = (t: Cfg["escopo"]["tipo"], n: string) => `<button class="${escTipo === t ? "on" : ""}" data-act="esc-tipo" data-t="${t}">${n}<em>${listaDe(t).length}</em></button>`;
+  const nomes = listaDe(escTipo);
+  const itens = nomes.map((n) => {
+    const x = valor(escTipo, n), on = !!e && e.tipo === escTipo && e.nome === n, lo = !!s && baixo(s, x.v);
+    const sub = escTipo === "base" ? [x.rm && "RM " + x.rm, x.sup].filter(Boolean).join(" · ") : `${x.n} base${x.n === 1 ? "" : "s"}${escTipo === "sup" && x.rm ? " · RM " + x.rm : ""}`;
+    return `<button class="ev-i ${on ? "on" : ""}" data-act="esc-sel" data-t="${escTipo}" data-n="${esc(n)}" data-busca="${esc(norm(n + " " + sub))}" title="${esc(n)}">
+     <span class="ev-av ${lo ? "no" : ""}">${esc(iniciais(n))}</span>
+     <span class="ev-tx"><b>${esc(n)}</b><small class="mu ell">${esc(sub)}</small></span>
+     <span class="ev-val"><b style="color:${lo ? "#ff8a80" : "inherit"}">${s && x.v != null ? fmt(s, x.v) : "—"}</b>${barra(x.v)}</span>
+     ${on ? `<span class="ev-ok">✓</span>` : ""}
+    </button>`;
+  }).join("");
+  return `<h2 style="margin-bottom:2px">Ver dados de</h2><p class="sub">Escolha de quem são os números do notch, do painel inicial, da bolinha e do Início. As páginas de indicadores continuam com tudo.</p>
+  ${atual}
+  <div class="ev-barra"><div class="seg2">${seg("rm", "RMs")}${seg("sup", "Supervisores")}${seg("base", "Bases")}</div>
+   <label class="ev-busca">${SV('<circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/>')}<input id="escq" autocomplete="off" spellcheck="false" placeholder="Procurar ${escTipo === "rm" ? "RM" : escTipo === "sup" ? "supervisor" : "base, RM ou supervisor"}…" aria-label="Procurar"></label></div>
+  <div class="ev-l">${itens || '<div class="vazio">Nada para escolher ainda.</div>'}</div>`;
 }
 isl.addEventListener("input", (e) => {
   const t = e.target as HTMLInputElement; if (t.id !== "escq") return;
   const q = norm(t.value).trim();
-  document.querySelectorAll<HTMLElement>(".esc-i").forEach((b) => { b.style.display = !q || b.dataset.busca!.includes(q) || comp(b.dataset.busca!).includes(comp(q)) ? "" : "none"; });
+  document.querySelectorAll<HTMLElement>(".ev-i").forEach((b) => { b.style.display = !q || b.dataset.busca!.includes(q) || comp(b.dataset.busca!).includes(comp(q)) ? "" : "none"; });
 });
 function vNotifs() {
   const quando = (t: number) => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? "agora" : m < 60 ? `há ${m} min` : hm(new Date(t)); };
@@ -1016,25 +1056,42 @@ setInterval(() => {
 
 /* ---------- painel inicial (a ilha aberta, compacta) ---------- */
 const rosto = (cls = "") => `<span class="rosto ${cls}"><i></i><i></i></span>`;
+/** nome curto para chips: pessoas viram "Primeiro Último" */
+function nomeCurto(n: string) {
+  const p = n.split(/\s+/).filter(Boolean);
+  return p.length > 2 && !/\d/.test(n) ? `${p[0]} ${p[p.length - 1]}` : n;
+}
 function homeCard() {
-  const s = indC("sla"), v = s ? total(s) : null;
+  const s = indC("sla"), v = s ? total(s) : null, e = escopoAtivo();
   const d = new Date(), dia = d.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric" });
-  const bs = s ? porBase(s) : [], abaixo = s && s.meta != null ? bs.filter((b) => baixo(s, b.v)).length : 0;
-  const esq = s ? `<div class="ph-anel">${anel(v, s.meta, 112, baixo(s, v) ? "var(--red)" : "var(--acc)", 7)}<div class="ph-av"><b data-cu="${v ?? NaN}" data-f="pct">—</b><small>SLA atual</small></div></div><small class="mu" style="margin-top:8px">${s.meta != null ? `${abaixo} de ${bs.length} abaixo da meta` : esc(s.periodo)}</small>`
-    : `<div class="ph-anel">${rosto("gg")}</div><small class="mu" style="margin-top:8px">${carregando ? "Carregando…" : escopoAtivo() ? "Sem SLA nessa escolha" : "Sem SLA para o seu cargo"}</small>`;
+  const bs = s ? porBase(s) : [], abaixo = s && s.meta != null ? bs.filter((b) => baixo(s, b.v)).length : 0, lo = !!s && baixo(s, v);
+  // esquerda: SLA
+  const esq = s ? `<div class="ph-sla ${lo ? "no" : ""}">
+    <div class="ph-anel">${anel(v, s.meta, 108, lo ? "var(--red)" : "var(--acc)", 8)}<div class="ph-av"><b data-cu="${v ?? NaN}" data-f="pct">—</b><small>${s.meta != null ? "meta " + FMT.pct(s.meta) : "SLA atual"}</small></div></div>
+    ${s.meta != null ? `<span class="ph-pill ${abaixo ? "no" : "ok"}">${abaixo ? `${abaixo} de ${bs.length} abaixo` : "Todas na meta"}</span>` : `<small class="mu">${esc(s.periodo)}</small>`}
+   </div>`
+    : `<div class="ph-sla"><div class="ph-anel">${rosto("gg")}</div><small class="mu" style="margin-top:8px;text-align:center">${carregando ? "Carregando…" : e ? "Sem SLA nessa escolha" : "Sem SLA para o seu cargo"}</small></div>`;
+  // meio: música (com a capa desfocada no fundo) ou os outros indicadores
   let meio = "";
   if (temMusica()) {
     const m = mid!;
-    meio = `<div class="ph-mus">${capaHtml(92)}<div class="ph-mt"><b class="ell">${esc(m.titulo)}</b><small class="mu ell">${esc(m.artista || nomeApp(m.app))}</small><div class="trilha fina" style="margin:9px 0 6px"><b class="mp-bar"></b></div><div class="row" style="gap:2px;margin-left:-8px"><button class="mbt" data-mid="anterior" aria-label="Voltar">${IC.prev}</button><button class="mbt mp-pp" data-mid="tocar" aria-label="Tocar ou pausar">${m.tocando ? IC.pause : IC.play}</button><button class="mbt" data-mid="proxima" aria-label="Avançar">${IC.next}</button><button class="mbt" data-act="abrir-app" title="Abrir no ${esc(nomeApp(m.app))}">${IC.exp}</button></div></div></div>`;
+    meio = `<div class="ph-mus2">${capaAtual ? `<img class="ph-mus-bg" src="${capaAtual}" alt="">` : ""}
+     <div class="ph-mus-in">${capaHtml(86)}
+      <div class="ph-mt"><small class="ph-app">${IC.music}${esc(nomeApp(m.app))}<button class="ph-abrir" data-act="abrir-app" title="Abrir no ${esc(nomeApp(m.app))}">${IC.exp}</button></small>
+       <b class="ph-tit">${esc(m.titulo)}</b><small class="mu ell">${esc(m.artista || "")}</small>
+       <div class="trilha fina" style="margin:9px 0 3px"><b class="mp-bar"></b></div>
+       <div class="ph-ctl"><span class="mp-t">0:00</span><span class="row" style="gap:4px"><button class="mbt" data-mid="anterior" aria-label="Voltar">${IC.prev}</button><button class="mbt ph-play mp-pp" data-mid="tocar" aria-label="Tocar ou pausar">${m.tocando ? IC.pause : IC.play}</button><button class="mbt" data-mid="proxima" aria-label="Avançar">${IC.next}</button></span><span class="mp-d">${mmss(m.dur)}</span></div>
+      </div></div></div>`;
   } else {
-    const mini = (k: Chave) => { const I = indC(k); if (!I) return ""; const x = total(I); return `<button class="ph-st" data-go="${k}"><small class="mu">${esc(I.nome)}</small><b>${fmt(I, x)}</b></button>`; };
+    const mini = (k: Chave) => { const I = indC(k); if (!I) return ""; const x = total(I); return `<button class="ph-st" data-go="${k}"><span class="ph-st-ic" style="color:${CORES[k]}">${IC[k]}</span><small class="mu ell">${esc(I.nome)}</small><b style="color:${baixo(I, x) ? "#ff8a80" : "inherit"}">${fmt(I, x)}</b></button>`; };
     meio = `<div class="ph-sts">${mini("backlog")}${mini("semmov")}${mini("entregas")}${mini("coletas")}</div>`;
   }
-  const bt = (ic: string, t: string, attr: string) => `<button class="ph-b" ${attr} title="${t}" aria-label="${t}">${IC[ic]}</button>`;
+  const bt = (ic: string, t: string, attr: string) => `<button class="ph-b" ${attr} title="${t}" aria-label="${t}">${IC[ic]}<small>${t}</small></button>`;
+  const chip = `<button class="esc-chip ph-chip" data-act="escopo" title="Ver dados de: ${esc(escopoNome())}">${e ? `<span class="ph-chip-av">${esc(nomeCurto(e.nome).split(" ").map((x) => x[0]).join("").slice(0, 2).toUpperCase())}</span>${esc(e.tipo === "rm" ? "RM " : e.tipo === "sup" ? "Sup. " : "")}${esc(nomeCurto(e.nome))}` : `${IC.filter}Regional MG`}</button>`;
   $("#hv").innerHTML = `<div class="ph">
-  <div class="ph-top">${rosto()}<b style="text-transform:capitalize">${esc(dia)}</b><button class="esc-chip" data-act="escopo" title="Escolher de quem são os dados">${IC.filter}${esc(escopoNome(true))}</button><span class="mu">·</span><span class="mu">${hm(d)}</span><span style="flex:1"></span>${atualizacao ? `<button class="ph-mais ph-upd" data-act="mostrar-upd" title="Nova versão ${esc(atualizacao.version)}">${IC.up} Atualizar</button>` : ""}<button class="ph-mais" data-go="panel" data-tab="inicio">Mais ›</button></div>
+  <div class="ph-top">${rosto()}<b style="text-transform:capitalize">${esc(dia)}</b><span class="mu">· ${hm(d)}</span>${chip}<span style="flex:1"></span>${atualizacao ? `<button class="ph-mais ph-upd" data-act="mostrar-upd" title="Nova versão ${esc(atualizacao.version)}">${IC.up} Atualizar</button>` : ""}<button class="ph-mais" data-go="panel" data-tab="inicio">Mais ›</button></div>
   <div class="ph-mid"><div class="ph-esq">${esq}</div>${meio}<div class="ph-ic">${bt("chart", "Indicadores", 'data-go="panel" data-tab="ind"')}${bt("pkg", "Pacotes", 'data-go="panel" data-tab="pkg"')}${bt("bell", "Lembretes", 'data-go="panel" data-tab="lembretes"')}${bt("chat", "Conversa", 'data-go="panel" data-tab="conversa"')}${bt("music", "Música", 'data-go="panel" data-tab="musica"')}${bt("sliders", "Ajustes", 'data-act="setup"')}</div></div>
-  <form class="ph-in" id="fq2">${rosto("sm")}<input id="q2" autocomplete="off" spellcheck="false" placeholder='Peça algo… ex.: "SLA por RM" ou "backlog acima de 10 dias"' aria-label="Peça algo"><button class="ph-env" aria-label="Enviar">${SV('<path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5"/>', 2)}</button></form>
+  <form class="ph-in" id="fq2">${rosto("sm")}<input id="q2" autocomplete="off" spellcheck="false" placeholder='Peça algo… ex.: "piores bases no SLA" ou "dados de BHZ 05"' aria-label="Peça algo"><button class="ph-env" aria-label="Enviar">${SV('<path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5"/>', 2)}</button></form>
  </div>`;
   tickMusica();
 }
@@ -1439,6 +1496,7 @@ listen<Midia>("midia", ({ payload }) => {
   mid = { ...payload, capa: null };
   ultTitulo = payload.titulo;
   isl.classList.toggle("com-musica", cfg.player && payload.tocando);
+  sat();
   tickMusica();
   if (!cfg.player) return;
   // música nova tocando: mostra o banner por alguns segundos
