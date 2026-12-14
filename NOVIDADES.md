@@ -1,1 +1,1 @@
-Um instalador só: o personalizado (Instalar-DYIS-MG.exe) agora também faz as atualizações automáticas, em silêncio, e o app reabre sozinho no fim.
+Música sem atraso: título, artista, play/pausa e capa chegam na hora (a capa vem logo depois, sem segurar o resto), e o visualizer não forma mais fila. Notch sem o quadrado no fundo: sombra e brilho por filtro saíram; o contorno do neon e do alerta é desenhado direto na borda e nas curvinhas.
