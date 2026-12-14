@@ -115,6 +115,12 @@ async fn abrir_ajustes(app: AppHandle, secao: Option<String>) -> Result<(), Stri
     Ok(())
 }
 
+/// abre o app ou a página de onde a música está tocando
+#[tauri::command]
+async fn midia_abrir(app: String, titulo: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || midia::abrir(&app, &titulo)).await.map_err(|e| e.to_string())?
+}
+
 fn avisar(app: &AppHandle, oque: &str) {
     if let Some(w) = app.get_webview_window("ilha") {
         let _ = w.show();
@@ -138,7 +144,7 @@ pub fn run() {
         ))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![sessao_ler, sessao_salvar, sessao_apagar, abrir_setup, midia_controle, ilha_area, abrir_ajustes])
+        .invoke_handler(tauri::generate_handler![sessao_ler, sessao_salvar, sessao_apagar, abrir_setup, midia_controle, ilha_area, abrir_ajustes, midia_abrir])
         .setup(|app| {
             let painel = MenuItem::with_id(app, "painel", "Abrir painel", true, None::<&str>)?;
             let config = MenuItem::with_id(app, "config", "Configurações", true, None::<&str>)?;

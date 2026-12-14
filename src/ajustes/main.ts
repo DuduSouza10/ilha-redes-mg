@@ -47,6 +47,7 @@ const FMTS: Record<string, (v: number) => string> = {
   escala: (v) => Math.round(v * 100) + "%",
   vizSens: (v) => v.toFixed(1).replace(".", ","),
   bannerSeg: (v) => v + " s",
+  fechaSeg: (v) => v + " s",
   intervalo: (v) => v + " min",
 };
 
@@ -58,6 +59,7 @@ function geral() {
   ${lin("Iniciar com o Windows", "A ilha abre sozinha quando você liga o computador", `<button class="sw" role="switch" aria-checked="${!!auto}" data-auto aria-label="Iniciar com o Windows"></button>`)}
   ${seg("atalho", "Atalho para perguntar", "Abre a ilha pronta para digitar", ATALHOS.map(([v, n]) => [v, n.replace(/ \+ /g, "+")]))}
   ${sl("intervalo", "Atualizar indicadores a cada", "Quanto menor, mais leituras no Redes", 2, 30, 1, FMTS.intervalo)}
+  ${sl("fechaSeg", "Recolher sozinha depois de", "Quanto tempo a ilha fica aberta sem você mexer (com o mouse em cima ela espera)", 2, 15, 1, FMTS.fechaSeg)}
   <div class="grupo">Alertas</div>
   ${sw("alertas", "Alertas na ilha", "Avisa quando o SLA cai abaixo da meta e quando o backlog acima de 15 dias sobe")}`;
 }
@@ -88,7 +90,6 @@ function player() {
   <div class="grupo">Detalhes</div>
   ${lin("Barra de progresso", "Linha do tempo com minuto e segundo", `<button class="sw" role="switch" aria-checked="${cfg.barra}" data-sw="barra" aria-label="Barra de progresso"></button>`, off)}
   ${lin("Banner ao trocar de música", "A ilha abre sozinha mostrando a capa e os controles", `<button class="sw" role="switch" aria-checked="${cfg.banner}" data-sw="banner" aria-label="Banner"></button>`, off)}
-  <div class="${off}">${sl("bannerSeg", "Tempo do banner aberto", "", 4, 20, 1, FMTS.bannerSeg)}</div>
   <div class="${off}">${sl("vizSens", "Sensibilidade do visualizer", "Aumente se as barras ficarem baixas com o volume baixo", 0.5, 3, 0.1, FMTS.vizSens)}</div>
   ${lin("Capa girando na bolinha", "Quando a ilha está minimizada e tem música tocando", `<button class="sw" role="switch" aria-checked="${cfg.capaGira}" data-sw="capaGira" aria-label="Capa girando"></button>`, off)}`;
 }
@@ -106,7 +107,7 @@ function ajuda() {
   const d = (k: string, t: string) => `<div class="lin dica"><kbd>${k}</kbd><div class="tx"><b>${t}</b></div></div>`;
   const at = ATALHOS.find((a) => a[0] === cfg.atalho)?.[1] ?? cfg.atalho;
   return `<div class="grupo">Atalhos</div>
-  ${d("Clique", "Abre a ilha para perguntar")}${d(at, "Abre a ilha de qualquer lugar")}${d("2 cliques", "Vira uma bolinha no canto inferior direito; um clique traz de volta")}${d("Esc", "Recolhe a ilha")}${d("Alt + ←", "Volta para a tela anterior do painel")}
+  ${d("Clique", "Abre a ilha para perguntar")}${d("Rolar para baixo", "Com o mouse no notch, abre a tela inicial")}${d(at, "Abre a ilha de qualquer lugar")}${d("2 cliques", "Vira uma bolinha no canto inferior direito; um clique traz de volta")}${d("Esc", "Recolhe a ilha")}${d("Alt + ←", "Volta para a tela anterior do painel")}
   <div class="grupo">Perguntas que funcionam</div>
   ${["Resumo dos indicadores", "SLA por RM / por supervisor", "Sem movimentação em Contagem", "Backlog acima de 10 dias", "Status do pacote JT…", "O que está tocando? · pausa · próxima", "Me lembra de revisar o backlog em 30 min"].map((t) => `<div class="lin"><div class="tx"><b>“${esc(t)}”</b></div></div>`).join("")}`;
 }

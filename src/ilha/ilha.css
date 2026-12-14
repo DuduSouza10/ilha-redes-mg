@@ -141,7 +141,8 @@ button.hb:hover{background:var(--sf)}
 .capa{display:grid;place-items:center;border-radius:14px;overflow:hidden;flex:none;background:linear-gradient(135deg,#2a2d35,#15171c);color:var(--mu);position:relative;box-shadow:0 6px 18px rgba(0,0,0,.35)}
 .capa img{width:100%;height:100%;object-fit:cover;display:block}
 .capa svg{width:42%;height:42%}
-.capa.mini{border-radius:5px;box-shadow:none}.capa.redonda{border-radius:50%;animation:gira-capa 8s linear infinite}
+.capa.mini{border-radius:5px;box-shadow:none}.capa.redonda{border-radius:50%;animation:gira-capa 8s linear infinite;will-change:transform}
+#isl:not(.com-musica) .capa.redonda{animation-play-state:paused}
 .capa.grande{border-radius:22px;box-shadow:0 20px 50px rgba(0,0,0,.5)}
 @keyframes gira-capa{to{transform:rotate(360deg)}}
 .viz{display:inline-flex;align-items:center;gap:3px;height:30px;flex:none}
@@ -195,19 +196,12 @@ button.cd:hover::after{opacity:1}button.cd:hover{border-color:color-mix(in srgb,
 .viz.grande i{background:linear-gradient(180deg,var(--mc),var(--mc2,var(--mc)))}
 .trilha b{background:var(--mc)}
 .trilha .mp-bol{background:#fff}
-/* linha ondulada embaixo quando tem música */
-.onda{position:absolute;left:12%;right:12%;bottom:3px;width:76%;height:7px;opacity:0;pointer-events:none;transition:opacity .5s;overflow:visible}
-.onda path{stroke:var(--mc);animation:ondula 2.4s linear infinite}
-@keyframes ondula{to{transform:translateX(-30px)}}
-#isl.com-musica[data-s=idle] .onda,#isl.com-musica[data-s=music] .onda,#isl.com-musica[data-s=panel] .onda{opacity:.9}
-#isl.com-musica[data-s=panel] .onda{left:16%;right:16%;width:68%;bottom:6px}
 /* música no notch */
-.nm-mus{display:flex;align-items:center;gap:10px;height:100%;padding:0 12px 6px 9px}
+.nm-mus{display:flex;align-items:center;gap:10px;height:100%;padding:0 12px 0 9px}
 .nm-mus .capa{border-radius:7px}
 .nm-mus .tt{flex:1;min-width:0;line-height:1.15;overflow:hidden;white-space:nowrap}
 .nm-mus .tt b{font-size:12.5px}.nm-mus .tt span{color:var(--mu);font-size:12px}
-.nm-mus .rolando{display:inline-block;padding-right:40px;animation:rola 12s linear infinite}
-@keyframes rola{0%,15%{transform:translateX(0)}100%{transform:translateX(-50%)}}
+.nm-mus .tt{text-overflow:ellipsis}
 /* carinha dormindo */
 .olhos{position:absolute;inset:0;display:none;align-items:center;justify-content:center;gap:12px}
 .olhos i{width:26px;height:12px;border:3.5px solid #7a7f88;border-top:0;border-radius:0 0 14px 14px;animation:respira 3.6s ease-in-out infinite}
@@ -253,3 +247,7 @@ button.cd:hover::after{opacity:1}button.cd:hover{border-color:color-mix(in srgb,
 .pm::-webkit-scrollbar-thumb{background:rgba(255,255,255,.14);border:3px solid transparent;background-clip:padding-box;border-radius:99px}
 .pm::-webkit-scrollbar-thumb:hover{background:var(--acc);background-clip:padding-box}
 @media(max-width:820px){.home{grid-template-columns:1fr}}
+
+.abre-app{display:inline-flex;align-items:center;gap:7px;background:var(--sf2);border-radius:99px;padding:6px 12px 6px 10px;font-size:12px;font-weight:600;transition:background .2s}
+.abre-app:hover{background:color-mix(in srgb,var(--mc) 30%,transparent)}
+.abre-app svg{width:13px;height:13px}

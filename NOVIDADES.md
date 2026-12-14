@@ -1,1 +1,1 @@
-Novo visual de notch colado no topo da tela, música dentro do notch com capa, nome, visualizer e linha ondulada nas cores do álbum, painel com abas no topo e player grande, e uma carinha dormindo quando não tem nada acontecendo.
+Sem a onda embaixo do notch, rolar o mouse para baixo no notch abre a tela inicial, a ilha recolhe sozinha depois de 3 segundos sem mexer, botão para abrir o app de onde a música está tocando, disco girando sem travar e o nome da música aparecendo uma vez só.

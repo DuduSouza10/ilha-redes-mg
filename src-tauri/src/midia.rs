@@ -162,6 +162,106 @@ mod win {
     }
 }
 
+/// traz para a frente a janela de onde a música está tocando (Spotify, a aba do navegador…)
+#[cfg(windows)]
+mod janela {
+    use windows::core::{BOOL, PWSTR};
+    use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM};
+    use windows::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION};
+    use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, SetForegroundWindow, ShowWindow, SW_RESTORE};
+
+    struct Busca {
+        titulo: String,
+        exe: String,
+        achado: Option<(i32, HWND)>,
+    }
+
+    fn exe_de(pid: u32) -> String {
+        unsafe {
+            let Ok(h) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else { return String::new() };
+            let mut buf = [0u16; 520];
+            let mut n = buf.len() as u32;
+            let r = QueryFullProcessImageNameW(h, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut n);
+            let _ = CloseHandle(h);
+            if r.is_ok() { String::from_utf16_lossy(&buf[..n as usize]) } else { String::new() }
+        }
+    }
+
+    unsafe extern "system" fn cada(h: HWND, lp: LPARAM) -> BOOL {
+        let b = unsafe { &mut *(lp.0 as *mut Busca) };
+        if !unsafe { IsWindowVisible(h) }.as_bool() {
+            return BOOL(1);
+        }
+        let mut buf = [0u16; 512];
+        let n = unsafe { GetWindowTextW(h, &mut buf) };
+        if n <= 0 {
+            return BOOL(1);
+        }
+        let titulo = String::from_utf16_lossy(&buf[..n as usize]).to_lowercase();
+        let mut pid = 0u32;
+        unsafe { GetWindowThreadProcessId(h, Some(&mut pid)) };
+        let exe = exe_de(pid).to_lowercase();
+        let mut pontos = 0;
+        if !b.titulo.is_empty() && titulo.contains(&b.titulo) {
+            pontos += 2;
+        }
+        if !b.exe.is_empty() && exe.contains(&b.exe) {
+            pontos += 1;
+        }
+        if pontos > 0 && b.achado.map_or(true, |(p, _)| pontos > p) {
+            b.achado = Some((pontos, h));
+        }
+        BOOL(1)
+    }
+
+    pub fn abrir(app: &str, titulo: &str) -> Result<(), String> {
+        let a = app.to_lowercase();
+        let exe: String = if a.contains("spotify") {
+            "spotify".into()
+        } else if a.contains("msedge") || a.contains("edge") {
+            "msedge".into()
+        } else if a.contains("chrome") {
+            "chrome".into()
+        } else if a.contains("firefox") {
+            "firefox".into()
+        } else if a.contains("brave") {
+            "brave".into()
+        } else if a.contains("opera") {
+            "opera".into()
+        } else if a.contains("deezer") {
+            "deezer".into()
+        } else {
+            a.trim_end_matches(".exe").rsplit(['!', '\\']).next().unwrap_or("").to_string()
+        };
+        let mut b = Busca { titulo: titulo.to_lowercase(), exe, achado: None };
+        unsafe {
+            let _ = EnumWindows(Some(cada), LPARAM(&mut b as *mut Busca as isize));
+        }
+        if let Some((_, h)) = b.achado {
+            unsafe {
+                if IsIconic(h).as_bool() {
+                    let _ = ShowWindow(h, SW_RESTORE);
+                }
+                let _ = SetForegroundWindow(h);
+            }
+            return Ok(());
+        }
+        // não achou a janela: tenta abrir o app pelo identificador que o Windows deu
+        std::process::Command::new("explorer.exe")
+            .arg(format!("shell:AppsFolder\\{}", app))
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+}
+
+#[cfg(windows)]
+pub use janela::abrir;
+#[cfg(not(windows))]
+pub fn abrir(_app: &str, _titulo: &str) -> Result<(), String> {
+    Err("Só funciona no Windows.".into())
+}
+
 #[cfg(windows)]
 pub use win::{controle, iniciar};
 

@@ -141,7 +141,7 @@ function area(alvoR?: { x: number; y: number; ww: number; hh: number }) {
 isl.addEventListener("transitionend", (e) => { if (e.target === isl) { clearTimeout(areaT); areaT = window.setTimeout(() => area(), 30); } });
 
 function go(s: string, view?: string) {
-  S = s; clearTimeout(autoT); isl.dataset.s = s;
+  S = s; clearTimeout(autoT); fechaMs = 0; isl.dataset.s = s;
   if (s !== "alert") isl.classList.remove("bad");
   const k = k_(), t = alvo(s);
   isl.style.left = t.x / k + "px"; isl.style.top = t.y / k + "px";
@@ -162,8 +162,13 @@ function go(s: string, view?: string) {
   if (s === "panel") win.setFocus();
 }
 function dyn(s: string, html: string) { slot ^= 1; const el = isl.querySelector(`[data-v=d${slot}]`)!; el.innerHTML = html; go(s, "d" + slot); }
-function later(ms: number) { autoT = window.setTimeout(() => (isl.matches(":hover") ? later(1500) : go(repouso())), ms); }
-function say(m: string, ms = 4200) { log.push(["mx", m]); $("#rp").textContent = m; go("reply"); later(ms); }
+/* recolhe sozinha depois de alguns segundos sem mexer; com o mouse em cima ela espera, e conta de novo quando o mouse sai */
+let fechaMs = 0;
+const segs = () => Math.max(2, Number(cfg.fechaSeg) || 3) * 1000;
+function later(ms: number) { fechaMs = ms; clearTimeout(autoT); autoT = window.setTimeout(() => { if (!isl.matches(":hover")) go(repouso()); }, ms); }
+const auto = (vezes = 1) => later(segs() * vezes);
+isl.addEventListener("mouseleave", () => { if (fechaMs && S !== repouso() && S !== "panel" && S !== "listen") later(fechaMs); });
+function say(m: string, vezes = 1) { log.push(["mx", m]); $("#rp").textContent = m; go("reply"); auto(vezes); }
 function recolher() { rid++; go(repouso()); }
 
 /* ---------- efeitos ---------- */
@@ -223,6 +228,7 @@ function nomeApp(a: string) {
   return a.replace(/\.exe$/i, "").split(/[!\\._]/).filter(Boolean).pop() || "Player";
 }
 const viz = (n: number, cls = "") => `<span class="viz ${cls}">${"<i></i>".repeat(n)}</span>`;
+const botaoApp = () => (mid ? `<button class="abre-app" data-act="abrir-app" title="Abrir de onde está tocando">${IC.exp}Abrir no ${esc(nomeApp(mid.app))}</button>` : "");
 const capaHtml = (tam: number, cls = "") => `<span class="capa ${cls}" style="width:${tam}px;height:${tam}px">${capaAtual ? `<img src="${capaAtual}" alt="">` : IC.music}</span>`;
 function musicCard() {
   if (!temMusica()) return say("Nada tocando agora.");
@@ -230,7 +236,7 @@ function musicCard() {
   dyn("music", `<div class="mpl">
   <div class="row" style="gap:14px;align-items:flex-start">${capaHtml(78, "st")}
    <div class="st" style="--d:1;flex:1;padding-top:2px"><small class="mu row" style="gap:6px">${IC.music.replace("<svg", '<svg width="12" height="12"')}${esc(nomeApp(m.app))}</small><b class="mp-tit ell" style="display:block;font-size:16px;margin-top:3px">${esc(m.titulo)}</b><span class="mp-art mu ell" style="display:block">${esc(m.artista)}</span></div>
-   ${viz(5, "st mini")}
+   <span class="st" style="--d:1;display:flex;flex-direction:column;align-items:flex-end;gap:10px">${viz(5, "mini")}<button class="ib" data-act="abrir-app" title="Abrir no ${esc(nomeApp(m.app))}">${IC.exp}</button></span>
   </div>
   <div class="st" style="--d:2;margin-top:12px"><div class="trilha"><b class="mp-bar"></b><i class="mp-bol"></i></div><div class="row sb mu" style="font-size:11px;margin-top:4px"><span class="mp-t">0:00</span><span class="mp-d">${mmss(m.dur)}</span></div></div>
   <div class="row st" style="--d:3;justify-content:center;gap:18px;margin-top:2px">
@@ -240,7 +246,7 @@ function musicCard() {
   </div>
  </div>`);
   tickMusica();
-  later(Math.max(4, Number(cfg.bannerSeg) || 9) * 1000);
+  auto();
 }
 function tickMusica() {
   if (!mid) return;
@@ -316,8 +322,8 @@ function idle(reset?: boolean) {
   (v.querySelector(".acorda") as HTMLElement).style.display = tocando ? "none" : "";
   if (tocando) {
     const txt = `<b>${esc(mid!.titulo)}</b>${mid!.artista ? ` <span>· ${esc(mid!.artista)}</span>` : ""}`;
-    const longo = (mid!.titulo + mid!.artista).length > 34;
-    nm.innerHTML = `${capaHtml(24, "mini")}<span class="tt">${longo ? `<span class="rolando">${txt}</span><span class="rolando">${txt}</span>` : txt}</span>${viz(6, "mini")}`;
+    const key = mid!.titulo + "|" + mid!.artista + "|" + capaAtual.length;
+    if (nm.dataset.k !== key) { nm.dataset.k = key; nm.innerHTML = `${capaHtml(24, "mini")}<span class="tt ell">${txt}</span>${viz(6, "mini")}`; }
     return;
   }
   const quer = (x: string) => (cfg.parada ?? ["hora", "sla", "backlog", "semmov"]).includes(x);
@@ -339,9 +345,13 @@ setInterval(() => {
 }, 10000);
 isl.addEventListener("mouseenter", acordar);
 addEventListener("keydown", acordar);
+let bolKey = "";
 function bolha() {
   const s = ind("sla"), v = s ? total(s) : null;
-  const tocando = temMusica() && mid!.tocando;
+  const tocando = temMusica() && !!mid?.titulo;
+  const key = tocando ? "m" + capaAtual.length + capaAtual.slice(-32) : "s" + (v == null ? "" : v.toFixed(1)) + (s?.meta ?? "");
+  if (key === bolKey) return;
+  bolKey = key;
   $("#bol").innerHTML = tocando ? `${capaHtml(40, "redonda")}` : s ? `${anel(v, s.meta, 46, baixo(s, v) ? "var(--red)" : "var(--acc)", 5)}<span class="bol-v">${v == null ? "—" : Math.round(v)}</span>` : `<span class="dot" style="width:12px;height:12px"></span>`;
 }
 
@@ -387,7 +397,7 @@ function indCard(k: Chave, g: "rm" | "sup" | null, base: string | null) {
   <div class="row sb st" style="--d:8;margin-top:8px"><small class="mu">${esc(ha(I.atualizado) || I.periodo)}</small><button class="btn" data-go="panel" data-tab="ind" data-ind="${k}" ${base ? `data-dd="${esc(base)}"` : ""}>Detalhar</button></div>
  </div>`);
   log.push(["mx", `${I.nome}${base ? " em " + base : ""}: ${fmt(I, val)}.`]);
-  later(10000);
+  auto();
 }
 function sumCard() {
   const L = inds(); if (!L.length) return say(foto ? "Nenhum indicador disponível para o seu cargo." : "Ainda estou carregando os indicadores…");
@@ -397,7 +407,7 @@ function sumCard() {
   <div class="row sb st" style="--d:7;margin-top:10px"><small class="mu">Toque num indicador para ver o detalhe</small><button class="bt2" data-go="panel" data-tab="ind">Abrir painel</button></div>
  </div>`);
   log.push(["mx", "Resumo dos indicadores da regional."]);
-  later(10000);
+  auto();
 }
 function faixaCard(k: Chave, n: number) {
   const I = ind(k); if (!I || !I.faixas) return semAcesso(k);
@@ -416,13 +426,13 @@ function faixaCard(k: Chave, n: number) {
   <div class="st" style="--d:4">${worst.map((w, i) => `<div class="lr st" style="--d:${5 + i}"><span class="ell">${esc(w.n)}</span><span class="mb"><b style="width:${((w.v ?? 0) / Math.max(1, worst[0].v ?? 1)) * 100}%;background:${cor(Math.max(from, tot.length - 2))}"></b></span><b>${FMT.int(w.v)}</b></div>`).join("")}</div>
  </div>`);
   log.push(["mx", `${I.nome}${n ? " acima de " + n + " dias" : ""}: ${FMT.int(sel)}.`]);
-  later(10000);
+  auto();
 }
 const COR_SIT: Record<string, string> = { "Entregue": "#b8f34a", "Em rota de entrega": "#4de8ff", "Em trânsito": "#ffd166", "Retido na base": "#ff9f43", "Problemático": "#ff5a4e", "Devolução": "#b18cff", "Não encontrado": "#8d93a0" };
 function pkgCard(id: string) {
   if (!perfil || !pode(perfil, "rastreio")) return say("Seu cargo no Redes não tem acesso ao Status do Pacote.");
   const r = foto?.rastreio?.find((x) => x.pedido.toUpperCase() === id.toUpperCase());
-  if (!r) { log.push(["mx", `O pacote ${id} não está nas suas consultas.`]); return say(`${id} não está nas suas consultas. Consulte primeiro no site do Redes.`, 6000); }
+  if (!r) { log.push(["mx", `O pacote ${id} não está nas suas consultas.`]); return say(`${id} não está nas suas consultas. Consulte primeiro no site do Redes.`, 2); }
   const sit = situacaoDe(r), c = COR_SIT[sit] ?? "#ffd166";
   const ev = (r.linhas ?? []).slice(0, 4);
   dyn("pkg", `<div style="padding:14px 16px">
@@ -432,7 +442,7 @@ function pkgCard(id: string) {
   <div class="tl st" style="--d:3">${ev.map((e) => `<div class="row sb"><span class="ell">${esc([e.operacao, e.base].filter(Boolean).join(" · "))}</span><small class="mu" style="flex:none">${esc(e.quando ? new Date(e.quando).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "")}</small></div>`).join("") || '<div class="mu">Sem histórico salvo.</div>'}</div>
  </div>`);
   log.push(["mx", `Pacote ${r.pedido}: ${sit}.`]);
-  later(10000);
+  auto();
 }
 function alertCard(t: string, s: string, verde = false, k?: Chave, base?: string) {
   dyn("alert", `<div class="row" style="height:100%;padding:0 14px;gap:12px">
@@ -442,7 +452,7 @@ function alertCard(t: string, s: string, verde = false, k?: Chave, base?: string
  </div>`);
   if (!verde) isl.classList.add("bad");
   log.push(["mx", t + ". " + s]);
-  later(12000);
+  auto(2);
 }
 function updCard() {
   if (!atualizacao) return;
@@ -450,7 +460,7 @@ function updCard() {
   <div class="row st" style="gap:12px"><span class="ico" style="background:var(--acc);width:38px;height:38px;border-radius:12px">${IC.up}</span><div style="flex:1;line-height:1.3"><b>Nova versão ${esc(atualizacao.version)}</b><br><small class="mu ell" style="display:block">${esc(atualizacao.body || "Melhorias e correções")}</small></div><button class="btn" data-act="instalar" id="ubtn">Atualizar</button></div>
   <div class="bar st" style="--d:1;margin-top:10px"><b id="ubar"></b></div>
  </div>`);
-  later(15000);
+  auto(3);
 }
 
 /* ---------- comandos ---------- */
@@ -503,7 +513,7 @@ async function rem(t: string) {
   }
   x = x.trim() || "Lembrete"; x = x[0].toUpperCase() + x.slice(1);
   rems.unshift({ t: x, em, d: false }); salvarRems();
-  say(`Combinado, ${nome()}! Vou te lembrar de "${x}" ${quando(em)}.`, 4500); burst();
+  say(`Combinado, ${nome()}! Vou te lembrar de "${x}" ${quando(em)}.`); burst();
 }
 setInterval(() => {
   const r = rems.find((x) => !x.d && !x.avisado && x.em <= Date.now());
@@ -549,7 +559,7 @@ function vInicio() {
   let esq = "";
   if (temMusica()) {
     const m = mid!;
-    esq = `<div class="cd pc">${capaAtual ? `<img class="pc-bg" src="${capaAtual}" alt="">` : ""}<div class="pc-c">${capaHtml(150, "grande")}<b class="ell pc-t">${esc(m.titulo)}</b><span class="mu ell">${esc(m.artista || nomeApp(m.app))}</span><div class="trilha" style="width:100%;margin-top:14px"><b class="mp-bar"></b><i class="mp-bol"></i></div><div class="pc-ctl"><span class="mp-t mu">0:00</span><span class="row" style="gap:16px"><button class="mbt" data-mid="anterior" aria-label="Voltar">${IC.prev}</button><button class="mbt grande mp-pp" data-mid="tocar" aria-label="Tocar ou pausar">${m.tocando ? IC.pause : IC.play}</button><button class="mbt" data-mid="proxima" aria-label="Avançar">${IC.next}</button></span><span class="mp-d mu">${mmss(m.dur)}</span></div></div></div>`;
+    esq = `<div class="cd pc">${capaAtual ? `<img class="pc-bg" src="${capaAtual}" alt="">` : ""}<div class="pc-c">${capaHtml(150, "grande")}<b class="ell pc-t">${esc(m.titulo)}</b><span class="mu ell">${esc(m.artista || nomeApp(m.app))}</span><span style="margin-top:8px">${botaoApp()}</span><div class="trilha" style="width:100%;margin-top:14px"><b class="mp-bar"></b><i class="mp-bol"></i></div><div class="pc-ctl"><span class="mp-t mu">0:00</span><span class="row" style="gap:16px"><button class="mbt" data-mid="anterior" aria-label="Voltar">${IC.prev}</button><button class="mbt grande mp-pp" data-mid="tocar" aria-label="Tocar ou pausar">${m.tocando ? IC.pause : IC.play}</button><button class="mbt" data-mid="proxima" aria-label="Avançar">${IC.next}</button></span><span class="mp-d mu">${mmss(m.dur)}</span></div></div></div>`;
   } else {
     const hero = L.find((i) => i.key === "sla") ?? L[0];
     if (hero) {
@@ -573,7 +583,7 @@ function vMusica() {
   if (!cfg.player) return `<h2>Música</h2><div class="vazio">O player está desligado. Ligue na aba Conta.</div>`;
   if (!temMusica()) return `<h2>Música</h2><div class="vazio">Nada tocando agora. Dê play no Spotify, no YouTube ou em qualquer player e ele aparece aqui.</div>`;
   const m = mid!;
-  return `<div class="player">${capaHtml(190, "grande")}<div class="pl-info"><small class="mu row" style="gap:6px">${IC.music.replace("<svg", '<svg width="12" height="12"')}Tocando no ${esc(nomeApp(m.app))}</small><h2 style="font-size:28px;margin:6px 0 2px" class="ell">${esc(m.titulo)}</h2><p class="mu" style="margin:0 0 16px">${esc(m.artista)}</p>${viz(36, "grande")}<div class="trilha" style="margin-top:16px"><b class="mp-bar"></b><i class="mp-bol"></i></div><div class="row sb mu" style="font-size:12px;margin-top:5px"><span class="mp-t">0:00</span><span class="mp-d">${mmss(m.dur)}</span></div><div class="row" style="justify-content:center;gap:22px;margin-top:8px"><button class="mbt" data-mid="anterior" aria-label="Voltar">${IC.prev}</button><button class="mbt grande mp-pp" data-mid="tocar" aria-label="Tocar ou pausar">${m.tocando ? IC.pause : IC.play}</button><button class="mbt" data-mid="proxima" aria-label="Avançar">${IC.next}</button></div></div></div>`;
+  return `<div class="player">${capaHtml(190, "grande")}<div class="pl-info"><small class="mu row" style="gap:6px">${IC.music.replace("<svg", '<svg width="12" height="12"')}Tocando no ${esc(nomeApp(m.app))}</small><h2 style="font-size:28px;margin:6px 0 2px" class="ell">${esc(m.titulo)}</h2><p class="mu" style="margin:0 0 16px">${esc(m.artista)}</p>${viz(36, "grande")}<div class="trilha" style="margin-top:16px"><b class="mp-bar"></b><i class="mp-bol"></i></div><div class="row sb mu" style="font-size:12px;margin-top:5px"><span class="mp-t">0:00</span><span class="mp-d">${mmss(m.dur)}</span></div><div class="row" style="justify-content:center;gap:22px;margin-top:8px"><button class="mbt" data-mid="anterior" aria-label="Voltar">${IC.prev}</button><button class="mbt grande mp-pp" data-mid="tocar" aria-label="Tocar ou pausar">${m.tocando ? IC.pause : IC.play}</button><button class="mbt" data-mid="proxima" aria-label="Avançar">${IC.next}</button></div><div class="row" style="justify-content:center;margin-top:14px">${botaoApp()}</div></div></div>`;
 }
 function rowsFor() {
   const I = ind(pi)!;
@@ -702,6 +712,7 @@ async function acao(a: string, el: HTMLElement) {
   if (a === "pkcopy") copiar(((foto?.rastreio ?? []) as Rastreio[]).map((r) => r.pedido).join("\n"), el);
   if (a === "ddsay") { const b = dd; rid++; indCard(pi, null, b); }
   if (a === "bolha") virarBolha(true);
+  if (a === "abrir-app" && mid) { invoke("midia_abrir", { app: mid.app, titulo: mid.titulo }).catch(() => say("Não achei a janela de onde está tocando.")); recolher(); }
   if (a === "reset") { cfg = { ...PADRAO, ativos: cfg.ativos, atalho: cfg.atalho, apelido: cfg.apelido, configurado: true }; gravarCfg(cfg); applyCfg(); go("panel"); }
   if (a === "autostart") { try { autoOn ? await disable() : await enable(); autoOn = await isEnabled(); } catch { /* sem permissão */ } repm(); }
   if (a === "alertas") { cfg.alertas = !cfg.alertas; gravarCfg(cfg); repm(); }
@@ -726,6 +737,12 @@ isl.addEventListener("dblclick", (e) => {
   if ((e.target as HTMLElement).closest("input,button,select,.pm")) return;
   if (S === "idle" || S === "listen" || S === "reply") { clearTimeout(cliqueT); virarBolha(true); }
 });
+/* rolar a bolinha do mouse para baixo em cima do notch abre a tela inicial */
+isl.addEventListener("wheel", (e) => {
+  if (S === "panel" || e.deltaY <= 0) return;
+  e.preventDefault(); clearTimeout(cliqueT); acordar();
+  rid++; tab = "inicio"; dd = null; go("panel");
+}, { passive: false });
 isl.addEventListener("submit", (e) => {
   e.preventDefault();
   const f = e.target as HTMLElement;
@@ -814,7 +831,7 @@ async function iniciar() {
   atualizar();
   if (!iniciado) {
     iniciado = true;
-    setTimeout(() => { if (S === repouso()) say(`${saudacao()}, ${nome()}!`, 3200); }, 900);
+    setTimeout(() => { if (S === repouso()) say(`${saudacao()}, ${nome()}!`); }, 900);
     setTimeout(() => verificarVersao(false), 8000);
     setInterval(() => verificarVersao(false), 4 * 3600000);
   }
