@@ -1,1 +1,1 @@
-Primeira versão: ilha no topo da tela com SLA atual, sem movimentação, entregas, backlog e coletas do Redes MG, painel com rankings por base, RM e supervisor, status do pacote, lembretes e atualização automática.
+Corrige a tela de configuração que abria em branco no Windows e traz um instalador com a cara da Ilha: imagens, textos em português e atalho no menu Iniciar.

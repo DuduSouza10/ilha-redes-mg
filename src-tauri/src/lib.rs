@@ -27,9 +27,11 @@ fn sessao_apagar() {
     }
 }
 
-/// abre (ou traz para frente) a janela de configuração
+/// abre (ou traz para frente) a janela de configuração.
+/// Precisa ser async: no Windows, criar uma janela dentro de um comando síncrono trava o
+/// WebView2 e a janela fica branca.
 #[tauri::command]
-fn abrir_setup(app: AppHandle) -> Result<(), String> {
+async fn abrir_setup(app: AppHandle) -> Result<(), String> {
     if let Some(w) = app.get_webview_window("setup") {
         let _ = w.show();
         let _ = w.set_focus();
@@ -39,6 +41,8 @@ fn abrir_setup(app: AppHandle) -> Result<(), String> {
         .title("Ilha Redes MG — configuração")
         .inner_size(900.0, 640.0)
         .min_inner_size(760.0, 580.0)
+        .background_color(tauri::window::Color(12, 13, 16, 255))
+        .theme(Some(tauri::Theme::Dark))
         .center()
         .build()
         .map_err(|e| e.to_string())?;
