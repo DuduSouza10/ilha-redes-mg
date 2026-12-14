@@ -129,7 +129,7 @@ mod win {
                         }
                     };
                     tocando = info.tocando;
-                    let _ = app.emit_to("ilha", "midia", info);
+                    let _ = app.emit("midia", info);
                 }
                 // o aparelho de som pode mudar (fone, caixa): refaz o medidor de tempos em tempos
                 if m.is_none() || ult_medidor.elapsed() >= Duration::from_secs(15) {
@@ -139,7 +139,7 @@ mod win {
                 if tocando {
                     if let Some(med) = &m {
                         let pico = unsafe { med.GetPeakValue() }.unwrap_or(0.0);
-                        let _ = app.emit_to("ilha", "nivel", pico);
+                        let _ = app.emit("nivel", pico);
                     }
                     std::thread::sleep(Duration::from_millis(45));
                 } else {

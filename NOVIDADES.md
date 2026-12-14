@@ -1,1 +1,1 @@
-SLA atual protegido contra leituras incompletas: se a última atualização do Redes vier com poucas bases (alguém com acesso limitado no JMS), a ilha mostra a última leitura completa do dia e avisa.
+Visual novo: ilha discreta com carinha, painel inicial compacto (SLA, música, atalhos e caixa para pedir), tela completa com menu lateral, conversa que responde dentro do painel e escolha de monitor (ou uma ilha em cada monitor).

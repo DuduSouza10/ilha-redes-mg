@@ -1,5 +1,6 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { emitTo } from "@tauri-apps/api/event";
+import { emit, emitTo } from "@tauri-apps/api/event";
+import { availableMonitors, primaryMonitor, type Monitor } from "@tauri-apps/api/window";
 import { getVersion } from "@tauri-apps/api/app";
 import { enable, disable, isEnabled } from "@tauri-apps/plugin-autostart";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -28,11 +29,12 @@ const PARADA: [string, string][] = [["hora", "Relógio"], ["sla", "SLA"], ["back
 
 let cfg: Cfg = lerCfg();
 let sec = "geral", perfil: Perfil | null = null, auto: boolean | null = null, versao = "";
+let mons: Monitor[] = [], primNome = "";
 
 async function salvar(recarregar = false) {
   gravarCfg(cfg);
   document.documentElement.style.setProperty("--acc", cfg.acc);
-  try { await emitTo("ilha", "cfg", { recarregar }); } catch { /* ilha fechada */ }
+  try { await emit("cfg", { recarregar }); } catch { /* ilha fechada */ }
 }
 
 /* ---------- peças das linhas ---------- */
@@ -69,6 +71,8 @@ function aparencia() {
   ${seg("look", "Estilo", "", (Object.keys(LOOKS) as Cfg["look"][]).map((k) => [k, LOOKS[k]]))}
   ${lin("Cor de destaque", "Usada nos detalhes, gráficos e no visualizer", `<span class="cores">${ACC.map((c) => `<button class="${cfg.acc === c ? "on" : ""}" data-cor="${c}" style="background:${c}" aria-label="Cor ${c}"></button>`).join("")}</span>`)}
   ${sl("escala", "Tamanho", "Do compacto ao grande", 0.8, 1.3, 0.05, FMTS.escala)}
+  <div class="grupo">Monitor</div>
+  ${seg("monitor", "Abrir em", mons.length > 1 ? "Escolha a tela da ilha, ou abra uma em cada monitor" : "Só um monitor conectado agora", [["principal", "Principal"], ...mons.map((m, i): [string, string] => [String(i), `Monitor ${i + 1}${m.name === primNome ? " ★" : ""}`]), ...(mons.length > 1 ? [["todos", "Todos"] as [string, string]] : [])])}
   <div class="grupo">Posição e movimento</div>
   ${seg("pos", "Posição na tela", "Dois cliques na ilha a transformam numa bolinha no canto", [["center", "Centro"], ["left", "Esquerda"], ["right", "Direita"], ["bottom", "Embaixo"]])}
   ${seg("ease", "Animação", "", [["suave", "Suave"], ["elastica", "Elástica"], ["rapida", "Rápida"]])}`;
@@ -155,7 +159,7 @@ addEventListener("keydown", (e) => { if (e.key === "Escape") getCurrentWindow().
   document.documentElement.style.setProperty("--acc", cfg.acc);
   const hash = location.hash.slice(1); if (TELAS[hash]) sec = hash;
   render();
-  const [p, a, v] = await Promise.all([eu().catch(() => null), isEnabled().catch(() => false), getVersion().catch(() => "")]);
-  perfil = p && p !== "offline" ? p : null; auto = a; versao = v;
+  const [p, a, v, ms, pm] = await Promise.all([eu().catch(() => null), isEnabled().catch(() => false), getVersion().catch(() => ""), availableMonitors().catch(() => [] as Monitor[]), primaryMonitor().catch(() => null)]);
+  perfil = p && p !== "offline" ? p : null; auto = a; versao = v; mons = ms; primNome = pm?.name ?? "";
   render();
 })();

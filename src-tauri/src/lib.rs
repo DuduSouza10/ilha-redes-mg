@@ -5,6 +5,7 @@ use tauri::{
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder,
 };
+use std::collections::HashMap;
 use std::sync::Mutex;
 
 /* A sessão do Redes fica no Gerenciador de Credenciais do Windows, nunca em arquivo. */
@@ -54,32 +55,76 @@ async fn abrir_setup(app: AppHandle) -> Result<(), String> {
 
 /// Área da ilha dentro da janela (px lógicos). A janela cobre a tela toda e é transparente;
 /// fora dessa área os cliques passam direto para o que estiver embaixo.
-struct Area(Mutex<[f64; 4]>);
+/// Uma área por janela de ilha (há uma por monitor quando a ilha abre em todos).
+struct Area(Mutex<HashMap<String, [f64; 4]>>);
 
 #[tauri::command]
-fn ilha_area(area: State<Area>, x: f64, y: f64, w: f64, h: f64) {
+fn ilha_area(window: tauri::Window, area: State<Area>, x: f64, y: f64, w: f64, h: f64) {
     if let Ok(mut a) = area.0.lock() {
-        *a = [x, y, w, h];
+        a.insert(window.label().to_string(), [x, y, w, h]);
+    }
+}
+
+/// cria (ou reposiciona) uma ilha extra cobrindo a área de trabalho de outro monitor
+#[tauri::command]
+async fn ilha_extra(app: AppHandle, rotulo: String, x: f64, y: f64, w: f64, h: f64) -> Result<(), String> {
+    if !rotulo.starts_with("ilha-") {
+        return Err("rótulo inválido".into());
+    }
+    if let Some(j) = app.get_webview_window(&rotulo) {
+        let _ = j.set_position(tauri::LogicalPosition::new(x, y));
+        let _ = j.set_size(tauri::LogicalSize::new(w, h));
+        let _ = j.show();
+        return Ok(());
+    }
+    WebviewWindowBuilder::new(&app, &rotulo, WebviewUrl::App("index.html".into()))
+        .title("Ilha Redes MG")
+        .transparent(true)
+        .decorations(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .resizable(false)
+        .shadow(false)
+        .focused(false)
+        .position(x, y)
+        .inner_size(w, h)
+        .build()
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// fecha as ilhas extras que não estão na lista
+#[tauri::command]
+fn ilha_extras_fechar(app: AppHandle, manter: Vec<String>) {
+    for (rotulo, j) in app.webview_windows() {
+        if rotulo.starts_with("ilha-") && !manter.contains(&rotulo) {
+            let _ = j.destroy();
+        }
     }
 }
 
 /// liga e desliga a passagem de cliques conforme o mouse entra e sai da ilha
 fn vigiar_mouse(app: AppHandle) {
     std::thread::spawn(move || {
-        let mut dentro_antes: Option<bool> = None;
+        let mut antes: HashMap<String, bool> = HashMap::new();
         loop {
             std::thread::sleep(std::time::Duration::from_millis(35));
-            let Some(w) = app.get_webview_window("ilha") else { continue };
-            if !w.is_visible().unwrap_or(false) {
-                continue;
-            }
-            let (Ok(c), Ok(p), Ok(s)) = (app.cursor_position(), w.outer_position(), w.scale_factor()) else { continue };
-            let (x, y) = ((c.x - p.x as f64) / s, (c.y - p.y as f64) / s);
-            let a = app.state::<Area>().0.lock().map(|a| *a).unwrap_or([0.0; 4]);
-            let dentro = x >= a[0] && y >= a[1] && x <= a[0] + a[2] && y <= a[1] + a[3];
-            if dentro_antes != Some(dentro) {
-                let _ = w.set_ignore_cursor_events(!dentro);
-                dentro_antes = Some(dentro);
+            let Ok(c) = app.cursor_position() else { continue };
+            for (rotulo, w) in app.webview_windows() {
+                if rotulo != "ilha" && !rotulo.starts_with("ilha-") {
+                    continue;
+                }
+                if !w.is_visible().unwrap_or(false) {
+                    continue;
+                }
+                let (Ok(p), Ok(s)) = (w.outer_position(), w.scale_factor()) else { continue };
+                let (x, y) = ((c.x - p.x as f64) / s, (c.y - p.y as f64) / s);
+                let a = app.state::<Area>().0.lock().ok().and_then(|a| a.get(&rotulo).copied()).unwrap_or([0.0; 4]);
+                let dentro = x >= a[0] && y >= a[1] && x <= a[0] + a[2] && y <= a[1] + a[3];
+                if antes.get(&rotulo) != Some(&dentro) {
+                    let _ = w.set_ignore_cursor_events(!dentro);
+                    antes.insert(rotulo, dentro);
+                }
             }
         }
     });
@@ -131,7 +176,7 @@ fn avisar(app: &AppHandle, oque: &str) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .manage(Area(Mutex::new([0.0; 4])))
+        .manage(Area(Mutex::new(HashMap::new())))
         // abrir o app de novo só mostra o painel da ilha que já está aberta
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             avisar(app, "painel");
@@ -144,7 +189,7 @@ pub fn run() {
         ))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![sessao_ler, sessao_salvar, sessao_apagar, abrir_setup, midia_controle, ilha_area, abrir_ajustes, midia_abrir])
+        .invoke_handler(tauri::generate_handler![sessao_ler, sessao_salvar, sessao_apagar, abrir_setup, midia_controle, ilha_area, abrir_ajustes, midia_abrir, ilha_extra, ilha_extras_fechar])
         .setup(|app| {
             let painel = MenuItem::with_id(app, "painel", "Abrir painel", true, None::<&str>)?;
             let config = MenuItem::with_id(app, "config", "Configurações", true, None::<&str>)?;

@@ -37,13 +37,15 @@ export type Cfg = {
   dormir: boolean;
   /** visualizer e detalhes com as cores da capa do álbum */
   corAlbum: boolean;
+  /** em qual monitor a ilha abre: "principal", o número do monitor ("0", "1"…) ou "todos" */
+  monitor: string;
 };
 
 export const PADRAO: Cfg = {
-  look: "grafite", acc: "#b8f34a", size: "n", pos: "center", ease: "elastica",
+  look: "grafite", acc: "#f5a524", size: "n", pos: "center", ease: "elastica",
   ativos: ["sla", "semmov", "entregas", "backlog", "coletas"],
   atalho: "CommandOrControl+Shift+Space", alertas: true, intervalo: 5, configurado: false, apelido: "", player: true,
-  escala: 1, vizSens: 1, barra: true, banner: true, bannerSeg: 9, fechaSeg: 3, capaGira: true, parada: ["hora", "sla", "backlog", "semmov"], forma: "notch", dormir: true, corAlbum: true,
+  escala: 1, vizSens: 1, barra: true, banner: true, bannerSeg: 9, fechaSeg: 3, capaGira: true, parada: ["hora", "sla", "backlog", "semmov"], forma: "notch", dormir: true, corAlbum: true, monitor: "principal",
 };
 
 const CHAVE = "ilha-cfg";
@@ -53,7 +55,7 @@ export function lerCfg(): Cfg {
 export function gravarCfg(c: Cfg) { try { localStorage.setItem(CHAVE, JSON.stringify(c)); } catch { /* sem espaço */ } }
 
 export const LOOKS: Record<Cfg["look"], string> = { grafite: "Grafite", vidro: "Vidro", neon: "Neon", aurora: "Aurora", claro: "Claro" };
-export const ACC = ["#b8f34a", "#4de8ff", "#ff9f43", "#ff6bb5", "#b18cff", "#f2f2f2"];
+export const ACC = ["#f5a524", "#b8f34a", "#4de8ff", "#ff6bb5", "#b18cff", "#f2f2f2"];
 export const EASE: Record<Cfg["ease"], [string, string]> = {
   suave: ["cubic-bezier(.4,0,.2,1)", ".5s"], elastica: ["cubic-bezier(.3,1.45,.4,1)", ".65s"], rapida: ["cubic-bezier(.2,.9,.3,1)", ".3s"],
 };

@@ -1,4 +1,4 @@
-import { getCurrentWindow, currentMonitor, LogicalSize, LogicalPosition } from "@tauri-apps/api/window";
+import { getCurrentWindow, currentMonitor, availableMonitors, primaryMonitor, LogicalSize, LogicalPosition, type Monitor } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
 import { getVersion } from "@tauri-apps/api/app";
@@ -20,6 +20,8 @@ import { lerCfg, gravarCfg, PADRAO, LOOKS, ACC, EASE, ZOOM, CORES, SITE, type Cf
 const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector(s) as T;
 const isl = $("#isl");
 const win = getCurrentWindow();
+/** ilhas extras (uma por monitor a mais, no modo "todos") só mostram; alertas, lembretes e atualizações ficam com a principal */
+const secundaria = win.label !== "ilha";
 const RM_ = matchMedia("(prefers-reduced-motion: reduce)");
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
@@ -101,14 +103,39 @@ function applyCfg() {
   CORES.sla = cfg.acc;
 }
 
-/** deixa a janela do tamanho da área de trabalho (sem a barra de tarefas) */
-async function cobrirTela() {
-  const mon = await currentMonitor();
-  if (!mon) return;
+/** área de trabalho (sem a barra de tarefas) de um monitor, em px lógicos */
+function areaDe(mon: Monitor) {
   const s = mon.scaleFactor, wa = (mon as any).workArea ?? { position: mon.position, size: mon.size };
-  await win.setPosition(new LogicalPosition(wa.position.x / s, wa.position.y / s));
-  await win.setSize(new LogicalSize(wa.size.width / s, wa.size.height / s));
+  return { x: wa.position.x / s, y: wa.position.y / s, w: wa.size.width / s, h: wa.size.height / s };
 }
+let monsChave = "";
+/** põe a janela no monitor escolhido e, no modo "todos", abre uma ilha extra em cada outro monitor */
+async function cobrirTela() {
+  let mon: Monitor | null;
+  const mons = await availableMonitors().catch(() => [] as Monitor[]);
+  if (secundaria) mon = await currentMonitor();
+  else {
+    const prim = (await primaryMonitor().catch(() => null)) ?? mons[0] ?? null;
+    mon = /^\d+$/.test(cfg.monitor) ? mons[+cfg.monitor] ?? prim : prim;
+  }
+  if (!mon) return;
+  const a = areaDe(mon);
+  await win.setPosition(new LogicalPosition(a.x, a.y));
+  await win.setSize(new LogicalSize(a.w, a.h));
+  if (secundaria) return;
+  const outros = cfg.monitor === "todos" ? mons.filter((m) => m.name !== mon!.name || m.position.x !== mon!.position.x) : [];
+  const rotulos = outros.map((_, i) => `ilha-${i + 1}`);
+  await Promise.all(outros.map((m, i) => { const b = areaDe(m); return invoke("ilha_extra", { rotulo: rotulos[i], x: b.x, y: b.y, w: b.w, h: b.h }).catch(() => {}); }));
+  await invoke("ilha_extras_fechar", { manter: rotulos }).catch(() => {});
+  monsChave = mons.map((m) => `${m.name}${m.position.x},${m.position.y},${m.size.width}`).join("|");
+}
+/* monitor ligado ou desligado: refaz as ilhas */
+setInterval(async () => {
+  if (secundaria || !perfil) return;
+  const mons = await availableMonitors().catch(() => [] as Monitor[]);
+  const k = mons.map((m) => `${m.name}${m.position.x},${m.position.y},${m.size.width}`).join("|");
+  if (monsChave && k !== monsChave) { await cobrirTela(); go(S); }
+}, 8000);
 
 function dims(s: string): [number, number, number] {
   const k = k_(), sw = (innerWidth - 40) / k, sh = (innerHeight - 40) / k;
@@ -117,7 +144,7 @@ function dims(s: string): [number, number, number] {
     listen: [470, 50, 25], think: [280, 50, 25], reply: [490, 50, 25],
     ind: [480, 304, 32], sum: [Math.max(320, inds().length * 118 + 32), 178, 32], fx: [490, 240, 32],
     pkg: [480, 252, 32], alert: [470, 100, 30], upd: [470, 114, 30], music: [470, 192, 34],
-    panel: [1000, Math.min(548, sh), 32],
+    panel: [1040, Math.min(600, sh), 26], home: [660, 322, 30],
   };
   const v = m[s] ?? m.idle;
   return [Math.min(v[0], sw), Math.min(v[1], sh), v[2]];
@@ -141,6 +168,7 @@ function area(alvoR?: { x: number; y: number; ww: number; hh: number }) {
 isl.addEventListener("transitionend", (e) => { if (e.target === isl) { clearTimeout(areaT); areaT = window.setTimeout(() => area(), 30); } });
 
 function go(s: string, view?: string) {
+  if (mudo && s !== "panel") return;
   S = s; clearTimeout(autoT); fechaMs = 0; isl.dataset.s = s;
   if (s !== "alert") isl.classList.remove("bad");
   const k = k_(), t = alvo(s);
@@ -153,22 +181,26 @@ function go(s: string, view?: string) {
   area(t);
   isl.classList.remove("pop"); void isl.offsetWidth; isl.classList.add("pop");
   if (s === "panel") panel();
+  if (s === "home") homeCard();
   if (s === "idle") idle(true);
   if (s === "bolha") bolha();
   const v = view || s;
   document.querySelectorAll<HTMLElement>("#isl .casca>.v").forEach((e) => e.classList.toggle("on", e.dataset.v === v));
   countUp(isl.querySelector(".v.on"));
   if (s === "listen") setTimeout(() => { win.setFocus(); $<HTMLInputElement>("#q").focus(); }, 60);
+  if (s === "home") setTimeout(() => { win.setFocus(); document.querySelector<HTMLInputElement>("#q2")?.focus(); }, 80);
   if (s === "panel") win.setFocus();
 }
-function dyn(s: string, html: string) { slot ^= 1; const el = isl.querySelector(`[data-v=d${slot}]`)!; el.innerHTML = html; go(s, "d" + slot); }
+/* "mudo": respostas aparecem só na conversa do painel, sem a ilha trocar de tela */
+let mudo = false;
+function dyn(s: string, html: string) { if (mudo) return; slot ^= 1; const el = isl.querySelector(`[data-v=d${slot}]`)!; el.innerHTML = html; go(s, "d" + slot); }
 /* recolhe sozinha depois de alguns segundos sem mexer; com o mouse em cima ela espera, e conta de novo quando o mouse sai */
 let fechaMs = 0;
 const segs = () => Math.max(2, Number(cfg.fechaSeg) || 3) * 1000;
-function later(ms: number) { fechaMs = ms; clearTimeout(autoT); autoT = window.setTimeout(() => { if (!isl.matches(":hover")) go(repouso()); }, ms); }
+function later(ms: number) { if (mudo) return; fechaMs = ms; clearTimeout(autoT); autoT = window.setTimeout(() => { if (!isl.matches(":hover")) go(repouso()); }, ms); }
 const auto = (vezes = 1) => later(segs() * vezes);
-isl.addEventListener("mouseleave", () => { if (fechaMs && S !== repouso() && S !== "panel" && S !== "listen") later(fechaMs); });
-function say(m: string, vezes = 1) { log.push(["mx", m]); $("#rp").textContent = m; go("reply"); auto(vezes); }
+isl.addEventListener("mouseleave", () => { if (fechaMs && S !== repouso() && S !== "panel" && S !== "listen" && S !== "home") later(fechaMs); });
+function say(m: string, vezes = 1) { log.push(["mx", m]); if (mudo) return; $("#rp").textContent = m; go("reply"); auto(vezes); }
 function recolher() { rid++; go(repouso()); }
 
 /* ---------- efeitos ---------- */
@@ -313,7 +345,7 @@ requestAnimationFrame(vizLoop);
 function idle(reset?: boolean) {
   const r = $("#idr"); if (reset) live = 0;
   $("#nm").textContent = nome();
-  $(".v[data-v=idle] .dot").classList.toggle("off", !foto);
+  $(".v[data-v=idle] .rosto").classList.toggle("off", !foto);
   const v = $(".casca>.v[data-v=idle]");
   let nm = document.querySelector<HTMLElement>("#nmm");
   if (!nm) { nm = document.createElement("div"); nm.id = "nmm"; nm.className = "nm-mus"; v.appendChild(nm); }
@@ -396,7 +428,8 @@ function indCard(k: Chave, g: "rm" | "sup" | null, base: string | null) {
   <div class="st" style="--d:3;margin-top:8px"><small class="mu">${label}</small>${rows.map(linha).join("") || '<div class="mu" style="font-size:12px;padding:4px 0">Todas as bases estão na meta.</div>'}</div>
   <div class="row sb st" style="--d:8;margin-top:8px"><small class="mu">${esc(ha(I.atualizado) || I.periodo)}</small><button class="btn" data-go="panel" data-tab="ind" data-ind="${k}" ${base ? `data-dd="${esc(base)}"` : ""}>Detalhar</button></div>
  </div>`);
-  log.push(["mx", `${I.nome}${base ? " em " + base : ""}: ${fmt(I, val)}.`]);
+  const det = rows.slice(0, 4).map((r: any) => `${r.n} ${fmt(r.x ?? I, r.v)}`).join(" · ");
+  log.push(["mx", `${I.nome}${base ? " em " + base : g ? (g === "rm" ? " por RM" : " por supervisor") : ""}: ${fmt(I, val)}.${det ? " " + label.replace(/ \(maior → menor\)/, "") + ": " + det + "." : ""}`]);
   auto();
 }
 function sumCard() {
@@ -516,14 +549,48 @@ async function rem(t: string) {
   say(`Combinado, ${nome()}! Vou te lembrar de "${x}" ${quando(em)}.`); burst();
 }
 setInterval(() => {
+  if (secundaria) return;
   const r = rems.find((x) => !x.d && !x.avisado && x.em <= Date.now());
   if (!r) return;
   r.avisado = true; salvarRems();
   alertCard(`Lembrete, ${nome()}`, r.t, true);
 }, 20000);
 
+/* ---------- painel inicial (a ilha aberta, compacta) ---------- */
+const rosto = (cls = "") => `<span class="rosto ${cls}"><i></i><i></i></span>`;
+function homeCard() {
+  const s = ind("sla"), v = s ? total(s) : null;
+  const d = new Date(), dia = d.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric" });
+  const bs = s ? porBase(s) : [], abaixo = s && s.meta != null ? bs.filter((b) => baixo(s, b.v)).length : 0;
+  const esq = s ? `<div class="ph-anel">${anel(v, s.meta, 112, baixo(s, v) ? "var(--red)" : "var(--acc)", 7)}<div class="ph-av"><b data-cu="${v ?? NaN}" data-f="pct">—</b><small>SLA atual</small></div></div><small class="mu" style="margin-top:8px">${s.meta != null ? `${abaixo} de ${bs.length} abaixo da meta` : esc(s.periodo)}</small>`
+    : `<div class="ph-anel">${rosto("gg")}</div><small class="mu" style="margin-top:8px">${carregando ? "Carregando…" : "Sem SLA para o seu cargo"}</small>`;
+  let meio = "";
+  if (temMusica()) {
+    const m = mid!;
+    meio = `<div class="ph-mus">${capaHtml(92)}<div class="ph-mt"><b class="ell">${esc(m.titulo)}</b><small class="mu ell">${esc(m.artista || nomeApp(m.app))}</small><div class="trilha fina" style="margin:9px 0 6px"><b class="mp-bar"></b></div><div class="row" style="gap:2px;margin-left:-8px"><button class="mbt" data-mid="anterior" aria-label="Voltar">${IC.prev}</button><button class="mbt mp-pp" data-mid="tocar" aria-label="Tocar ou pausar">${m.tocando ? IC.pause : IC.play}</button><button class="mbt" data-mid="proxima" aria-label="Avançar">${IC.next}</button><button class="mbt" data-act="abrir-app" title="Abrir no ${esc(nomeApp(m.app))}">${IC.exp}</button></div></div></div>`;
+  } else {
+    const mini = (k: Chave) => { const I = ind(k); if (!I) return ""; const x = total(I); return `<button class="ph-st" data-go="${k}"><small class="mu">${esc(I.nome)}</small><b>${fmt(I, x)}</b></button>`; };
+    meio = `<div class="ph-sts">${mini("backlog")}${mini("semmov")}${mini("entregas")}${mini("coletas")}</div>`;
+  }
+  const bt = (ic: string, t: string, attr: string) => `<button class="ph-b" ${attr} title="${t}" aria-label="${t}">${IC[ic]}</button>`;
+  $("#hv").innerHTML = `<div class="ph">
+  <div class="ph-top">${rosto()}<b style="text-transform:capitalize">${esc(dia)}</b>${s ? `<span class="mu">·</span><span class="mu">SLA ${fmt(s, v)}</span>` : ""}<span class="mu">·</span><span class="mu">${hm(d)}</span><span style="flex:1"></span><button class="ph-mais" data-go="panel" data-tab="inicio">Mais ›</button></div>
+  <div class="ph-mid"><div class="ph-esq">${esq}</div>${meio}<div class="ph-ic">${bt("chart", "Indicadores", 'data-go="panel" data-tab="ind"')}${bt("pkg", "Pacotes", 'data-go="panel" data-tab="pkg"')}${bt("bell", "Lembretes", 'data-go="panel" data-tab="lembretes"')}${bt("chat", "Conversa", 'data-go="panel" data-tab="conversa"')}${bt("music", "Música", 'data-go="panel" data-tab="musica"')}${bt("sliders", "Ajustes", 'data-act="setup"')}</div></div>
+  <form class="ph-in" id="fq2">${rosto("sm")}<input id="q2" autocomplete="off" spellcheck="false" placeholder='Peça algo… ex.: "SLA por RM" ou "backlog acima de 10 dias"' aria-label="Peça algo"><button class="ph-env" aria-label="Enviar">${SV('<path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5"/>', 2)}</button></form>
+ </div>`;
+  tickMusica();
+}
+/** pergunta feita dentro do painel: a resposta fica na conversa, sem fechar o painel */
+async function conversar(t: string) {
+  if (!t.trim()) return;
+  tab = "conversa";
+  mudo = true;
+  try { await run(t); } finally { mudo = false; }
+  if (S === "panel") panel();
+}
+
 /* ---------- painel ---------- */
-const TABS: [string, string, string][] = [["inicio", "Início", "home"], ["ind", "Indicadores", "chart"], ["musica", "Música", "music"], ["pkg", "Pacotes", "pkg"], ["lembretes", "Lembretes", "bell"], ["conversa", "Conversa", "chat"], ["look", "Aparência", "paint"], ["conta", "Conta", "user"]];
+const TABS: [string, string, string][] = [["inicio", "Início", "home"], ["conversa", "Conversa", "chat"], ["lembretes", "Lembretes", "bell"], ["ind", "Indicadores", "chart"], ["pkg", "Pacotes", "pkg"], ["musica", "Música", "music"], ["look", "Aparência", "paint"], ["conta", "Conta", "user"]];
 const snap = () => ({ tab, pi, pg, prm, psup, dd });
 function track() { const s = snap(); if (last && !navBack && JSON.stringify(s) !== JSON.stringify(last)) { hist.push(last); if (hist.length > 30) hist.shift(); } last = s; navBack = false; }
 function back() { if (!hist.length) return; ({ tab, pi, pg, prm, psup, dd } = hist.pop()); navBack = true; panel(); }
@@ -537,10 +604,32 @@ function header() {
 function panel() {
   track();
   const pend = rems.filter((r) => !r.d).length;
-  const tocando = temMusica() && mid!.tocando;
-  $("#pv").innerHTML = `<div class="pn2"><div class="tb">${TABS.map(([k, n, ic]) => `<button class="tbb ${k === tab ? "on" : ""}" data-tab="${k}" title="${n}">${IC[ic]}${k === tab ? `<span>${n}</span>` : ""}${k === "lembretes" && pend ? `<i class="pt"></i>` : ""}${k === "musica" && tocando && k !== tab ? `<i class="pt mus"></i>` : ""}${k === "conta" && atualizacao ? `<i class="pt"></i>` : ""}</button>`).join("")}<span style="flex:1"></span><small class="mu tb-st">${esc(saudacao())}, ${esc(nome())}${foto ? " · " + esc(ha(new Date(foto.em).toISOString()).replace("Atualizado", "atualizado")) : carregando ? " · carregando…" : ""}</small><button class="tbb" data-act="refresh" title="Atualizar agora">${IC.refresh}</button><button class="tbb" data-act="bolha" title="Virar bolinha">${IC.pin}</button><button class="tbb" data-act="setup" title="Configurações">${IC.sliders}</button><button class="tbb" data-go="fechar" title="Recolher (Esc)">${IC.x}</button></div><div class="pm" id="pm">${header()}${view()}</div></div>`;
+  const item = (on: boolean, ic: string, n: string, attr: string, extra = "") => `<button class="sbi ${on ? "on" : ""}" ${attr}><span class="sbi-ic">${ic}</span><span class="sbi-t">${n}</span>${extra}</button>`;
+  const L = inds();
+  const nav = `<small class="sbg">Principal</small>
+   ${item(tab === "inicio", IC.home, "Início", 'data-tab="inicio"')}
+   ${item(tab === "conversa", IC.chat, "Conversa", 'data-tab="conversa"')}
+   ${item(tab === "lembretes", IC.bell, "Lembretes", 'data-tab="lembretes"', pend ? `<em class="sbn">${pend}</em>` : "")}
+   <small class="sbg">Indicadores</small>
+   ${L.map((I) => item(tab === "ind" && pi === I.key, IC[I.key], esc(I.nome), `data-tab="ind" data-ind="${I.key}"`, baixo(I, total(I)) ? `<i class="sbp"></i>` : "")).join("")}
+   ${perfil && pode(perfil, "rastreio") ? item(tab === "pkg", IC.pkg, "Pacotes", 'data-tab="pkg"') : ""}
+   <small class="sbg">Suas coisas</small>
+   ${item(tab === "musica", IC.music, "Música", 'data-tab="musica"', temMusica() && mid!.tocando ? viz(3, "mini") : "")}`;
+  const mp = temMusica() ? `<div class="sb-mp">${capaHtml(32, "mini")}<div style="flex:1;min-width:0;line-height:1.2"><b class="ell" style="display:block;font-size:12.5px">${esc(mid!.titulo)}</b><small class="mu ell" style="display:block">${esc(mid!.artista)}</small></div><button class="mbt mp-pp" data-mid="tocar" aria-label="Tocar ou pausar">${mid!.tocando ? IC.pause : IC.play}</button></div>` : "";
+  $("#pv").innerHTML = `<div class="app">
+  <aside class="sb2"><div class="sb-logo">${rosto("lg")}<div style="line-height:1.15"><b>Redes</b><small class="mu" style="display:block">${esc(nome())}${perfil?.cargos?.[0] ? " · " + esc(perfil.cargos[0]) : ""}</small></div></div>
+   <nav class="sb-nav">${nav}</nav>
+   ${mp}
+   ${item(false, IC.sliders, "Ajustes", 'data-act="setup"', atualizacao ? `<i class="sbp"></i>` : "")}
+  </aside>
+  <section class="mn">
+   <div class="topo2"><form class="busca" id="fq3">${SV('<circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/>')}<input autocomplete="off" spellcheck="false" placeholder="Peça, pergunte ou anote" aria-label="Peça, pergunte ou anote"><span class="kbds"><kbd>Ctrl</kbd><kbd>⇧</kbd><kbd>Espaço</kbd></span></form><span style="flex:1"></span><small class="mu tb-st">${foto ? esc(ha(new Date(foto.em).toISOString())) : carregando ? "carregando…" : ""}</small><button class="tbb" data-act="refresh" title="Atualizar agora">${IC.refresh}</button><button class="tbb" data-act="bolha" title="Virar bolinha">${IC.pin}</button><button class="tbb" data-go="fechar" title="Recolher (Esc)">${IC.x}</button></div>
+   <div class="pm" id="pm">${header()}${view()}</div>
+  </section>
+ </div>`;
   countUp($("#pm"));
   tickMusica();
+  if (tab === "conversa") { const c = document.querySelector<HTMLElement>(".chat"); if (c) c.scrollTop = c.scrollHeight; }
 }
 function repm() { const pm = document.querySelector<HTMLElement>("#pm"); if (!pm) return panel(); track(); pm.innerHTML = header() + view(); pm.style.animation = "none"; void pm.offsetWidth; pm.style.animation = ""; countUp(pm); tickMusica(); }
 function view(): string {
@@ -549,35 +638,37 @@ function view(): string {
   if (tab === "musica") return vMusica();
   if (tab === "pkg") return vPkg();
   if (tab === "lembretes") return `<h2>Lembretes</h2><p class="sub">A ilha te avisa na hora</p><form class="pin" id="rf"><input id="ri" placeholder='Ex.: "revisar o backlog amanhã às 10h"' aria-label="Novo lembrete"><button class="btn">Criar</button></form><div class="chips">${["em 10 min", "em 30 min", "em 1 h", "amanhã às 9h"].map((c) => `<button class="chip" data-when="${c}">${c}</button>`).join("")}</div>${rems.map((r, i) => `<div class="li"><button class="ck ${r.d ? "y" : ""}" data-rck="${i}" aria-label="Concluir">${r.d ? "✓" : ""}</button><span class="${r.d ? "done" : ""}" style="flex:1">${esc(r.t)}<br><small class="mu">${esc(quando(r.em))}</small></span><button class="ib" data-rdel="${i}" aria-label="Apagar">✕</button></div>`).join("") || '<div class="vazio">Nenhum lembrete.</div>'}`;
-  if (tab === "conversa") return `<h2>Conversa</h2><p class="sub">Histórico desde que a ilha abriu</p>${log.map(([w, m]) => `<div class="msg ${w === "me" ? "me" : "mx"}">${esc(m)}</div>`).join("")}`;
+  if (tab === "conversa") return `<div class="conv"><div class="row" style="gap:10px;margin-bottom:12px">${rosto("lg")}<div><h2 style="margin:0">Conversa</h2><small class="mu">Pergunte sobre os indicadores, peça lembretes ou controle a música</small></div></div><div class="chat">${log.map(([w, m]) => `<div class="msg ${w === "me" ? "me" : "mx"}">${esc(m)}</div>`).join("")}</div><div class="chips" style="margin:10px 0 8px">${["Resumo dos indicadores", "SLA por RM", "Backlog acima de 10 dias", "Coletas pendentes", "O que está tocando?", "Me lembra de revisar o SLA em 30 min"].map((c) => `<button class="chip" data-conv="${esc(c)}">${esc(c)}</button>`).join("")}</div><form class="ph-in" id="fq4" style="margin:0">${rosto("sm")}<input autocomplete="off" spellcheck="false" placeholder="Escreva para a Ilha" aria-label="Escreva para a Ilha"><button class="ph-env" aria-label="Enviar">${SV('<path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5"/>', 2)}</button></form></div>`;
   if (tab === "look") return vLook();
   if (tab === "conta") return vConta();
   return "";
 }
 function vInicio() {
   const L = inds(), err = foto ? Object.keys(foto.erros) : [];
+  const hoje = new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" });
   let esq = "";
   if (temMusica()) {
     const m = mid!;
-    esq = `<div class="cd pc">${capaAtual ? `<img class="pc-bg" src="${capaAtual}" alt="">` : ""}<div class="pc-c">${capaHtml(150, "grande")}<b class="ell pc-t">${esc(m.titulo)}</b><span class="mu ell">${esc(m.artista || nomeApp(m.app))}</span><span style="margin-top:8px">${botaoApp()}</span><div class="trilha" style="width:100%;margin-top:14px"><b class="mp-bar"></b><i class="mp-bol"></i></div><div class="pc-ctl"><span class="mp-t mu">0:00</span><span class="row" style="gap:16px"><button class="mbt" data-mid="anterior" aria-label="Voltar">${IC.prev}</button><button class="mbt grande mp-pp" data-mid="tocar" aria-label="Tocar ou pausar">${m.tocando ? IC.pause : IC.play}</button><button class="mbt" data-mid="proxima" aria-label="Avançar">${IC.next}</button></span><span class="mp-d mu">${mmss(m.dur)}</span></div></div></div>`;
+    esq = `<div class="cd pc">${capaAtual ? `<img class="pc-bg" src="${capaAtual}" alt="">` : ""}<div class="pc-c">${capaHtml(140, "grande")}<b class="ell pc-t">${esc(m.titulo)}</b><span class="mu ell">${esc(m.artista || nomeApp(m.app))}</span><span style="margin-top:8px">${botaoApp()}</span><div class="trilha" style="width:100%;margin-top:12px"><b class="mp-bar"></b><i class="mp-bol"></i></div><div class="pc-ctl"><span class="mp-t mu">0:00</span><span class="row" style="gap:16px"><button class="mbt" data-mid="anterior" aria-label="Voltar">${IC.prev}</button><button class="mbt grande mp-pp" data-mid="tocar" aria-label="Tocar ou pausar">${m.tocando ? IC.pause : IC.play}</button><button class="mbt" data-mid="proxima" aria-label="Avançar">${IC.next}</button></span><span class="mp-d mu">${mmss(m.dur)}</span></div></div></div>`;
   } else {
     const hero = L.find((i) => i.key === "sla") ?? L[0];
     if (hero) {
-      const v = total(hero), cor = baixo(hero, v) ? "var(--red)" : CORES[hero.key];
+      const v = total(hero), cor = baixo(hero, v) ? "var(--red)" : "var(--acc)";
       const bs = porBase(hero).sort(desc), abaixo = hero.meta != null ? bs.filter((b) => baixo(hero, b.v)).length : 0;
-      esq = `<button class="cd pc hero2" data-tab="ind" data-ind="${hero.key}" style="--c:${CORES[hero.key]}"><div class="row sb" style="width:100%"><span class="row" style="gap:8px"><span class="ico sm" style="background:${CORES[hero.key]}">${IC[hero.key]}</span><b>${esc(hero.nome)}</b></span><small class="mu">${esc(hero.periodo)}</small></div>
-       ${hero.f === "pct" ? `<div class="anel-w" style="margin:10px 0 4px">${anel(v, hero.meta, 170, cor, 13)}<div class="anel-t"><span class="big" data-cu="${v ?? NaN}" data-f="${hero.f}" style="font-size:32px">—</span>${hero.meta != null ? `<small class="mu">meta ${FMT.pct(hero.meta)}</small>` : ""}</div></div>` : `<span class="big" data-cu="${v ?? NaN}" data-f="${hero.f}" style="font-size:48px;margin:30px 0">—</span>`}
+      esq = `<button class="cd pc hero2" data-tab="ind" data-ind="${hero.key}"><div class="row sb" style="width:100%"><span class="row" style="gap:8px"><span class="w-ic">${IC[hero.key]}</span><b>${esc(hero.nome)}</b></span><small class="mu">${esc(hero.periodo)}</small></div>
+       ${hero.f === "pct" ? `<div class="anel-w" style="margin:14px 0 6px">${anel(v, hero.meta, 168, cor, 12)}<div class="anel-t"><span class="big" data-cu="${v ?? NaN}" data-f="${hero.f}" style="font-size:31px">—</span>${hero.meta != null ? `<small class="mu">meta ${FMT.pct(hero.meta)}</small>` : ""}</div></div>` : `<span class="big" data-cu="${v ?? NaN}" data-f="${hero.f}" style="font-size:48px;margin:30px 0">—</span>`}
        ${hero.meta != null ? `<p style="margin:4px 0 0"><span class="tag ${baixo(hero, v) ? "no" : "ok"}">${baixo(hero, v) ? "Abaixo da meta" : "Na meta"}</span> <span class="mu">${abaixo} de ${bs.length} unidades abaixo</span></p>` : ""}
-       ${hero.serie ? `<div style="width:100%;margin-top:10px">${spark(hero.serie.v, 34, CORES[hero.key], hero.meta)}</div>` : ""}</button>`;
+       ${hero.serie ? `<div style="width:100%;margin-top:12px">${spark(hero.serie.v, 34, "var(--acc)", hero.meta)}</div>` : ""}</button>`;
     } else esq = `<div class="cd pc"><div class="vazio" style="background:none">${carregando ? "Carregando os indicadores…" : "Nenhum indicador disponível para o seu cargo."}</div></div>`;
   }
-  const tiles: string[] = L.map((I) => { const v = total(I); return `<button class="tile" data-tab="ind" data-ind="${I.key}" style="--c:${CORES[I.key]}"><span class="t-ic">${IC[I.key]}</span><span class="t-tx"><b>${esc(I.nome)}</b><small style="${baixo(I, v) ? "color:#ff8a80" : ""}">${fmt(I, v)}${I.f === "int" ? " " + esc(I.u) : ""}</small></span></button>`; });
-  if (perfil && pode(perfil, "rastreio")) tiles.push(`<button class="tile" data-tab="pkg"><span class="t-ic">${IC.pkg}</span><span class="t-tx"><b>Pacotes</b><small>${(foto?.rastreio ?? []).length} consultados</small></span></button>`);
-  tiles.push(`<button class="tile" data-tab="lembretes"><span class="t-ic">${IC.bell}</span><span class="t-tx"><b>Lembretes</b><small>${rems.filter((r) => !r.d).length} pendentes</small></span></button>`);
-  tiles.push(`<button class="tile" data-act="site"><span class="t-ic">${IC.site}</span><span class="t-tx"><b>Abrir o Redes</b><small>site completo</small></span></button>`);
-  return `<div class="home">${esq}<div class="tiles">${tiles.slice(0, 8).join("")}</div></div>
-  ${err.length ? `<p class="sub" style="margin:10px 0 0;color:#ff8a80">Não consegui ler: ${err.map((k) => esc(ind(k as Chave)?.nome ?? k)).join(", ")}.</p>` : ""}
-  <div class="dock"><small class="mu" style="flex:none">Pergunte</small>${["Resumo dos indicadores", "SLA por RM", "SLA por supervisor", "Backlog acima de 10 dias", "Sem movimentação acima de 8 dias", "Coletas pendentes"].map((c) => `<button class="chip" data-say="${esc(c)}">${esc(c)}</button>`).join("")}</div>`;
+  const s = ind("sla"), bl = ind("backlog");
+  const cardRM = s ? (() => { const g = grupos(s, "rm").sort(desc).slice(0, 5); return `<button class="cd w" data-tab="ind" data-ind="sla"><div class="w-h"><span class="w-ic">${IC.sla}</span><b>SLA por RM</b><span class="mu" style="margin-left:auto">↗</span></div>${g.map((r) => `<div class="w-l"><span class="ell">${esc(r.nome)}</span><span class="mb"><b style="width:${Math.max(3, r.v ?? 0)}%;background:${baixo(s, r.v) ? "var(--red)" : "var(--acc)"}"></b></span><b style="color:${baixo(s, r.v) ? "#ff8a80" : "inherit"}">${fmt(s, r.v)}</b></div>`).join("")}</button>`; })() : "";
+  const cardBL = bl && bl.faixas ? (() => { const f = bl.faixas.de(bl.soma(bl.linhas.map((l) => l.s))), t = f.reduce((a, c) => a + c, 0) || 1; const cor = (i: number) => FXC[Math.round((i / Math.max(1, f.length - 1)) * (FXC.length - 1))]; return `<button class="cd w" data-tab="ind" data-ind="backlog"><div class="w-h"><span class="w-ic">${IC.backlog}</span><b>Backlog por faixa</b><span class="mu" style="margin-left:auto">${FMT.int(total(bl))} retidos ↗</span></div><div class="stk" style="margin:10px 0 8px">${f.map((v, i) => `<i style="width:${(v / t) * 100}%;background:${cor(i)}"></i>`).join("")}</div><div class="row" style="gap:10px;flex-wrap:wrap">${bl.faixas.rotulos.map((r, i) => `<small class="row" style="gap:4px"><i style="width:8px;height:8px;border-radius:2px;background:${cor(i)}"></i>${esc(r)} <b>${FMT.int(f[i])}</b></small>`).join("")}</div></button>`; })() : "";
+  const kpis = L.filter((I) => I.key !== "sla").map((I) => { const v = total(I); return `<button class="cd k" data-tab="ind" data-ind="${I.key}"><span class="w-ic">${IC[I.key]}</span><span style="min-width:0"><small class="mu ell" style="display:block">${esc(I.nome)}</small><b data-cu="${v ?? NaN}" data-f="${I.f}">—</b></span></button>`; }).join("");
+  return `<div class="ola2"><h2>${saudacao()}, ${esc(nome())}</h2><small class="mu" style="text-transform:capitalize">${esc(hoje)} · Regional MG</small></div>
+  <div class="w-grid">${esq}<div class="w-col">${cardRM}${cardBL}</div></div>
+  ${kpis ? `<div class="k-row">${kpis}</div>` : ""}
+  ${err.length ? `<p class="sub" style="margin:10px 0 0;color:#ff8a80">Não consegui ler: ${err.map((k) => esc(ind(k as Chave)?.nome ?? k)).join(", ")}.</p>` : ""}`;
 }
 function vMusica() {
   if (!cfg.player) return `<h2>Música</h2><div class="vazio">O player está desligado. Ligue na aba Conta.</div>`;
@@ -613,7 +704,7 @@ function vInd() {
   if (!ind(pi)) pi = L[0].key;
   const I = ind(pi)!, v = total(I);
   const rms = [...new Set(I.linhas.map((x) => x.rm).filter(Boolean))].sort();
-  return `<div class="seg">${L.map((x) => `<button class="${x.key === pi ? "on" : ""}" data-pind="${x.key}">${esc(x.nome)}</button>`).join("")}</div>
+  return `<div class="row" style="gap:10px;margin-bottom:12px"><span class="ico" style="background:${CORES[pi]}">${IC[pi]}</span><h2 style="margin:0">${esc(I.nome)}</h2></div>
  <div class="cd" style="--c:${CORES[pi]};padding:16px 18px"><div class="row" style="align-items:end;gap:12px;flex-wrap:wrap"><span class="ico" style="background:${CORES[pi]}">${IC[pi]}</span><span class="big" data-cu="${v ?? NaN}" data-f="${I.f}" style="${baixo(I, v) ? "color:#ff8a80" : ""}">—</span><span class="mu" style="font-size:12px;padding-bottom:4px">${I.meta != null ? "meta " + FMT.pct(I.meta) + " · " : esc(I.u) + " · "}${esc(I.periodo)}${I.atualizado ? " · " + esc(ha(I.atualizado)) : ""}</span></div>
  ${I.aviso ? `<p class="aviso">${esc(I.aviso)}</p>` : ""}${I.serie ? `<div style="margin-top:10px">${spark(I.serie.v, 64, CORES[pi], I.meta)}${eixo(I.serie.rotulos)}</div>` : ""}</div>
  <div class="ctr"><div class="seg" style="margin:0">${([["base", "Por base"], ["rm", "Por RM"], ["sup", "Por supervisor"]] as const).map(([k, n]) => `<button class="${k === pg ? "on" : ""}" data-pg="${k}">${n}</button>`).join("")}</div>
@@ -671,7 +762,7 @@ function vConta() {
 /* ---------- eventos ---------- */
 let cliqueT = 0;
 function act(e: Event): boolean {
-  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-go],[data-act],[data-tab],[data-say],[data-rck],[data-rdel],[data-copy],[data-when],[data-pind],[data-pg],[data-dd],[data-frm],[data-fsup],[data-cfg],[data-mid]");
+  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-go],[data-act],[data-tab],[data-say],[data-conv],[data-rck],[data-rdel],[data-copy],[data-when],[data-pind],[data-pg],[data-dd],[data-frm],[data-fsup],[data-cfg],[data-mid]");
   if (!el) return false;
   const d = el.dataset;
   if (d.mid) { controleMusica(d.mid); return true; }
@@ -693,6 +784,7 @@ function act(e: Event): boolean {
   if (d.cfg) { const [k, v] = d.cfg.split(":"); (cfg as any)[k] = k === "escala" ? Number(v) : v; gravarCfg(cfg); applyCfg(); go("panel"); return true; }
   if (d.act) { acao(d.act, el); return true; }
   if (d.say) { run(d.say); return true; }
+  if (d.conv) { conversar(d.conv); return true; }
   if (d.rck) { const r = rems[+d.rck]; r.d = !r.d; salvarRems(); if (r.d) burst(); repm(); return true; }
   if (d.rdel) { rems.splice(+d.rdel, 1); salvarRems(); repm(); return true; }
   if (d.copy) { copiar(d.copy, el); return true; }
@@ -721,7 +813,7 @@ async function acao(a: string, el: HTMLElement) {
   if (a === "mostrar-upd") updCard();
   if (a === "instalar") instalar();
   if (a === "setup") invoke("abrir_ajustes", { secao: tab === "look" ? "aparencia" : "geral" });
-  if (a === "sair") { await sair(); perfil = null; foto = null; await win.hide(); invoke("abrir_setup"); }
+  if (a === "sair") { await sair(); perfil = null; foto = null; await invoke("ilha_extras_fechar", { manter: [] }).catch(() => {}); await win.hide(); invoke("abrir_setup"); }
 }
 function copiar(text: string, el: HTMLElement) {
   navigator.clipboard?.writeText(text).catch(() => {});
@@ -731,22 +823,29 @@ isl.addEventListener("click", (e) => {
   if (act(e)) return;
   if (S === "bolha") { virarBolha(false); return; }
   // espera um instante para saber se é clique simples (perguntar) ou duplo (virar bolinha)
-  if (S === "idle") { clearTimeout(cliqueT); cliqueT = window.setTimeout(() => { rid++; go("listen"); }, 240); }
+  if (S === "idle") { clearTimeout(cliqueT); cliqueT = window.setTimeout(() => { rid++; go("home"); }, 240); }
 });
 isl.addEventListener("dblclick", (e) => {
   if ((e.target as HTMLElement).closest("input,button,select,.pm")) return;
   if (S === "idle" || S === "listen" || S === "reply") { clearTimeout(cliqueT); virarBolha(true); }
+  else if (S === "home" && (e.target as HTMLElement).closest(".ph-top")) { virarBolha(true); }
 });
 /* rolar a bolinha do mouse para baixo em cima do notch abre a tela inicial */
+let rodaT = 0;
 isl.addEventListener("wheel", (e) => {
-  if (S === "panel" || e.deltaY <= 0) return;
+  if (S === "panel") return;
   e.preventDefault(); clearTimeout(cliqueT); acordar();
-  rid++; tab = "inicio"; dd = null; go("panel");
+  if (Date.now() - rodaT < 450) return;
+  rodaT = Date.now(); rid++;
+  if (e.deltaY > 0) { if (S === "home") { tab = "inicio"; dd = null; go("panel"); } else go("home"); }
+  else if (S === "home") go(repouso());
 }, { passive: false });
 isl.addEventListener("submit", (e) => {
   e.preventDefault();
   const f = e.target as HTMLElement;
   if (f.id === "fq") { const q = $<HTMLInputElement>("#q"); const v = q.value; q.value = ""; run(v); }
+  if (f.id === "fq2") { const q = $<HTMLInputElement>("#q2"); const v = q.value; q.value = ""; run(v); }
+  if (f.id === "fq3" || f.id === "fq4") { const q = f.querySelector("input") as HTMLInputElement; const v = q.value; q.value = ""; conversar(v); }
   if (f.id === "rf") { const v = $<HTMLInputElement>("#ri").value.trim(); if (v) rem("lembrar de " + v).then(() => { tab = "lembretes"; }); }
   if (f.id === "fap") { cfg.apelido = $<HTMLInputElement>("#iap").value.trim().slice(0, 24); gravarCfg(cfg); burst(); panel(); }
 });
@@ -757,7 +856,8 @@ addEventListener("keydown", (e) => {
   if (S === "panel" && ((e.altKey && e.key === "ArrowLeft") || (e.key === "Backspace" && !/INPUT|TEXTAREA|SELECT/.test((document.activeElement as HTMLElement)?.tagName)))) { e.preventDefault(); back(); }
 });
 addEventListener("mouseup", (e) => { if (e.button === 3 && S === "panel") { e.preventDefault(); back(); } });
-win.onFocusChanged(({ payload: focado }) => { if (!focado && (S === "panel" || S === "listen")) setTimeout(() => { if (S === "panel" || S === "listen") go(repouso()); }, 200); });
+const aberta = () => S === "panel" || S === "listen" || S === "home";
+win.onFocusChanged(({ payload: focado }) => { if (!focado && aberta()) setTimeout(() => { if (aberta()) go(repouso()); }, 200); });
 addEventListener("resize", () => go(S));
 
 /* ---------- dados ---------- */
@@ -775,6 +875,7 @@ async function atualizar() {
   if (S === "panel" && !/lembretes|conta/.test(tab) && !(document.activeElement instanceof HTMLInputElement)) repm();
 }
 function alertas(a: Foto, b: Foto) {
+  if (secundaria) return;
   const sa = a.inds.sla, sb = b.inds.sla;
   if (sa && sb && sb.meta != null) { const va = total(sa), vb = total(sb); if (va != null && vb != null && va >= sb.meta && vb < sb.meta) return alertCard("SLA abaixo da meta", `Regional em ${FMT.pct(vb)} · meta ${FMT.pct(sb.meta)}`, false, "sla"); }
   for (const k of ["backlog", "semmov"] as Chave[]) {
@@ -790,6 +891,7 @@ function agendar() { clearInterval(loop); loop = window.setInterval(atualizar, M
 
 /* ---------- atualização do app ---------- */
 async function verificarVersao(avisar: boolean) {
+  if (secundaria) return;
   try {
     atualizacao = await check();
     if (atualizacao) updCard(); else if (avisar) say(`Você já está na versão mais nova (${versao}).`);
@@ -813,14 +915,15 @@ async function instalar() {
 
 /* ---------- início ---------- */
 async function atalho() {
-  try { await unregisterAll(); await register(cfg.atalho, (e) => { if (e.state !== "Pressed") return; if (!perfil) { invoke("abrir_setup"); return; } win.show(); rid++; go("listen"); }); } catch { /* atalho em uso por outro programa */ }
+  if (secundaria) return;
+  try { await unregisterAll(); await register(cfg.atalho, (e) => { if (e.state !== "Pressed") return; if (!perfil) { invoke("abrir_setup"); return; } win.show(); rid++; go("home"); }); } catch { /* atalho em uso por outro programa */ }
 }
 let iniciado = false;
 async function iniciar() {
   cfg = lerCfg(); applyCfg();
   versao = await getVersion().catch(() => "");
   const p = await eu();
-  if (p === null || !cfg.configurado) { await win.hide(); await invoke("abrir_setup"); return; }
+  if (p === null || !cfg.configurado) { await win.hide(); if (!secundaria) await invoke("abrir_setup"); return; }
   if (p !== "offline") perfil = p;
   await cobrirTela();
   await wait(60);
@@ -831,7 +934,7 @@ async function iniciar() {
   atualizar();
   if (!iniciado) {
     iniciado = true;
-    setTimeout(() => { if (S === repouso()) say(`${saudacao()}, ${nome()}!`); }, 900);
+    if (!secundaria) setTimeout(() => { if (S === repouso()) say(`${saudacao()}, ${nome()}!`); }, 900);
     setTimeout(() => verificarVersao(false), 8000);
     setInterval(() => verificarVersao(false), 4 * 3600000);
   }
@@ -862,8 +965,9 @@ listen<string>("bandeja", ({ payload }) => {
 });
 listen("abrir-painel", () => { win.show(); rid++; go("panel"); });
 listen<{ recarregar?: boolean }>("cfg", ({ payload }) => {
-  const atalhoAntes = cfg.atalho, intervaloAntes = cfg.intervalo;
-  cfg = lerCfg(); applyCfg(); go(S);
+  const atalhoAntes = cfg.atalho, intervaloAntes = cfg.intervalo, monitorAntes = cfg.monitor;
+  cfg = lerCfg(); applyCfg();
+  if (cfg.monitor !== monitorAntes) cobrirTela().then(() => go(S)); else go(S);
   if (cfg.atalho !== atalhoAntes) atalho();
   if (cfg.intervalo !== intervaloAntes) agendar();
   if (payload?.recarregar) atualizar();
