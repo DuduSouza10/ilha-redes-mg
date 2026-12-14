@@ -4,3 +4,6 @@ src-tauri/target
 src-tauri/gen
 *.key
 .env*
+instalador/dist
+instalador/src-tauri/target
+instalador/src-tauri/gen

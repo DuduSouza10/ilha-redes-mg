@@ -1,1 +1,1 @@
-Corrige a tela de configuração que abria em branco no Windows e traz um instalador com a cara da Ilha: imagens, textos em português e atalho no menu Iniciar.
+Instalador novo, com a cara da Ilha: tela grande e animada, opções de atalho e de abrir ao terminar. Também corrige a tela de configuração que abria em branco.
