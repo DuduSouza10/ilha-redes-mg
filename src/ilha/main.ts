@@ -566,7 +566,7 @@ function indCard(k: Chave, g: "rm" | "sup" | null, base: string | null) {
   <div class="row st" style="--d:1;align-items:end;gap:12px;margin:12px 0 6px"><span class="big" data-cu="${val ?? NaN}" data-f="${I.f}">—</span><span class="mu" style="font-size:12px;padding-bottom:4px">${I.meta != null ? "meta " + FMT.pct(I.meta) : esc(I.u)}</span></div>
   <div class="st" style="--d:2">${I.aviso && !base ? `<p class="aviso" style="margin:0 0 6px">${esc(I.aviso)}</p>` : ""}${se && !base ? spark(se.v, 44, CORES[k], I.meta) + eixo(se.rotulos) : ""}</div>
   <div class="st" style="--d:3;margin-top:8px"><small class="mu">${label}</small>${rows.map(linha).join("") || '<div class="mu" style="font-size:12px;padding:4px 0">Todas as bases estão na meta.</div>'}</div>
-  <div class="row sb st" style="--d:8;margin-top:8px"><small class="mu">${esc(ha(I.atualizado) || I.periodo)}</small><button class="btn" data-go="panel" data-tab="ind" data-ind="${k}" ${base ? `data-dd="${esc(base)}"` : ""}>Detalhar</button></div>
+  <div class="row sb st" style="--d:8;margin-top:8px"><small class="mu">${esc(ha(I.atualizado) || I.periodo)}</small><span class="row" style="gap:6px"><button class="bt2" data-act="site-ind" data-k="${k}" title="Abrir no site do Redes">Site ↗</button><button class="btn" data-go="panel" data-tab="ind" data-ind="${k}" ${base ? `data-dd="${esc(base)}"` : ""}>Detalhar</button></span></div>
  </div>`);
   const det = rows.slice(0, 4).map((r: any) => `${r.n} ${fmt(r.x ?? I, r.v)}`).join(" · ");
   log.push(["mx", `${I.nome}${base ? " em " + base : g ? (g === "rm" ? " por RM" : " por supervisor") : ""}: ${fmt(I, val)}.${det ? " " + label.replace(/ \(maior → menor\)/, "") + ": " + det + "." : ""}`]);
@@ -953,7 +953,7 @@ async function run(t: string) {
   if (/(diminui|menor)\b.*(ilha|tamanho)|ilha menor/.test(l)) { cfg.escala = Math.max(0.8, +(cfg.escala - 0.1).toFixed(2)); gravarCfg(cfg); applyCfg(); return say("Ilha menor."); }
   if (/bolinha|minimiz|canto/.test(l)) { modoBolha = true; localStorage.setItem("ilha-bolha", "1"); return go("bolha"); }
   if (/^(fecha|fechar|esconde|recolhe)/.test(l)) return recolher();
-  if (/\bsite\b|abrir o redes/.test(l)) { openUrl(SITE); return say("Abrindo o site do Redes MG."); }
+  if (/\bsite\b|abrir o redes/.test(l)) { const k = qualInd(l); abrirSite(k ? PAG_SITE[k] ?? "" : ""); return say(k ? `Abrindo ${ind(k)?.nome ?? "o indicador"} no site.` : "Abrindo o site do Redes MG."); }
   if (/versao|atualizac|update/.test(l)) return verificarVersao(true);
   if (/atualiz|recarreg/.test(l)) { go("think"); await atualizar(); return say("Indicadores atualizados."); }
 
@@ -1237,7 +1237,7 @@ function vInd() {
   if (!ind(pi)) pi = L[0].key;
   const I = ind(pi)!, v = total(I);
   const rms = [...new Set(I.linhas.map((x) => x.rm).filter(Boolean))].sort();
-  return `<div class="row" style="gap:10px;margin-bottom:12px"><span class="ico" style="background:${CORES[pi]}">${IC[pi]}</span><h2 style="margin:0">${esc(I.nome)}</h2></div>
+  return `<div class="row" style="gap:10px;margin-bottom:12px"><span class="ico" style="background:${CORES[pi]}">${IC[pi]}</span><h2 style="margin:0">${esc(I.nome)}</h2><span style="flex:1"></span><button class="bt2" data-act="site-ind" data-k="${pi}" title="Abrir esta página no site do Redes">${IC.exp} Abrir no site</button></div>
  <div class="cd" style="--c:${CORES[pi]};padding:16px 18px"><div class="row" style="align-items:end;gap:12px;flex-wrap:wrap"><span class="ico" style="background:${CORES[pi]}">${IC[pi]}</span><span class="big" data-cu="${v ?? NaN}" data-f="${I.f}" style="${baixo(I, v) ? "color:#ff8a80" : ""}">—</span><span class="mu" style="font-size:12px;padding-bottom:4px">${I.meta != null ? "meta " + FMT.pct(I.meta) + " · " : esc(I.u) + " · "}${esc(I.periodo)}${I.atualizado ? " · " + esc(ha(I.atualizado)) : ""}</span></div>
  ${I.aviso ? `<p class="aviso">${esc(I.aviso)}</p>` : ""}${I.serie ? `<div style="margin-top:10px">${spark(I.serie.v, 64, CORES[pi], I.meta)}${eixo(I.serie.rotulos)}</div>` : ""}</div>
  <div class="ctr"><div class="seg" style="margin:0">${([["base", "Por base"], ["rm", "Por RM"], ["sup", "Por supervisor"]] as const).map(([k, n]) => `<button class="${k === pg ? "on" : ""}" data-pg="${k}">${n}</button>`).join("")}</div>
@@ -1335,8 +1335,9 @@ function virarBolha(on: boolean) {
 async function acao(a: string, el: HTMLElement) {
   if (a === "back") back();
   if (a === "refresh") { await atualizar(); repm(); }
-  if (a === "site") openUrl(SITE);
-  if (a === "site-pkg") openUrl(SITE + "/indicadores/rastreio");
+  if (a === "site") abrirSite("");
+  if (a === "site-pkg") abrirSite("/indicadores/rastreio");
+  if (a === "site-ind") abrirSite(PAG_SITE[(el.dataset.k || pi) as Chave] ?? "/indicadores");
   if (a === "pkcopy") copiar(((foto?.rastreio ?? []) as Rastreio[]).map((r) => r.pedido).join("\n"), el);
   if (a === "ddsay") { const b = dd; rid++; indCard(pi, null, b); }
   if (a === "bolha") virarBolha(true);
@@ -1358,6 +1359,11 @@ async function acao(a: string, el: HTMLElement) {
   if (a === "instalar") instalar();
   if (a === "setup") invoke("abrir_ajustes", { secao: tab === "look" ? "aparencia" : "geral" });
   if (a === "sair") { await sair(); perfil = null; foto = null; baloes(); await invoke("ilha_extras_fechar", { manter: [] }).catch(() => {}); await win.hide(); invoke("abrir_setup"); }
+}
+/* páginas de cada indicador no site do Redes */
+const PAG_SITE: Partial<Record<Chave, string>> = { sla: "/indicadores", semmov: "/indicadores/sem-movimentacao", entregas: "/indicadores/entregas", backlog: "/indicadores/backlog", coletas: "/indicadores/coletas" };
+function abrirSite(caminho: string) {
+  openUrl(SITE + caminho).catch(() => say("Não consegui abrir o navegador. Confira se tem um navegador padrão no Windows."));
 }
 function copiar(text: string, el: HTMLElement) {
   navigator.clipboard?.writeText(text).catch(() => {});
@@ -1495,7 +1501,7 @@ async function iniciar() {
     iniciado = true;
     if (!secundaria) setTimeout(() => { if (S === repouso()) say(`${saudacao()}, ${nome()}!`); }, 900);
     setTimeout(() => verificarVersao(false), 8000);
-    setInterval(() => verificarVersao(false), 4 * 3600000);
+    setInterval(() => verificarVersao(false), 30 * 60000); // procura versão nova a cada 30 minutos, em segundo plano
   }
 }
 listen<Midia>("midia", ({ payload }) => {

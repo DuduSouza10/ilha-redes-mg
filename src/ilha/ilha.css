@@ -557,3 +557,4 @@ button.cd:hover::after{opacity:1}button.cd:hover{border-color:color-mix(in srgb,
 #isl[data-sat=ponto] #sat{width:24px;height:24px;margin-top:-12px}
 #isl.notch[data-sat=ponto] #sat{top:9px;margin-top:0}
 .sat-ponto{width:10px;height:10px;border-radius:50%;background:var(--cor);animation:pulso 2s infinite}
+.bt2:has(svg){display:inline-flex;align-items:center;gap:6px}.bt2 svg{width:13px;height:13px}

@@ -119,7 +119,7 @@ function conta() {
 }
 function sobre() {
   return `<div class="sobre"><span class="pill"><i></i></span><div><b style="font-size:16px">DYIS - MG</b><br><small style="color:var(--mu)">Versão ${esc(versao)} · Developed by: Eduardo Rodrigues</small></div></div>
-  ${lin("Atualizações", "A ilha procura versões novas ao abrir e a cada 4 horas", `<button class="bt acc" data-acao="atualizar">Verificar agora</button>`)}
+  ${lin("Atualizações", "Procura versões novas ao abrir e a cada 30 minutos, em segundo plano", `<button class="bt acc" data-acao="atualizar">Verificar agora</button>`)}
   ${lin("Restaurar configurações", "Volta aparência, widgets e player ao padrão", `<button class="bt" data-acao="padrao">Restaurar</button>`)}`;
 }
 function ajuda() {
@@ -151,7 +151,7 @@ document.addEventListener("click", async (e) => {
   if (d.ind) { const k = d.ind as Chave; cfg.ativos = cfg.ativos.includes(k) ? cfg.ativos.filter((x) => x !== k) : [...cfg.ativos, k]; await salvar(true); render(); return; }
   if (d.par) { const k = d.par; cfg.parada = cfg.parada.includes(k) ? cfg.parada.filter((x) => x !== k) : [...cfg.parada, k]; await salvar(); render(); return; }
   if (d.auto != null) { try { auto ? await disable() : await enable(); auto = await isEnabled(); } catch { /* sem permissão */ } render(); return; }
-  if (d.acao === "site") openUrl(SITE);
+  if (d.acao === "site") openUrl(SITE).catch(() => { el.textContent = "Não abriu"; });
   if (d.acao === "naoincomodar") invoke("abrir_notif_windows").catch(() => {});
   if (d.acao === "atualizar") { await emitTo("ilha", "bandeja", "atualizar"); el.textContent = "Verificando…"; setTimeout(() => (el.textContent = "Verificar agora"), 3000); }
   if (d.acao === "padrao") { cfg = { ...PADRAO, ativos: cfg.ativos, atalho: cfg.atalho, apelido: cfg.apelido, configurado: true }; await salvar(); render(); }

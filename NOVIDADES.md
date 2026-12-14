@@ -1,1 +1,1 @@
-Novo nome: DYIS - MG. A instalação antiga (Ilha Redes MG) é removida sozinha na atualização, e a conta, os ajustes e o "abrir com o Windows" continuam.
+Botão "Abrir o site" e os links para o site do Redes voltaram a funcionar; cada indicador ganhou "Abrir no site", que vai direto para a página dele. Procura versão nova a cada 30 minutos, em segundo plano.

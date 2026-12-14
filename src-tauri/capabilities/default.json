@@ -27,6 +27,7 @@
     "global-shortcut:allow-register",
     "global-shortcut:allow-unregister-all",
     "opener:allow-open-url",
+    "opener:allow-default-urls",
     "notification:default"
   ]
 }
