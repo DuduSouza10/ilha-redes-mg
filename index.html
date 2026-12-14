@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ilha Redes MG</title>
+<link rel="stylesheet" href="/src/ilha/ilha.css">
+</head>
+<body>
+<div id="isl" data-s="idle" data-look="grafite" data-pos="center" role="region" aria-label="Ilha" aria-live="polite">
+ <i class="ring"></i>
+
+ <div class="v on" data-v="idle"><div class="row sb" style="height:100%;padding:0 14px">
+  <div class="row" style="gap:8px"><span class="dot"></span><b id="nm" style="font-weight:700">Redes</b></div>
+  <div id="idr" class="row"></div>
+ </div></div>
+
+ <div class="v" data-v="listen"><form id="fq" class="row" style="height:100%;padding:0 8px 0 10px">
+  <span class="orb"></span>
+  <input id="q" autocomplete="off" spellcheck="false" placeholder='Pergunte… ex.: "SLA por RM"' aria-label="Comando">
+  <button class="ib" type="button" data-go="panel" aria-label="Abrir painel"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 2h5v5M7 14H2V9M14 2 9 7M2 14l5-5"/></svg></button>
+  <button class="ib" type="button" data-go="idle" aria-label="Fechar"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 3l10 10M13 3 3 13"/></svg></button>
+ </form></div>
+
+ <div class="v" data-v="think"><div class="row" style="height:100%;padding:0 14px;justify-content:center"><span class="orb"></span><span id="thk">Consultando o Redes…</span></div></div>
+
+ <div class="v" data-v="reply"><div class="row" style="height:100%;padding:0 8px 0 12px">
+  <span class="dot"></span><span id="rp" class="ell" style="flex:1"></span>
+  <button class="ib" data-go="panel" aria-label="Abrir painel"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 2h5v5M7 14H2V9M14 2 9 7M2 14l5-5"/></svg></button>
+ </div></div>
+
+ <div class="v" data-v="d0"></div>
+ <div class="v" data-v="d1"></div>
+ <div class="v" data-v="panel" id="pv"></div>
+</div>
+<script type="module" src="/src/ilha/main.ts"></script>
+</body>
+</html>

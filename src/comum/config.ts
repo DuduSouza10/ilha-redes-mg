@@ -1,0 +1,45 @@
+import type { Chave } from "../redes/indicadores";
+
+/* Preferências da ilha. As duas janelas (ilha e configuração) têm a mesma origem,
+   então leem e gravam o mesmo localStorage. */
+
+export type Cfg = {
+  look: "grafite" | "vidro" | "neon" | "aurora" | "claro";
+  acc: string;
+  size: "c" | "n" | "g";
+  pos: "center" | "left" | "right" | "bottom";
+  ease: "suave" | "elastica" | "rapida";
+  ativos: Chave[];
+  atalho: string;
+  alertas: boolean;
+  /** minutos entre leituras do Redes */
+  intervalo: number;
+  configurado: boolean;
+};
+
+export const PADRAO: Cfg = {
+  look: "grafite", acc: "#b8f34a", size: "n", pos: "center", ease: "elastica",
+  ativos: ["sla", "semmov", "entregas", "backlog", "coletas"],
+  atalho: "CommandOrControl+Shift+Space", alertas: true, intervalo: 5, configurado: false,
+};
+
+const CHAVE = "ilha-cfg";
+export function lerCfg(): Cfg {
+  try { return { ...PADRAO, ...JSON.parse(localStorage.getItem(CHAVE) || "{}") }; } catch { return { ...PADRAO }; }
+}
+export function gravarCfg(c: Cfg) { try { localStorage.setItem(CHAVE, JSON.stringify(c)); } catch { /* sem espaço */ } }
+
+export const LOOKS: Record<Cfg["look"], string> = { grafite: "Grafite", vidro: "Vidro", neon: "Neon", aurora: "Aurora", claro: "Claro" };
+export const ACC = ["#b8f34a", "#4de8ff", "#ff9f43", "#ff6bb5", "#b18cff", "#f2f2f2"];
+export const EASE: Record<Cfg["ease"], [string, string]> = {
+  suave: ["cubic-bezier(.4,0,.2,1)", ".5s"], elastica: ["cubic-bezier(.3,1.45,.4,1)", ".65s"], rapida: ["cubic-bezier(.2,.9,.3,1)", ".3s"],
+};
+export const ZOOM: Record<Cfg["size"], number> = { c: 0.88, n: 1, g: 1.14 };
+export const ATALHOS: [string, string][] = [
+  ["CommandOrControl+Shift+Space", "Ctrl + Shift + Espaço"],
+  ["Alt+Shift+M", "Alt + Shift + M"],
+  ["CommandOrControl+Alt+I", "Ctrl + Alt + I"],
+];
+export const NOMES: Record<Chave, string> = { sla: "SLA atual", semmov: "Sem movimentação", entregas: "Entregas", backlog: "Backlog geral", coletas: "Coletas pendentes" };
+export const CORES: Record<Chave, string> = { sla: "#b8f34a", semmov: "#ffd166", entregas: "#4de8ff", backlog: "#ff9f43", coletas: "#ff6bb5" };
+export const SITE = "https://redes-mg.vercel.app";

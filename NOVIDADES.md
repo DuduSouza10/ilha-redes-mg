@@ -1,0 +1,1 @@
+Primeira versão: ilha no topo da tela com SLA atual, sem movimentação, entregas, backlog e coletas do Redes MG, painel com rankings por base, RM e supervisor, status do pacote, lembretes e atualização automática.
