@@ -1,0 +1,157 @@
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { emitTo } from "@tauri-apps/api/event";
+import { getVersion } from "@tauri-apps/api/app";
+import { enable, disable, isEnabled } from "@tauri-apps/plugin-autostart";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { eu, pode } from "../redes/cliente";
+import type { Perfil } from "../redes/site/types";
+import type { Chave } from "../redes/indicadores";
+import { lerCfg, gravarCfg, PADRAO, ACC, ATALHOS, NOMES, LOOKS, SITE, type Cfg } from "../comum/config";
+
+/* Janela de configurações: cada mudança é salva na hora e avisada à ilha, que se ajusta sozinha. */
+
+const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector(s) as T;
+const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+const SV = (d: string) => `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+
+const SECOES: [string, string, string][] = [
+  ["geral", "Geral", SV('<circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M3.6 12.4l1.1-1.1M11.3 4.7l1.1-1.1"/>')],
+  ["aparencia", "Aparência", SV('<circle cx="8" cy="8" r="5.8"/><circle cx="6" cy="6.3" r=".8" fill="currentColor"/><circle cx="9.6" cy="5.8" r=".8" fill="currentColor"/><circle cx="10.6" cy="9.2" r=".8" fill="currentColor"/>')],
+  ["widgets", "Widgets", SV('<rect x="2" y="2" width="5" height="5" rx="1.3"/><rect x="9" y="2" width="5" height="5" rx="1.3"/><rect x="2" y="9" width="5" height="5" rx="1.3"/><rect x="9" y="9" width="5" height="5" rx="1.3"/>')],
+  ["player", "Player", SV('<path d="M6 12V3.5l7-1.5V10.5"/><circle cx="4.5" cy="12" r="1.8"/><circle cx="11.5" cy="10.5" r="1.8"/>')],
+  ["conta", "Conta", SV('<circle cx="8" cy="5.5" r="2.8"/><path d="M2.8 13.5a5.2 5.2 0 0 1 10.4 0"/>')],
+  ["sobre", "Sobre", SV('<circle cx="8" cy="8" r="5.8"/><path d="M8 7.3v3.6M8 5.2v.1"/>')],
+  ["ajuda", "Como usar", SV('<circle cx="8" cy="8" r="5.8"/><path d="M6.4 6.3a1.7 1.7 0 0 1 3.2.7c0 1.2-1.6 1.4-1.6 2.5M8 11.4v.1"/>')],
+];
+const CHS: Chave[] = ["sla", "semmov", "entregas", "backlog", "coletas"];
+const PARADA: [string, string][] = [["hora", "Relógio"], ["sla", "SLA"], ["backlog", "Backlog"], ["semmov", "Parados"]];
+
+let cfg: Cfg = lerCfg();
+let sec = "geral", perfil: Perfil | null = null, auto: boolean | null = null, versao = "";
+
+async function salvar(recarregar = false) {
+  gravarCfg(cfg);
+  document.documentElement.style.setProperty("--acc", cfg.acc);
+  try { await emitTo("ilha", "cfg", { recarregar }); } catch { /* ilha fechada */ }
+}
+
+/* ---------- peças das linhas ---------- */
+const lin = (t: string, d: string, ctl: string, extra = "") => `<div class="lin ${extra}"><div class="tx"><b>${t}</b>${d ? `<small>${d}</small>` : ""}</div>${ctl}</div>`;
+const sw = (k: keyof Cfg, t: string, d = "") => lin(t, d, `<button class="sw" role="switch" aria-checked="${!!cfg[k]}" data-sw="${k}" aria-label="${esc(t)}"></button>`);
+const sl = (k: keyof Cfg, t: string, d: string, min: number, max: number, passo: number, f: (v: number) => string) => {
+  const v = Number(cfg[k]); const p = ((v - min) / (max - min)) * 100;
+  return lin(t, d, `<span class="sl"><input type="range" min="${min}" max="${max}" step="${passo}" value="${v}" data-sl="${k}" style="--p:${p}%" aria-label="${esc(t)}"><output>${f(v)}</output></span>`);
+};
+const seg = (k: keyof Cfg, t: string, d: string, ops: [string, string][]) => lin(t, d, `<span class="seg">${ops.map(([v, n]) => `<button class="${String(cfg[k]) === v ? "on" : ""}" data-seg="${k}:${v}">${n}</button>`).join("")}</span>`);
+const FMTS: Record<string, (v: number) => string> = {
+  escala: (v) => Math.round(v * 100) + "%",
+  vizSens: (v) => v.toFixed(1).replace(".", ","),
+  bannerSeg: (v) => v + " s",
+  intervalo: (v) => v + " min",
+};
+
+/* ---------- seções ---------- */
+function geral() {
+  return `<div class="grupo">Você</div>
+  ${lin("Como a ilha te chama", "Aparece na ilha e nas saudações", `<input type="text" id="apelido" maxlength="24" value="${esc(cfg.apelido)}" placeholder="${esc(perfil?.nome?.split(" ")[0] ?? "")}">`)}
+  <div class="grupo">Sistema</div>
+  ${lin("Iniciar com o Windows", "A ilha abre sozinha quando você liga o computador", `<button class="sw" role="switch" aria-checked="${!!auto}" data-auto aria-label="Iniciar com o Windows"></button>`)}
+  ${seg("atalho", "Atalho para perguntar", "Abre a ilha pronta para digitar", ATALHOS.map(([v, n]) => [v, n.replace(/ \+ /g, "+")]))}
+  ${sl("intervalo", "Atualizar indicadores a cada", "Quanto menor, mais leituras no Redes", 2, 30, 1, FMTS.intervalo)}
+  <div class="grupo">Alertas</div>
+  ${sw("alertas", "Alertas na ilha", "Avisa quando o SLA cai abaixo da meta e quando o backlog acima de 15 dias sobe")}`;
+}
+function aparencia() {
+  return `<div class="grupo">Ilha</div>
+  ${seg("look", "Estilo", "", (Object.keys(LOOKS) as Cfg["look"][]).map((k) => [k, LOOKS[k]]))}
+  ${lin("Cor de destaque", "Usada nos detalhes, gráficos e no visualizer", `<span class="cores">${ACC.map((c) => `<button class="${cfg.acc === c ? "on" : ""}" data-cor="${c}" style="background:${c}" aria-label="Cor ${c}"></button>`).join("")}</span>`)}
+  ${sl("escala", "Tamanho", "Do compacto ao grande", 0.8, 1.3, 0.05, FMTS.escala)}
+  <div class="grupo">Posição e movimento</div>
+  ${seg("pos", "Posição na tela", "Dois cliques na ilha a transformam numa bolinha no canto", [["center", "Centro"], ["left", "Esquerda"], ["right", "Direita"], ["bottom", "Embaixo"]])}
+  ${seg("ease", "Animação", "", [["suave", "Suave"], ["elastica", "Elástica"], ["rapida", "Rápida"]])}`;
+}
+function widgets() {
+  const ind = CHS.map((k) => { const ok = pode(perfil, k); return `<button class="tag ${ok && cfg.ativos.includes(k) ? "on" : ""}" data-ind="${k}" ${ok ? "" : "disabled title=\"Seu cargo não tem acesso\""}>${NOMES[k]}</button>`; }).join("");
+  const par = PARADA.map(([k, n]) => `<button class="tag ${cfg.parada.includes(k) ? "on" : ""}" data-par="${k}">${n}</button>`).join("");
+  return `<div class="grupo">Indicadores do Redes</div>
+  <div class="lin" style="display:block"><div class="tx"><b>Mostrar na ilha</b><small>Só aparecem os que o seu cargo pode ver no site</small></div><div class="tags">${ind}</div></div>
+  <div class="grupo">Ilha parada</div>
+  <div class="lin" style="display:block"><div class="tx"><b>Informações em rodízio</b><small>O que passa no lado direito da ilha recolhida</small></div><div class="tags">${par}</div></div>`;
+}
+function player() {
+  const off = cfg.player ? "" : "off";
+  return `<div class="grupo">Player</div>
+  ${sw("player", "Media player", "Mostra o que está tocando no Windows: Spotify, YouTube, qualquer player")}
+  <div class="grupo">Detalhes</div>
+  ${lin("Barra de progresso", "Linha do tempo com minuto e segundo", `<button class="sw" role="switch" aria-checked="${cfg.barra}" data-sw="barra" aria-label="Barra de progresso"></button>`, off)}
+  ${lin("Banner ao trocar de música", "A ilha abre sozinha mostrando a capa e os controles", `<button class="sw" role="switch" aria-checked="${cfg.banner}" data-sw="banner" aria-label="Banner"></button>`, off)}
+  <div class="${off}">${sl("bannerSeg", "Tempo do banner aberto", "", 4, 20, 1, FMTS.bannerSeg)}</div>
+  <div class="${off}">${sl("vizSens", "Sensibilidade do visualizer", "Aumente se as barras ficarem baixas com o volume baixo", 0.5, 3, 0.1, FMTS.vizSens)}</div>
+  ${lin("Capa girando na bolinha", "Quando a ilha está minimizada e tem música tocando", `<button class="sw" role="switch" aria-checked="${cfg.capaGira}" data-sw="capaGira" aria-label="Capa girando"></button>`, off)}`;
+}
+function conta() {
+  return `<div class="grupo">Redes MG</div>
+  <div class="lin"><div class="tx"><b>${esc(perfil?.nome ?? "Sem conta")}</b><small>@${esc(perfil?.usuario ?? "")} · ${esc((perfil?.cargos?.length ? perfil.cargos : [perfil?.cargo ?? ""]).join(", "))}</small></div><button class="bt" data-acao="site">Abrir o site</button></div>
+  ${lin("Sair da conta", "A ilha some até você entrar de novo", `<button class="bt perigo" data-acao="sair">Sair</button>`)}`;
+}
+function sobre() {
+  return `<div class="sobre"><span class="pill"><i></i></span><div><b style="font-size:16px">Ilha Redes MG</b><br><small style="color:var(--mu)">Versão ${esc(versao)} · Developed by: Eduardo Rodrigues</small></div></div>
+  ${lin("Atualizações", "A ilha procura versões novas ao abrir e a cada 4 horas", `<button class="bt acc" data-acao="atualizar">Verificar agora</button>`)}
+  ${lin("Restaurar configurações", "Volta aparência, widgets e player ao padrão", `<button class="bt" data-acao="padrao">Restaurar</button>`)}`;
+}
+function ajuda() {
+  const d = (k: string, t: string) => `<div class="lin dica"><kbd>${k}</kbd><div class="tx"><b>${t}</b></div></div>`;
+  const at = ATALHOS.find((a) => a[0] === cfg.atalho)?.[1] ?? cfg.atalho;
+  return `<div class="grupo">Atalhos</div>
+  ${d("Clique", "Abre a ilha para perguntar")}${d(at, "Abre a ilha de qualquer lugar")}${d("2 cliques", "Vira uma bolinha no canto inferior direito; um clique traz de volta")}${d("Esc", "Recolhe a ilha")}${d("Alt + ←", "Volta para a tela anterior do painel")}
+  <div class="grupo">Perguntas que funcionam</div>
+  ${["Resumo dos indicadores", "SLA por RM / por supervisor", "Sem movimentação em Contagem", "Backlog acima de 10 dias", "Status do pacote JT…", "O que está tocando? · pausa · próxima", "Me lembra de revisar o backlog em 30 min"].map((t) => `<div class="lin"><div class="tx"><b>“${esc(t)}”</b></div></div>`).join("")}`;
+}
+const TELAS: Record<string, () => string> = { geral, aparencia, widgets, player, conta, sobre, ajuda };
+
+function render() {
+  $("#menu").innerHTML = SECOES.map(([k, n, ic]) => `<button class="${k === sec ? "on" : ""}" data-sec="${k}">${ic}${n}</button>`).join("");
+  $("#titulo").textContent = SECOES.find((s) => s[0] === sec)![1];
+  $("#cont").innerHTML = TELAS[sec]();
+  $("#eu").innerHTML = perfil ? `<span>${esc((cfg.apelido || perfil.nome)[0]?.toUpperCase() ?? "R")}</span><div style="min-width:0"><b>${esc(cfg.apelido || perfil.nome.split(" ")[0])}</b><small>${esc(perfil.cargos?.[0] ?? perfil.cargo ?? "")}</small></div>` : "";
+}
+
+/* ---------- eventos ---------- */
+document.addEventListener("click", async (e) => {
+  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-sec],[data-sw],[data-seg],[data-cor],[data-ind],[data-par],[data-auto],[data-acao]");
+  if (!el) return;
+  const d = el.dataset;
+  if (d.sec) { sec = d.sec; render(); $("#rol").scrollTop = 0; const c = $("#cont"); c.style.animation = "none"; void c.offsetWidth; c.style.animation = ""; return; }
+  if (d.sw) { (cfg as any)[d.sw] = !(cfg as any)[d.sw]; await salvar(); render(); return; }
+  if (d.seg) { const [k, ...v] = d.seg.split(":"); (cfg as any)[k] = v.join(":"); await salvar(); render(); return; }
+  if (d.cor) { cfg.acc = d.cor; await salvar(); render(); return; }
+  if (d.ind) { const k = d.ind as Chave; cfg.ativos = cfg.ativos.includes(k) ? cfg.ativos.filter((x) => x !== k) : [...cfg.ativos, k]; await salvar(true); render(); return; }
+  if (d.par) { const k = d.par; cfg.parada = cfg.parada.includes(k) ? cfg.parada.filter((x) => x !== k) : [...cfg.parada, k]; await salvar(); render(); return; }
+  if (d.auto != null) { try { auto ? await disable() : await enable(); auto = await isEnabled(); } catch { /* sem permissão */ } render(); return; }
+  if (d.acao === "site") openUrl(SITE);
+  if (d.acao === "atualizar") { await emitTo("ilha", "bandeja", "atualizar"); el.textContent = "Verificando…"; setTimeout(() => (el.textContent = "Verificar agora"), 3000); }
+  if (d.acao === "padrao") { cfg = { ...PADRAO, ativos: cfg.ativos, atalho: cfg.atalho, apelido: cfg.apelido, configurado: true }; await salvar(); render(); }
+  if (d.acao === "sair") { await emitTo("ilha", "bandeja", "sair"); getCurrentWindow().close(); }
+});
+document.addEventListener("input", (e) => {
+  const t = e.target as HTMLInputElement;
+  if (t.dataset.sl) {
+    const k = t.dataset.sl, v = Number(t.value);
+    (cfg as any)[k] = v;
+    t.style.setProperty("--p", ((v - Number(t.min)) / (Number(t.max) - Number(t.min))) * 100 + "%");
+    (t.nextElementSibling as HTMLElement).textContent = FMTS[k](v);
+    salvar();
+  }
+  if (t.id === "apelido") { cfg.apelido = t.value.trim().slice(0, 24); salvar(); $("#eu").innerHTML = perfil ? `<span>${esc((cfg.apelido || perfil.nome)[0]?.toUpperCase() ?? "R")}</span><div style="min-width:0"><b>${esc(cfg.apelido || perfil.nome.split(" ")[0])}</b><small>${esc(perfil.cargos?.[0] ?? perfil.cargo ?? "")}</small></div>` : ""; }
+});
+$("#fecha").addEventListener("click", () => getCurrentWindow().close());
+addEventListener("keydown", (e) => { if (e.key === "Escape") getCurrentWindow().close(); });
+
+(async () => {
+  document.documentElement.style.setProperty("--acc", cfg.acc);
+  const hash = location.hash.slice(1); if (TELAS[hash]) sec = hash;
+  render();
+  const [p, a, v] = await Promise.all([eu().catch(() => null), isEnabled().catch(() => false), getVersion().catch(() => "")]);
+  perfil = p && p !== "offline" ? p : null; auto = a; versao = v;
+  render();
+})();

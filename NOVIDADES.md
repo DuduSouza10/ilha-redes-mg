@@ -1,1 +1,1 @@
-Instalador novo, com a cara da Ilha: tela grande e animada, opções de atalho e de abrir ao terminar. Também corrige a tela de configuração que abria em branco.
+Animações sem travar, dois cliques viram uma bolinha no canto, Esc recolhe, player com capa, controles, barra de progresso e visualizer, seu nome na ilha, painel redesenhado e uma janela nova de configurações.

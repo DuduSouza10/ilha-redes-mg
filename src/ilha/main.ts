@@ -87,12 +87,14 @@ const inds = () => CHAVES.filter((k) => foto?.inds[k]).map((k) => foto!.inds[k]!
 const ind = (k: Chave) => foto?.inds[k] as Ind | undefined;
 const baixo = (i: Ind, v: number | null) => i.meta != null && v != null && v < i.meta;
 const repouso = () => (modoBolha ? "bolha" : "idle");
+const k_ = () => Math.max(0.8, Math.min(1.3, Number(cfg.escala) || ZOOM[cfg.size] || 1));
 
 /* ---------- aparência e posição ---------- */
 function applyCfg() {
   const r = document.documentElement.style;
   r.setProperty("--acc", cfg.acc); r.setProperty("--ez", EASE[cfg.ease][0]); r.setProperty("--dur", EASE[cfg.ease][1]);
-  isl.dataset.look = cfg.look; (isl.style as any).zoom = String(ZOOM[cfg.size]);
+  isl.dataset.look = cfg.look; (isl.style as any).zoom = String(k_());
+  isl.classList.toggle("sem-barra", !cfg.barra); isl.classList.toggle("capa-fixa", !cfg.capaGira);
   CORES.sla = cfg.acc;
 }
 
@@ -106,7 +108,7 @@ async function cobrirTela() {
 }
 
 function dims(s: string): [number, number, number] {
-  const k = ZOOM[cfg.size], sw = (innerWidth - 40) / k, sh = (innerHeight - 40) / k;
+  const k = k_(), sw = (innerWidth - 40) / k, sh = (innerHeight - 40) / k;
   const m: Record<string, [number, number, number]> = {
     idle: [mid?.tocando && cfg.player ? 260 : 226, 38, 19], bolha: [54, 54, 27],
     listen: [470, 50, 25], think: [280, 50, 25], reply: [490, 50, 25],
@@ -118,7 +120,7 @@ function dims(s: string): [number, number, number] {
   return [Math.min(v[0], sw), Math.min(v[1], sh), v[2]];
 }
 function alvo(s: string) {
-  const k = ZOOM[cfg.size], [w, h, r] = dims(s), ww = w * k, hh = h * k, W = innerWidth, H = innerHeight;
+  const k = k_(), [w, h, r] = dims(s), ww = w * k, hh = h * k, W = innerWidth, H = innerHeight;
   const canto = modoBolha || s === "bolha";
   const x = canto ? W - ww - 22 : cfg.pos === "left" ? 16 : cfg.pos === "right" ? W - ww - 16 : (W - ww) / 2;
   const y = canto ? H - hh - 22 : cfg.pos === "bottom" ? H - hh - 16 : 10;
@@ -137,7 +139,7 @@ isl.addEventListener("transitionend", (e) => { if (e.target === isl) { clearTime
 function go(s: string, view?: string) {
   S = s; clearTimeout(autoT); isl.dataset.s = s;
   if (s !== "alert") isl.classList.remove("bad");
-  const k = ZOOM[cfg.size], t = alvo(s);
+  const k = k_(), t = alvo(s);
   isl.style.left = t.x / k + "px"; isl.style.top = t.y / k + "px";
   isl.style.width = t.w + "px"; isl.style.height = t.h + "px"; isl.style.borderRadius = t.r + "px";
   area(t);
@@ -230,7 +232,7 @@ function musicCard() {
   </div>
  </div>`);
   tickMusica();
-  later(9000);
+  later(Math.max(4, Number(cfg.bannerSeg) || 9) * 1000);
 }
 function tickMusica() {
   if (!mid) return;
@@ -271,13 +273,14 @@ function idle(reset?: boolean) {
   $("#nm").textContent = nome();
   $(".v[data-v=idle] .dot").classList.toggle("off", !foto);
   if (temMusica() && mid!.tocando) { r.innerHTML = `<span class="rot" style="gap:8px">${capaHtml(20, "mini")}${viz(5, "mini")}</span>`; return; }
-  const opts: string[] = [`<span class="rot mu">${hm(new Date())}</span>`];
-  const s = ind("sla"), b = ind("backlog"), m = ind("semmov");
+  const quer = (x: string) => (cfg.parada ?? ["hora", "sla", "backlog", "semmov"]).includes(x);
+  const opts: string[] = quer("hora") ? [`<span class="rot mu">${hm(new Date())}</span>`] : [];
+  const s = quer("sla") ? ind("sla") : undefined, b = quer("backlog") ? ind("backlog") : undefined, m = quer("semmov") ? ind("semmov") : undefined;
   if (s) { const v = total(s); opts.push(`<span class="rot"><span style="width:7px;height:7px;border-radius:50%;background:${baixo(s, v) ? "var(--red)" : "var(--acc)"}"></span><small class="mu">SLA</small><b style="font-size:12.5px">${fmt(s, v)}</b></span>`); }
   if (b) opts.push(`<span class="rot"><small class="mu">Backlog</small><b style="font-size:12.5px">${fmt(b, total(b))}</b></span>`);
   if (m) opts.push(`<span class="rot"><small class="mu">Parados</small><b style="font-size:12.5px">${fmt(m, total(m))}</b></span>`);
   if (atualizacao) opts.push(`<span class="rot" style="color:var(--acc)"><small>Atualização</small></span>`);
-  r.innerHTML = opts[live % opts.length];
+  r.innerHTML = opts.length ? opts[live % opts.length] : "";
 }
 setInterval(() => { if (S === "idle") { live++; idle(); } }, 4500);
 function bolha() {
@@ -570,15 +573,15 @@ function listaPkg() {
   return f.slice(0, 200).map((r) => { const s = situacaoDe(r); return `<button class="li" style="width:100%;text-align:left" data-say="status do pacote ${esc(r.pedido)}"><span style="width:9px;height:9px;border-radius:50%;background:${COR_SIT[s] ?? "#ffd166"};flex:none"></span><span style="flex:1;line-height:1.35"><b>${esc(r.pedido)}</b><br><small class="mu">${esc([s, r.base].filter(Boolean).join(" · "))}</small></span><small class="mu">${esc(r.bipado_em ? new Date(r.bipado_em).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "")}</small></button>`; }).join("") || '<div class="vazio">Nenhum pacote consultado.</div>';
 }
 function vLook() {
-  const opt = (key: keyof Cfg, list: [string, string, string?][]) => `<div class="opt">${list.map(([v, n, pv]) => `<button class="${cfg[key] === v ? "on" : ""}" data-cfg="${key}:${v}">${pv || ""}${n}</button>`).join("")}</div>`;
+  const opt = (key: keyof Cfg, list: [string, string, string?][]) => `<div class="opt">${list.map(([v, n, pv]) => `<button class="${String(cfg[key]) === v ? "on" : ""}" data-cfg="${key}:${v}">${pv || ""}${n}</button>`).join("")}</div>`;
   return `<h2>Aparência</h2><p class="sub">Muda na hora e fica salvo</p>
  <h3>Estilo da ilha</h3>${opt("look", [["grafite", "Grafite", '<span class="pv" style="background:#050506;box-shadow:0 0 0 1px #333"></span>'], ["vidro", "Vidro", '<span class="pv" style="background:linear-gradient(rgba(255,255,255,.25),rgba(255,255,255,.25)),linear-gradient(90deg,#8a4f9c,#e07a8a);box-shadow:inset 0 0 0 1px rgba(255,255,255,.5)"></span>'], ["neon", "Neon", `<span class="pv" style="background:#050506;box-shadow:0 0 0 1.5px ${cfg.acc},0 0 10px ${cfg.acc}"></span>`], ["aurora", "Aurora", '<span class="pv" style="background:linear-gradient(90deg,#ff6bb5,#b18cff,#4de8ff,#b8f34a)"></span>'], ["claro", "Claro", '<span class="pv" style="background:#fbfbfd;box-shadow:0 0 0 1px #ccc"></span>']])}
  <h3>Cor de destaque</h3><div class="sw">${ACC.map((c) => `<button class="${cfg.acc === c ? "on" : ""}" data-cfg="acc:${c}" style="background:${c}" aria-label="Cor ${c}"></button>`).join("")}</div>
- <h3>Tamanho</h3>${opt("size", [["c", "Compacta"], ["n", "Normal"], ["g", "Grande"]])}
+ <h3>Tamanho</h3>${opt("escala", [["0.88", "Compacta"], ["1", "Normal"], ["1.14", "Grande"]])}
  <h3>Posição na tela</h3>${opt("pos", [["center", "Topo, centro"], ["left", "Topo, esquerda"], ["right", "Topo, direita"], ["bottom", "Embaixo"]])}
  <h3>Animação</h3>${opt("ease", [["suave", "Suave"], ["elastica", "Elástica"], ["rapida", "Rápida"]])}
  <p class="sub">Dica: dois cliques na ilha viram uma bolinha no canto inferior direito; um clique na bolinha traz ela de volta.</p>
- <button class="bt2" data-act="reset">Restaurar padrão</button>`;
+ <div class="row" style="gap:8px"><button class="btn" data-act="setup">Todas as configurações</button><button class="bt2" data-act="reset">Restaurar padrão</button></div>`;
 }
 let autoOn: boolean | null = null, versao = "";
 function vConta() {
@@ -616,7 +619,7 @@ function act(e: Event): boolean {
   if (d.pg) { pg = d.pg as typeof pg; psup = ""; repm(); return true; }
   if (d.frm != null) { pg = "base"; prm = d.frm; psup = ""; repm(); return true; }
   if (d.fsup != null) { pg = "base"; psup = d.fsup; repm(); return true; }
-  if (d.cfg) { const [k, v] = d.cfg.split(":"); (cfg as any)[k] = v; gravarCfg(cfg); applyCfg(); go("panel"); return true; }
+  if (d.cfg) { const [k, v] = d.cfg.split(":"); (cfg as any)[k] = k === "escala" ? Number(v) : v; gravarCfg(cfg); applyCfg(); go("panel"); return true; }
   if (d.act) { acao(d.act, el); return true; }
   if (d.say) { run(d.say); return true; }
   if (d.rck) { const r = rems[+d.rck]; r.d = !r.d; salvarRems(); if (r.d) burst(); repm(); return true; }
@@ -645,7 +648,7 @@ async function acao(a: string, el: HTMLElement) {
   if (a === "versao") verificarVersao(true);
   if (a === "mostrar-upd") updCard();
   if (a === "instalar") instalar();
-  if (a === "setup") invoke("abrir_setup");
+  if (a === "setup") invoke("abrir_ajustes", { secao: tab === "look" ? "aparencia" : "geral" });
   if (a === "sair") { await sair(); perfil = null; foto = null; await win.hide(); invoke("abrir_setup"); }
 }
 function copiar(text: string, el: HTMLElement) {
@@ -766,18 +769,25 @@ listen<Midia>("midia", ({ payload }) => {
   tickMusica();
   if (!cfg.player) return;
   // música nova tocando: mostra o banner por alguns segundos
-  if (nova && payload.tocando && (S === "idle" || S === "bolha" || S === "reply")) musicCard();
+  if (nova && payload.tocando && cfg.banner && (S === "idle" || S === "bolha" || S === "reply")) musicCard();
   else if (S === "idle" && tocavaAntes !== payload.tocando) go("idle");
   else if (S === "bolha") bolha();
 });
-listen<number>("nivel", ({ payload }) => { nivelAlvo = Math.min(1, Math.sqrt(Math.max(0, payload)) * 1.25); });
+listen<number>("nivel", ({ payload }) => { nivelAlvo = Math.min(1, Math.sqrt(Math.max(0, payload)) * 1.25 * (Number(cfg.vizSens) || 1)); });
 listen<string>("bandeja", ({ payload }) => {
   win.show();
   if (payload === "painel") { rid++; tab = "inicio"; go("panel"); }
-  if (payload === "config") invoke("abrir_setup");
+  if (payload === "config") invoke(perfil ? "abrir_ajustes" : "abrir_setup");
   if (payload === "atualizar") verificarVersao(true);
   if (payload === "sair") acao("sair", document.body);
 });
 listen("abrir-painel", () => { win.show(); rid++; go("panel"); });
+listen<{ recarregar?: boolean }>("cfg", ({ payload }) => {
+  const atalhoAntes = cfg.atalho, intervaloAntes = cfg.intervalo;
+  cfg = lerCfg(); applyCfg(); go(S);
+  if (cfg.atalho !== atalhoAntes) atalho();
+  if (cfg.intervalo !== intervaloAntes) agendar();
+  if (payload?.recarregar) atualizar();
+});
 listen("configurado", () => { iniciar(); });
 iniciar();

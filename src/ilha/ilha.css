@@ -177,3 +177,6 @@ button.cd:hover::after{opacity:1}button.cd:hover{border-color:color-mix(in srgb,
 .kpi{padding:13px 14px;width:100%}
 .kpis .kpi:only-child{grid-column:1/-1}
 @media(max-width:820px){.bento{grid-template-columns:1fr}}
+
+#isl.sem-barra .trilha,#isl.sem-barra .trilha+.row{display:none}
+#isl.capa-fixa .capa.redonda{animation:none}

@@ -19,12 +19,23 @@ export type Cfg = {
   apelido: string;
   /** mostrar o que está tocando no Windows */
   player: boolean;
+  /** tamanho da ilha (0,8 a 1,3) */
+  escala: number;
+  /** sensibilidade das barras do visualizer */
+  vizSens: number;
+  barra: boolean;
+  banner: boolean;
+  bannerSeg: number;
+  capaGira: boolean;
+  /** o que a ilha parada mostra, em rodízio */
+  parada: string[];
 };
 
 export const PADRAO: Cfg = {
   look: "grafite", acc: "#b8f34a", size: "n", pos: "center", ease: "elastica",
   ativos: ["sla", "semmov", "entregas", "backlog", "coletas"],
   atalho: "CommandOrControl+Shift+Space", alertas: true, intervalo: 5, configurado: false, apelido: "", player: true,
+  escala: 1, vizSens: 1, barra: true, banner: true, bannerSeg: 9, capaGira: true, parada: ["hora", "sla", "backlog", "semmov"],
 };
 
 const CHAVE = "ilha-cfg";
