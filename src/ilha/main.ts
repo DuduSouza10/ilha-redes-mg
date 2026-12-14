@@ -217,7 +217,7 @@ function dims(s: string): [number, number, number] {
     listen: [470, 50 + sugAlt, 25], think: [280, 50, 25], reply: [490, rpAlt, 25], lst: [500, lstH, 32],
     ind: [480, 304, 32], sum: [Math.max(320, inds().length * 118 + 32), 178, 32], fx: [490, 240, 32],
     pkg: [480, 252, 32], mini: [340, temMusica() ? 214 : 116, 26], alert: [470, 100, 30], notif: [480, notifAlt, 30], upd: [470, 114, 30], music: [470, 192, 34],
-    panel: [1040, Math.min(600, sh), 26], home: [660, 322, 30],
+    panel: [Math.min(1280, Math.max(1040, Math.round(sw * 0.82))), Math.min(780, Math.max(560, Math.round(sh * 0.8))), 26], home: [660, 322, 30],
   };
   const v = m[s] ?? m.idle;
   // largura escolhida nos ajustes: só o notch fechado (com ou sem música) fica mais estreito; painel e cards não mudam
@@ -1336,34 +1336,53 @@ function view(): string {
   if (tab === "conta") return vConta();
   return "";
 }
+/** variação do último ponto da série em relação ao anterior, com a cor certa (melhorou/piorou) */
+function tendencia(I: Ind) {
+  const s = I.serie; if (!s || s.v.length < 2) return "";
+  let fim = s.v.length - 1; while (fim > 0 && I.f !== "pct" && s.v[fim] === 0) fim--;
+  if (fim < 1) return "";
+  const d = s.v[fim] - s.v[fim - 1]; if (!d) return `<span class="tend">= ${esc(s.rotulos[fim - 1])}</span>`;
+  const bom = I.up ? d > 0 : d < 0, txt = I.f === "pct" ? Math.abs(d).toFixed(1).replace(".", ",") + " p.p." : FMT.int(Math.abs(d));
+  return `<span class="tend ${bom ? "ok" : "no"}">${d > 0 ? "▲" : "▼"} ${txt}<small> vs ${esc(s.rotulos[fim - 1])}</small></span>`;
+}
 function vInicio() {
-  const L = indsC(), err = foto ? Object.keys(foto.erros) : [];
-  const hoje = (diaSel ? new Date(diaSel + "T12:00:00") : new Date()).toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" }) + (diaSel ? " (dados salvos)" : "");
-  let esq = "";
-  if (temMusica()) {
-    const m = mid!;
-    esq = `<div class="cd pc">${capaAtual ? `<img class="pc-bg" src="${capaAtual}" alt="">` : ""}<div class="pc-c">${capaHtml(140, "grande")}<b class="ell pc-t">${esc(m.titulo)}</b><span class="mu ell">${esc(m.artista || nomeApp(m.app))}</span><span style="margin-top:8px">${botaoApp()}</span><div class="trilha" style="width:100%;margin-top:12px"><b class="mp-bar"></b><i class="mp-bol"></i></div><div class="pc-ctl"><span class="mp-t mu">0:00</span><span class="row" style="gap:16px"><button class="mbt" data-mid="anterior" aria-label="Voltar">${IC.prev}</button><button class="mbt grande mp-pp" data-mid="tocar" aria-label="Tocar ou pausar">${m.tocando ? IC.pause : IC.play}</button><button class="mbt" data-mid="proxima" aria-label="Avançar">${IC.next}</button></span><span class="mp-d mu">${mmss(m.dur)}</span></div></div></div>`;
-  } else {
-    const hero = L.find((i) => i.key === "sla") ?? L[0];
-    if (hero) {
-      const v = total(hero), cor = baixo(hero, v) ? "var(--red)" : "var(--acc)";
-      const bs = porBase(hero).sort(desc), abaixo = hero.meta != null ? bs.filter((b) => baixo(hero, b.v)).length : 0;
-      esq = `<button class="cd pc hero2" data-tab="ind" data-ind="${hero.key}"><div class="row sb" style="width:100%"><span class="row" style="gap:8px"><span class="w-ic" style="color:${CORES[hero.key]}">${IC[hero.key]}</span><b style="color:${CORES[hero.key]}">${esc(hero.nome)}</b></span><small class="mu">${esc(hero.periodo)}</small></div>
-       ${hero.f === "pct" ? `<div class="anel-w" style="margin:14px 0 6px">${anel(v, hero.meta, 168, cor, 12)}<div class="anel-t"><span class="big" data-cu="${v ?? NaN}" data-f="${hero.f}" style="font-size:31px">—</span>${hero.meta != null ? `<small class="mu">meta ${FMT.pct(hero.meta)}</small>` : ""}</div></div>` : `<span class="big" data-cu="${v ?? NaN}" data-f="${hero.f}" style="font-size:48px;margin:30px 0">—</span>`}
-       ${hero.meta != null ? `<p style="margin:4px 0 0"><span class="tag ${baixo(hero, v) ? "no" : "ok"}">${baixo(hero, v) ? "Abaixo da meta" : "Na meta"}</span> <span class="mu">${abaixo} de ${bs.length} unidades abaixo</span></p>` : ""}
-       ${hero.serie ? `<div style="width:100%;margin-top:12px">${spark(hero.serie.v, 34, CORES[hero.key], hero.meta)}</div>` : ""}</button>`;
-    } else esq = `<div class="cd pc"><div class="vazio" style="background:none">${carregando ? "Carregando os indicadores…" : escopoAtivo() ? "Nenhum indicador para essa escolha." : "Nenhum indicador disponível para o seu cargo."}</div></div>`;
-  }
-  const s = indC("sla"), bl = indC("backlog"), e = escopoAtivo();
-  // o segundo card desce um nível conforme a escolha: regional → RMs, RM → supervisores, supervisor → bases
-  const nivel: { t: string; l: { nome: string; v: number | null }[] } | null = !s || e?.tipo === "base" ? null : !e ? { t: "SLA por RM", l: grupos(s, "rm") } : e.tipo === "rm" ? { t: "SLA por supervisor", l: grupos(s, "sup") } : { t: "SLA por base", l: porBase(s) };
-  const cardRM = s && nivel ? (() => { const g = [...nivel.l].sort(desc).slice(0, 5); return `<button class="cd w" data-tab="ind" data-ind="sla"><div class="w-h"><span class="w-ic" style="color:${CORES.sla}">${IC.sla}</span><b style="color:${CORES.sla}">${nivel.t}</b><span class="mu" style="margin-left:auto">↗</span></div>${g.map((r) => `<div class="w-l"><span class="ell">${esc(r.nome)}</span><span class="mb"><b style="width:${Math.max(3, r.v ?? 0)}%;background:${baixo(s, r.v) ? "var(--red)" : "var(--acc)"}"></b></span><b style="color:${baixo(s, r.v) ? "#ff8a80" : "inherit"}">${fmt(s, r.v)}</b></div>`).join("")}</button>`; })() : "";
-  const cardBL = bl && bl.faixas ? (() => { const f = bl.faixas.de(bl.soma(bl.linhas.map((l) => l.s))), t = f.reduce((a, c) => a + c, 0) || 1; const cor = (i: number) => FXC[Math.round((i / Math.max(1, f.length - 1)) * (FXC.length - 1))]; return `<button class="cd w" data-tab="ind" data-ind="backlog"><div class="w-h"><span class="w-ic" style="color:${CORES.backlog}">${IC.backlog}</span><b style="color:${CORES.backlog}">Backlog por faixa</b><span class="mu" style="margin-left:auto">${FMT.int(total(bl))} retidos ↗</span></div><div class="stk" style="margin:10px 0 8px">${f.map((v, i) => `<i style="width:${(v / t) * 100}%;background:${cor(i)}"></i>`).join("")}</div><div class="row" style="gap:10px;flex-wrap:wrap">${bl.faixas.rotulos.map((r, i) => `<small class="row" style="gap:4px"><i style="width:8px;height:8px;border-radius:2px;background:${cor(i)}"></i>${esc(r)} <b>${FMT.int(f[i])}</b></small>`).join("")}</div></button>`; })() : "";
-  const kpis = L.filter((I) => I.key !== "sla").map((I) => { const v = total(I); return `<button class="cd k" data-tab="ind" data-ind="${I.key}"><span class="w-ic" style="color:${CORES[I.key]}">${IC[I.key]}</span><span style="min-width:0"><small class="mu ell" style="display:block">${esc(I.nome)}</small><b data-cu="${v ?? NaN}" data-f="${I.f}">—</b></span></button>`; }).join("");
-  return `<div class="ola2"><h2>${saudacao()}, ${esc(nome())}</h2><small class="mu" style="text-transform:capitalize">${esc(hoje)} · ${esc(escopoNome())}</small><button class="esc-chip grande" data-act="escopo">${IC.filter}Ver dados de: <b>${esc(escopoNome(true))}</b> ▾</button></div>
-  <div class="w-grid">${esq}<div class="w-col">${cardRM}${cardBL}</div></div>
-  ${kpis ? `<div class="k-row">${kpis}</div>` : ""}
-  ${err.length ? `<p class="sub" style="margin:10px 0 0;color:#ff8a80">${foto?.dia ? err.map((k) => esc(foto!.erros[k as Chave] ?? "")).join(" ") : `Não consegui ler: ${err.map((k) => esc(ind(k as Chave)?.nome ?? k)).join(", ")}.`}</p>` : ""}`;
+  const L = indsC(), err = foto ? Object.keys(foto.erros) : [], e = escopoAtivo();
+  const quando = (diaSel ? new Date(diaSel + "T12:00:00") : new Date()).toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" });
+  const topo = `<div class="rs-topo"><div><h2>Resumo</h2><small class="mu"><span style="text-transform:capitalize">${esc(quando)}</span>${diaSel ? " · dados salvos" : ""} · ${esc(escopoNome())}</small></div>
+   <button class="esc-chip grande" data-act="escopo">${IC.filter}${esc(escopoNome(true))} ▾</button></div>`;
+  if (!L.length) return topo + `<div class="cd vazio-g">${carregando ? "Carregando os indicadores…" : e ? "Nenhum indicador para essa escolha." : "Nenhum indicador disponível para o seu cargo."}</div>`;
+  // 1) faixa de indicadores (o mais importante no canto de cima à esquerda)
+  const kpi = (I: Ind) => {
+    const v = total(I), lo = baixo(I, v);
+    return `<button class="cd rs-k" data-tab="ind" data-ind="${I.key}" style="--c:${CORES[I.key]}">
+     <span class="rs-kt" title="${esc(I.nome)} · ${esc(I.periodo)}">${IC[I.key]}<span class="ell">${esc(I.key === "sla" ? "SLA" : I.key === "semmov" ? "Sem movimentação" : I.key === "coletas" ? "Coletas" : I.key === "backlog" ? "Backlog" : I.nome)}</span></span>
+     <span class="rs-kv"><b data-cu="${v ?? NaN}" data-f="${I.f}" style="${lo ? "color:#ff6961" : ""}">—</b><small>${I.f === "pct" ? (I.meta != null ? "meta " + FMT.pct(I.meta) : "") : esc(I.u)}</small></span>
+     <span class="rs-sp">${I.serie ? spark(I.serie.v, 24, CORES[I.key], I.meta) : ""}</span>
+     <span class="rs-kf">${tendencia(I) || `<span class="tend">${esc(I.periodo)}</span>`}</span>
+    </button>`;
+  };
+  const s = indC("sla"), bl = indC("backlog");
+  // 2) gráfico do dia + quem precisa de atenção
+  const graf = s && s.serie ? `<div class="cd rs-graf"><div class="rs-ch"><span class="rs-kt" style="color:${CORES.sla}">${IC.sla}SLA ao longo do dia</span><button class="rs-mais" data-tab="ind" data-ind="sla">Detalhes ›</button></div>${colunas(s, 214)}</div>`
+    : (L[0].serie ? `<div class="cd rs-graf"><div class="rs-ch"><span class="rs-kt" style="color:${CORES[L[0].key]}">${IC[L[0].key]}${esc(L[0].nome)}</span><button class="rs-mais" data-tab="ind" data-ind="${L[0].key}">Detalhes ›</button></div>${colunas(L[0], 150)}</div>` : "");
+  const fora = s && s.meta != null ? porBase(s).filter((b) => baixo(s, b.v)).sort(desc) : [];
+  const atencao = s && s.meta != null ? `<div class="cd rs-at"><div class="rs-ch"><span class="rs-kt" style="color:#ff6961">${SV('<path d="M8 2.5 14 13H2z"/><path d="M8 6.5v3M8 11.3v.2"/>', 2)}Abaixo da meta</span><span class="tag ${fora.length ? "no" : "ok"}">${fora.length} de ${porBase(s).length}</span></div>
+    ${fora.length ? `<div class="rs-lista">${fora.slice(0, 5).map((b) => `<button class="rs-li" data-act="visao" data-t="base" data-n="${esc(b.nome)}"><span class="ell"><b>${esc(b.nome)}</b><small class="mu ell">${esc([b.rm && "RM " + b.rm, b.sup].filter(Boolean).join(" · "))}</small></span><b style="color:#ff6961">${fmt(s, b.v)}</b><i>›</i></button>`).join("")}</div>${fora.length > 5 ? `<button class="rs-mais rs-ver" data-tab="ind" data-ind="sla">Ver as ${fora.length}</button>` : ""}`
+      : `<div class="rs-ok">${SV('<circle cx="8" cy="8" r="6"/><path d="m5.3 8.2 1.8 1.8 3.6-3.8"/>', 2)}<b>Todas na meta</b><small class="mu">Nenhuma unidade abaixo de ${FMT.pct(s.meta)}</small></div>`}</div>` : "";
+  // 3) comparações: o nível de baixo (RMs, supervisores ou bases) e as faixas do backlog
+  const nivel: { t: string; l: { nome: string; v: number | null }[]; tipo: "rm" | "sup" | "base" } | null = !s || e?.tipo === "base" ? null : !e ? { t: "SLA por RM", l: grupos(s, "rm"), tipo: "rm" } : e.tipo === "rm" ? { t: "SLA por supervisor", l: grupos(s, "sup"), tipo: "sup" } : { t: "SLA por base", l: porBase(s), tipo: "base" };
+  const cardRM = s && nivel ? `<div class="cd rs-rk"><div class="rs-ch"><span class="rs-kt" style="color:${CORES.sla}">${IC.sla}${nivel.t}</span><button class="rs-mais" data-tab="ind" data-ind="sla">Ver tudo ›</button></div>
+    ${[...nivel.l].sort(desc).slice(0, 6).map((r) => `<button class="rs-li" data-act="visao" data-t="${nivel.tipo}" data-n="${esc(r.nome)}"><span class="ell"><b>${esc(r.nome)}</b></span><span class="mb"><b style="width:${Math.max(3, r.v ?? 0)}%;background:${baixo(s, r.v) ? "var(--red)" : CORES.sla}"></b></span><b style="color:${baixo(s, r.v) ? "#ff6961" : "inherit"}">${fmt(s, r.v)}</b><i>›</i></button>`).join("")}</div>` : "";
+  const cardBL = bl && bl.faixas ? (() => { const f = bl.faixas.de(bl.soma(bl.linhas.map((l) => l.s))), t = f.reduce((a, c) => a + c, 0) || 1; const cor = (i: number) => FXC[Math.round((i / Math.max(1, f.length - 1)) * (FXC.length - 1))];
+    return `<div class="cd rs-bl"><div class="rs-ch"><span class="rs-kt" style="color:${CORES.backlog}">${IC.backlog}Backlog por faixa</span><button class="rs-mais" data-tab="ind" data-ind="backlog">Detalhes ›</button></div>
+     <div class="rs-blv"><b>${FMT.int(total(bl))}</b><small class="mu">retidos</small></div>
+     <div class="stk" style="height:10px;margin:12px 0 14px">${f.map((v, i) => `<i style="width:${(v / t) * 100}%;background:${cor(i)}"></i>`).join("")}</div>
+     <div class="rs-leg">${bl.faixas.rotulos.map((r, i) => `<span><i style="background:${cor(i)}"></i><small class="mu">${esc(r)}</small><b>${FMT.int(f[i])}</b><em>${Math.round((f[i] / t) * 100)}%</em></span>`).join("")}</div></div>`; })() : "";
+  return `${topo}
+  <div class="rs-ks" style="--n:${L.length}">${L.map(kpi).join("")}</div>
+  <div class="rs-meio ${atencao ? "" : "so"}">${graf}${atencao}</div>
+  <div class="rs-baixo">${cardRM}${cardBL}</div>
+  ${err.length ? `<p class="sub" style="margin:12px 0 0;color:#ff6961">${foto?.dia ? err.map((k) => esc(foto!.erros[k as Chave] ?? "")).join(" ") : `Não consegui ler: ${err.map((k) => esc(ind(k as Chave)?.nome ?? k)).join(", ")}.`}</p>` : ""}`;
 }
 function vMusica() {
   if (!cfg.player) return `<h2>Música</h2><div class="vazio">O player está desligado. Ligue na aba Conta.</div>`;
@@ -1399,9 +1418,17 @@ function vInd() {
   if (!ind(pi)) pi = L[0].key;
   const I = ind(pi)!, v = total(I);
   const rms = [...new Set(I.linhas.map((x) => x.rm).filter(Boolean))].sort();
-  return `<div class="row" style="gap:10px;margin-bottom:12px"><span class="ico" style="background:${CORES[pi]}">${IC[pi]}</span><h2 style="margin:0">${esc(I.nome)}</h2><span style="flex:1"></span><button class="bt2" data-act="site-ind" data-k="${pi}" title="Abrir esta página no site do Redes">${IC.exp} Abrir no site</button></div>
- <div class="cd" style="--c:${CORES[pi]};padding:16px 18px"><div class="row" style="align-items:end;gap:12px;flex-wrap:wrap"><span class="ico" style="background:${CORES[pi]}">${IC[pi]}</span><span class="big" data-cu="${v ?? NaN}" data-f="${I.f}" style="${baixo(I, v) ? "color:#ff8a80" : ""}">—</span><span class="mu" style="font-size:12px;padding-bottom:4px">${I.meta != null ? "meta " + FMT.pct(I.meta) + " · " : esc(I.u) + " · "}${esc(I.periodo)}${I.atualizado ? " · " + esc(ha(I.atualizado)) : ""}</span></div>
- ${I.aviso ? `<p class="aviso">${esc(I.aviso)}</p>` : ""}${I.serie ? `<div style="margin-top:12px">${colunas(I, 130)}</div>` : ""}</div>
+  const bs = porBase(I), fora = I.meta != null ? bs.filter((b) => baixo(I, b.v)).length : null, lo = baixo(I, v);
+  const stat = (t: string, val: string, sub = "", cor = "") => `<div class="cd ri-s"><small class="mu">${t}</small><b style="${cor ? "color:" + cor : ""}">${val}</b>${sub ? `<small class="mu">${sub}</small>` : ""}</div>`;
+  return `<div class="ri-topo"><span class="ico ri-ico" style="background:${CORES[pi]}">${IC[pi]}</span><div style="flex:1;min-width:0"><h2>${esc(I.nome)}</h2><small class="mu">${esc(I.periodo)}${I.atualizado ? " · " + esc(ha(I.atualizado)) : ""} · ${bs.length} unidades</small></div><button class="bt2" data-act="site-ind" data-k="${pi}" title="Abrir esta página no site do Redes">${IC.exp} Abrir no site</button></div>
+ <div class="ri-ss">
+  <div class="cd ri-s ri-hero">${I.f === "pct" ? `<span class="ri-anel">${anel(v, I.meta, 64, lo ? "var(--red)" : CORES[pi], 7)}</span>` : ""}<span><small class="mu">${I.f === "pct" ? "Agora" : "Total"}</small><b class="big" data-cu="${v ?? NaN}" data-f="${I.f}" style="${lo ? "color:#ff6961" : ""}">—</b></span></div>
+  ${I.meta != null ? stat("Meta", FMT.pct(I.meta), lo ? "ainda não atingida" : "atingida ✓") : stat("Unidade", esc(I.u))}
+  ${fora != null ? stat("Abaixo da meta", String(fora), `de ${bs.length} unidades`, fora ? "#ff6961" : "var(--ap-green)") : stat("Unidades", String(bs.length), "com dados")}
+  <div class="cd ri-s"><small class="mu">Tendência</small>${tendencia(I) || '<b class="mu">—</b>'}</div>
+ </div>
+ ${I.aviso ? `<p class="aviso">${esc(I.aviso)}</p>` : ""}
+ ${I.serie ? `<div class="cd ri-graf">${colunas(I, 150)}</div>` : ""}
  <div class="ctr"><div class="seg" style="margin:0">${([["base", "Por base"], ["rm", "Por RM"], ["sup", "Por supervisor"]] as const).map(([k, n]) => `<button class="${k === pg ? "on" : ""}" data-pg="${k}">${n}</button>`).join("")}</div>
  ${pg !== "rm" ? `<select id="frm" aria-label="Filtrar RM"><option value="">Todos os RMs</option>${rms.map((r) => `<option value="${esc(r)}" ${prm === r ? "selected" : ""}>RM ${esc(r)}</option>`).join("")}</select>` : ""}
  <input id="fbusca" placeholder="Buscar…" value="${esc(pq)}" style="flex:1;min-width:120px" aria-label="Buscar">

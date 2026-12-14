@@ -222,3 +222,106 @@ html,body{font-family:"Inter Variable","SF Pro Display","SF Pro Text",-apple-sys
 #isl:not([data-sat-info="0"]) #sat{width:calc(38px + (var(--satk,1) - 1) * 56px)!important}
 .sat-rico .sat-anel{display:grid;place-items:center;width:28px;height:28px;flex:none}
 .sat-rico .sat-anel svg{position:static}
+
+/* =====================================================================
+   Layout novo (referências: guias da Apple para apps com barra lateral e
+   estudos de leitura de painéis: o mais importante no alto à esquerda,
+   faixa de números no topo, comparações no meio, listas embaixo).
+   ===================================================================== */
+.pm{padding:6px 28px 32px}
+.pm>*{animation:rsSobe .5s var(--ap-mola) both}
+.pm>*:nth-child(2){animation-delay:.03s}.pm>*:nth-child(3){animation-delay:.06s}.pm>*:nth-child(4){animation-delay:.09s}.pm>*:nth-child(5){animation-delay:.12s}
+@keyframes rsSobe{from{opacity:0;transform:translateY(8px)}}
+
+/* título da página: grande à esquerda, filtros à direita */
+.rs-topo,.ri-topo{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin:4px 0 18px}
+.rs-topo h2,.ri-topo h2{margin:0 0 2px}
+.rs-topo small,.ri-topo small{font-size:13px}
+.ri-topo{align-items:center}
+.ri-ico{width:44px!important;height:44px!important;border-radius:11px!important}
+.ri-ico svg{width:22px;height:22px}
+
+/* 1) faixa de indicadores */
+.rs-ks{display:grid;grid-template-columns:repeat(var(--n,5),minmax(0,1fr));gap:12px;margin-bottom:14px}
+.rs-k{display:flex;flex-direction:column;gap:6px;padding:14px 15px 12px!important;text-align:left;min-height:132px;cursor:pointer}
+.rs-kh{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.rs-kh small{font-size:10.5px;color:var(--ap-t3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rs-kt{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--c,var(--ap-t1));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rs-kt svg{width:15px;height:15px;flex:none;stroke-width:2.1}
+.rs-kv{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
+.rs-kv b{font-size:27px;font-weight:700;letter-spacing:-.035em;font-variant-numeric:tabular-nums;line-height:1.1}
+.rs-kv small{font-size:11.5px;color:var(--ap-t2)}
+.rs-kf{display:flex;align-items:flex-end;justify-content:space-between;gap:8px;margin-top:auto}
+.rs-sp{width:56px;flex:none;opacity:.9}
+.rs-sp .spk{height:26px!important}
+.tend{font-size:11.5px;font-weight:600;color:var(--ap-t2);white-space:nowrap}
+.tend small{font-weight:500;color:var(--ap-t3)}
+.tend.ok{color:var(--ap-green)}.tend.no{color:#ff6961}
+
+/* 2) gráfico grande + atenção */
+.rs-meio{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(0,1fr);gap:14px;margin-bottom:14px}
+.rs-meio.so{grid-template-columns:1fr}
+.rs-graf,.rs-at,.rs-rk,.rs-bl,.ri-graf{padding:16px 18px!important}
+.rs-ch{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.rs-mais{color:var(--ap-t2);font-size:12.5px;font-weight:500;padding:3px 8px;border-radius:7px}
+.rs-mais:hover{background:rgba(255,255,255,.06);color:var(--ap-t1)}
+.rs-ver{display:block;margin:8px auto 0}
+.rs-lista{display:flex;flex-direction:column}
+.rs-li{display:grid;grid-template-columns:minmax(0,1fr) auto 12px;align-items:center;gap:10px;padding:8px 4px;border-bottom:.5px solid var(--ap-sep);text-align:left;font-size:13px;border-radius:0;transition:background .15s}
+.rs-li:last-child{border-bottom:0}
+.rs-li:hover{background:rgba(255,255,255,.035)}
+.rs-li>span.ell{display:flex;flex-direction:column;min-width:0}
+.rs-li>span.ell b{font-weight:600}
+.rs-li>span.ell small{font-size:11px}
+.rs-li>b{font-variant-numeric:tabular-nums;font-weight:600}
+.rs-li>i{font-style:normal;color:var(--ap-t3);font-size:15px}
+.rs-rk .rs-li{grid-template-columns:minmax(0,1fr) minmax(60px,110px) 64px 12px}
+.rs-rk .rs-li .mb{height:6px;border-radius:3px;background:rgba(118,118,128,.24);overflow:hidden;display:block}
+.rs-rk .rs-li .mb b{display:block;height:100%;border-radius:3px}
+.rs-rk .rs-li>b{text-align:right}
+.rs-ok{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:150px;text-align:center}
+.rs-ok svg{width:34px;height:34px;color:var(--ap-green)}
+
+/* 3) comparações */
+.rs-baixo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+.rs-baixo:has(> :only-child){grid-template-columns:1fr}
+.rs-blv{display:flex;align-items:baseline;gap:6px}
+.rs-blv b{font-size:30px;font-weight:700;letter-spacing:-.035em;font-variant-numeric:tabular-nums}
+.rs-leg{display:flex;flex-direction:column}
+.rs-leg span{display:grid;grid-template-columns:10px minmax(0,1fr) auto 42px;align-items:center;gap:9px;padding:6px 0;border-bottom:.5px solid var(--ap-sep);font-size:12.5px}
+.rs-leg span:last-child{border-bottom:0}
+.rs-leg i{width:10px;height:10px;border-radius:3px}
+.rs-leg b{font-variant-numeric:tabular-nums}
+.rs-leg em{font-style:normal;color:var(--ap-t3);text-align:right;font-size:11.5px}
+.vazio-g{padding:40px!important;text-align:center;color:var(--ap-t2)}
+
+/* página do indicador */
+.ri-ss{display:grid;grid-template-columns:minmax(0,1.5fr) repeat(3,minmax(0,1fr));gap:12px;margin-bottom:14px}
+.ri-s{display:flex;flex-direction:column;justify-content:center;gap:3px;padding:14px 16px!important;min-height:96px}
+.ri-s>b{font-size:24px;font-weight:700;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.ri-s>small{font-size:12px}
+.ri-s .tend{font-size:15px}
+.ri-hero{flex-direction:row;align-items:center;justify-content:flex-start;gap:14px}
+.ri-hero>span:last-child{display:flex;flex-direction:column}
+.ri-hero .big{font-size:34px}
+.ri-anel{display:grid}
+.ri-graf{margin-bottom:16px}
+.ctr{margin:4px 0 10px}
+.ctr .seg{margin:0}
+
+/* janelas menores: menos colunas */
+@media (max-width:1100px){.rs-ks{grid-template-columns:repeat(3,minmax(0,1fr))}.rs-meio,.rs-baixo{grid-template-columns:1fr}.ri-ss{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* ajustes da faixa de indicadores */
+.rs-k{min-height:148px}
+.rs-kt .ell{min-width:0}
+.rs-sp{width:100%;height:24px;margin-top:2px}
+.rs-sp .spk{height:24px!important;width:100%}
+.rs-kf{margin-top:0}
+.rs-kf .tend{overflow:hidden;text-overflow:ellipsis}
+.rs-graf .col-graf>.row>small.mu{display:none}
+.rs-graf{position:relative}.rs-graf .col-graf>.row{position:absolute;top:13px;right:104px;margin:0}
+.rs-sp{margin-top:auto}
+.rs-graf{display:flex;flex-direction:column}
+.rs-graf .col-graf{flex:1;display:flex;flex-direction:column;justify-content:flex-end}
+
+.rs-li{width:100%}
