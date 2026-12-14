@@ -1,4 +1,5 @@
 mod midia;
+mod notif;
 
 use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem},
@@ -166,6 +167,12 @@ async fn midia_abrir(app: String, titulo: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || midia::abrir(&app, &titulo)).await.map_err(|e| e.to_string())?
 }
 
+/// abre a tela de notificações do Windows (onde fica o "Não incomodar")
+#[tauri::command]
+fn abrir_notif_windows() -> Result<(), String> {
+    std::process::Command::new("explorer.exe").arg("ms-settings:notifications").spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
 fn avisar(app: &AppHandle, oque: &str) {
     if let Some(w) = app.get_webview_window("ilha") {
         let _ = w.show();
@@ -189,7 +196,7 @@ pub fn run() {
         ))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![sessao_ler, sessao_salvar, sessao_apagar, abrir_setup, midia_controle, ilha_area, abrir_ajustes, midia_abrir, ilha_extra, ilha_extras_fechar])
+        .invoke_handler(tauri::generate_handler![sessao_ler, sessao_salvar, sessao_apagar, abrir_setup, midia_controle, ilha_area, abrir_ajustes, midia_abrir, ilha_extra, ilha_extras_fechar, abrir_notif_windows])
         .setup(|app| {
             let painel = MenuItem::with_id(app, "painel", "Abrir painel", true, None::<&str>)?;
             let config = MenuItem::with_id(app, "config", "Configurações", true, None::<&str>)?;
@@ -216,6 +223,7 @@ pub fn run() {
                 .build(app)?;
             midia::iniciar(app.handle().clone());
             vigiar_mouse(app.handle().clone());
+            notif::iniciar(app.handle().clone());
             Ok(())
         })
         .run(tauri::generate_context!())

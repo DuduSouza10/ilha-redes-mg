@@ -230,8 +230,14 @@ mod janela {
             "opera".into()
         } else if a.contains("deezer") {
             "deezer".into()
+        } else if let Some(k) = ["whatsapp", "teams", "feishu", "lark", "outlook", "telegram", "discord", "slack", "zoom", "signal", "skype", "thunderbird"].iter().find(|k| a.contains(*k)) {
+            (*k).to_string()
+        } else if a.contains('!') {
+            // identificador de app da loja: "Fabricante.NomeDoApp_xxxx!App" → "nomedoapp"
+            let pacote = a.split('!').next().unwrap_or("").split('_').next().unwrap_or("");
+            pacote.rsplit('.').next().unwrap_or("").to_string()
         } else {
-            a.trim_end_matches(".exe").rsplit(['!', '\\']).next().unwrap_or("").to_string()
+            a.trim_end_matches(".exe").rsplit('\\').next().unwrap_or("").to_string()
         };
         let mut b = Busca { titulo: titulo.to_lowercase(), exe, achado: None };
         unsafe {

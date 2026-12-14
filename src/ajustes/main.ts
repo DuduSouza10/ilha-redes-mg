@@ -2,6 +2,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { emit, emitTo } from "@tauri-apps/api/event";
 import { availableMonitors, primaryMonitor, type Monitor } from "@tauri-apps/api/window";
 import { getVersion } from "@tauri-apps/api/app";
+import { invoke } from "@tauri-apps/api/core";
 import { enable, disable, isEnabled } from "@tauri-apps/plugin-autostart";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { eu, pode } from "../redes/cliente";
@@ -63,7 +64,10 @@ function geral() {
   ${sl("intervalo", "Atualizar indicadores a cada", "Quanto menor, mais leituras no Redes", 2, 30, 1, FMTS.intervalo)}
   ${sl("fechaSeg", "Recolher sozinha depois de", "Quanto tempo a ilha fica aberta sem você mexer (com o mouse em cima ela espera)", 2, 15, 1, FMTS.fechaSeg)}
   <div class="grupo">Alertas</div>
-  ${sw("alertas", "Alertas na ilha", "Avisa quando o SLA cai abaixo da meta e quando o backlog acima de 15 dias sobe")}`;
+  ${sw("alertas", "Alertas na ilha", "Avisa quando o SLA cai abaixo da meta e quando o backlog acima de 15 dias sobe")}
+  <div class="grupo">Notificações do Windows</div>
+  ${sw("notifs", "Mostrar na ilha", "WhatsApp, Teams, Outlook e os outros apps aparecem no notch, com o ícone de quem mandou")}
+  ${lin("Só na ilha", 'Ligue o "Não incomodar" do Windows: os balões do canto somem e as notificações continuam chegando aqui', `<button class="bt" data-acao="naoincomodar">Abrir no Windows</button>`, cfg.notifs ? "" : "off")}`;
 }
 function aparencia() {
   return `<div class="grupo">Ilha</div>
@@ -137,6 +141,7 @@ document.addEventListener("click", async (e) => {
   if (d.par) { const k = d.par; cfg.parada = cfg.parada.includes(k) ? cfg.parada.filter((x) => x !== k) : [...cfg.parada, k]; await salvar(); render(); return; }
   if (d.auto != null) { try { auto ? await disable() : await enable(); auto = await isEnabled(); } catch { /* sem permissão */ } render(); return; }
   if (d.acao === "site") openUrl(SITE);
+  if (d.acao === "naoincomodar") invoke("abrir_notif_windows").catch(() => {});
   if (d.acao === "atualizar") { await emitTo("ilha", "bandeja", "atualizar"); el.textContent = "Verificando…"; setTimeout(() => (el.textContent = "Verificar agora"), 3000); }
   if (d.acao === "padrao") { cfg = { ...PADRAO, ativos: cfg.ativos, atalho: cfg.atalho, apelido: cfg.apelido, configurado: true }; await salvar(); render(); }
   if (d.acao === "sair") { await emitTo("ilha", "bandeja", "sair"); getCurrentWindow().close(); }

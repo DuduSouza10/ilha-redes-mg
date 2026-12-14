@@ -1,0 +1,215 @@
+//! Notificações do Windows na ilha.
+//! O Windows guarda as notificações de todos os apps num banco SQLite do próprio usuário
+//! (%LOCALAPPDATA%\Microsoft\Windows\Notifications\wpndatabase.db). Lemos só as novas, só para mostrar;
+//! nada é alterado nem apagado.
+
+use serde::Serialize;
+use tauri::{AppHandle, Emitter};
+
+#[derive(Serialize, Clone)]
+pub struct Notificacao {
+    pub id: i64,
+    pub app: String,
+    pub titulo: String,
+    pub texto: String,
+    /// ícone do app (ou a foto que a notificação trouxe), como data URL
+    pub icone: Option<String>,
+}
+
+fn data_url(bytes: &[u8], mime: &str) -> String {
+    use base64::Engine;
+    format!("data:{};base64,{}", mime, base64::engine::general_purpose::STANDARD.encode(bytes))
+}
+
+/// imagem própria da notificação (ex.: foto do contato), quando é um arquivo local
+fn imagem_da_notificacao(xml: &str) -> Option<String> {
+    let mut resto = xml;
+    while let Some(i) = resto.find("<image") {
+        resto = &resto[i..];
+        let fim = resto.find('>')?;
+        let tag = &resto[..fim];
+        resto = &resto[fim..];
+        if !tag.contains("appLogoOverride") {
+            continue;
+        }
+        let a = tag.find("src=\"")? + 5;
+        let b = tag[a..].find('"')? + a;
+        let src = tag[a..b].replace("&amp;", "&");
+        let caminho = src.strip_prefix("file:///").unwrap_or(&src).replace("%20", " ").replace('/', "\\");
+        let p = std::path::Path::new(&caminho);
+        if !p.is_absolute() {
+            return None;
+        }
+        let bytes = std::fs::read(p).ok().filter(|b| b.len() < 1_500_000)?;
+        let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("png").to_lowercase();
+        let mime = match ext.as_str() { "jpg" | "jpeg" => "image/jpeg", "gif" => "image/gif", "webp" => "image/webp", "bmp" => "image/bmp", _ => "image/png" };
+        return Some(data_url(&bytes, mime));
+    }
+    None
+}
+
+/// ícone do app pelo Menu Iniciar do Windows (vale para apps da loja e programas comuns)
+#[cfg(windows)]
+fn icone_do_app(aumid: &str) -> Option<String> {
+    use windows::core::HSTRING;
+    use windows::Win32::Foundation::SIZE;
+    use windows::Win32::Graphics::Gdi::{CreateCompatibleDC, DeleteDC, DeleteObject, GetDIBits, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, HGDIOBJ};
+    use windows::Win32::UI::Shell::{IShellItemImageFactory, SHCreateItemFromParsingName, SIIGBF_BIGGERSIZEOK, SIIGBF_ICONONLY};
+    unsafe {
+        let item: IShellItemImageFactory = SHCreateItemFromParsingName(&HSTRING::from(format!("shell:AppsFolder\\{aumid}")), None).ok()?;
+        let hbm = item.GetImage(SIZE { cx: 64, cy: 64 }, SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK).ok()?;
+        let dc = CreateCompatibleDC(None);
+        let mut bi = BITMAPINFO::default();
+        bi.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
+        GetDIBits(dc, hbm, 0, 0, None, &mut bi, DIB_RGB_COLORS);
+        let (w, h) = (bi.bmiHeader.biWidth, bi.bmiHeader.biHeight.abs());
+        let mut buf = Vec::new();
+        if w > 0 && h > 0 && w <= 512 && h <= 512 {
+            bi.bmiHeader.biBitCount = 32;
+            bi.bmiHeader.biCompression = BI_RGB.0;
+            bi.bmiHeader.biHeight = -h;
+            buf = vec![0u8; (w * h * 4) as usize];
+            GetDIBits(dc, hbm, 0, h as u32, Some(buf.as_mut_ptr() as *mut core::ffi::c_void), &mut bi, DIB_RGB_COLORS);
+        }
+        let _ = DeleteDC(dc);
+        let _ = DeleteObject(HGDIOBJ(hbm.0));
+        if buf.is_empty() {
+            return None;
+        }
+        // BGRA → RGBA
+        for px in buf.chunks_exact_mut(4) {
+            px.swap(0, 2);
+        }
+        let mut png_bytes = Vec::new();
+        {
+            let mut enc = png::Encoder::new(&mut png_bytes, w as u32, h as u32);
+            enc.set_color(png::ColorType::Rgba);
+            enc.set_depth(png::BitDepth::Eight);
+            let mut wr = enc.write_header().ok()?;
+            wr.write_image_data(&buf).ok()?;
+        }
+        Some(data_url(&png_bytes, "image/png"))
+    }
+}
+#[cfg(not(windows))]
+fn icone_do_app(_aumid: &str) -> Option<String> {
+    None
+}
+
+/// tira os textos (<text>…</text>) do XML da notificação
+fn textos(xml: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut resto = xml;
+    while let Some(i) = resto.find("<text") {
+        resto = &resto[i..];
+        let Some(fim_tag) = resto.find('>') else { break };
+        if resto[..fim_tag].ends_with('/') {
+            resto = &resto[fim_tag + 1..];
+            continue;
+        }
+        let corpo = &resto[fim_tag + 1..];
+        let Some(fecha) = corpo.find("</text>") else { break };
+        let t = corpo[..fecha]
+            .replace("&amp;", "&")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&quot;", "\"")
+            .replace("&apos;", "'")
+            .replace("&#39;", "'");
+        let t = t.trim();
+        if !t.is_empty() {
+            out.push(t.to_string());
+        }
+        resto = &corpo[fecha + 7..];
+    }
+    out
+}
+
+fn caminho() -> Option<std::path::PathBuf> {
+    let base = std::env::var("LOCALAPPDATA").ok()?;
+    let p = std::path::PathBuf::from(base).join("Microsoft").join("Windows").join("Notifications").join("wpndatabase.db");
+    p.exists().then_some(p)
+}
+
+fn ler_novas(con: &rusqlite::Connection, desde: i64) -> rusqlite::Result<Vec<Notificacao>> {
+    let mut st = con.prepare(
+        "SELECT n.Id, n.Payload, h.PrimaryId FROM Notification n \
+         JOIN NotificationHandler h ON n.HandlerId = h.RecordId \
+         WHERE n.Type = 'toast' AND n.Id > ?1 ORDER BY n.Id LIMIT 30",
+    )?;
+    let linhas = st.query_map([desde], |r| {
+        let id: i64 = r.get(0)?;
+        let payload: Vec<u8> = r.get::<_, Option<Vec<u8>>>(1)?.unwrap_or_default();
+        let app: String = r.get::<_, Option<String>>(2)?.unwrap_or_default();
+        Ok((id, payload, app))
+    })?;
+    let mut out = Vec::new();
+    for l in linhas.flatten() {
+        let (id, payload, app) = l;
+        let xml = String::from_utf8_lossy(&payload);
+        let t = textos(&xml);
+        if t.is_empty() {
+            continue;
+        }
+        let icone = imagem_da_notificacao(&xml);
+        out.push(Notificacao { id, app, titulo: t[0].clone(), texto: t[1..].join(" · "), icone });
+    }
+    Ok(out)
+}
+
+fn ultimo_id(con: &rusqlite::Connection) -> i64 {
+    con.query_row("SELECT IFNULL(MAX(Id), 0) FROM Notification", [], |r| r.get(0)).unwrap_or(0)
+}
+
+pub fn iniciar(app: AppHandle) {
+    std::thread::spawn(move || {
+        #[cfg(windows)]
+        unsafe {
+            use windows::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED};
+            let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        }
+        let mut icones: std::collections::HashMap<String, Option<String>> = std::collections::HashMap::new();
+        let mut desde: Option<i64> = None;
+        loop {
+            let espera = match caminho() {
+                None => 30,
+                Some(p) => {
+                    let flags = rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX;
+                    match rusqlite::Connection::open_with_flags(&p, flags) {
+                        Err(_) => 10,
+                        Ok(con) => {
+                            let _ = con.busy_timeout(std::time::Duration::from_millis(500));
+                            let d = *desde.get_or_insert_with(|| ultimo_id(&con)); // ao abrir, não repete as antigas
+                            if let Ok(novas) = ler_novas(&con, d) {
+                                for n in novas {
+                                    desde = Some(n.id.max(desde.unwrap_or(0)));
+                                    // as da própria ilha não voltam para ela
+                                    if n.app.to_lowercase().contains("ilha") || n.app.contains("br.redesmg") {
+                                        continue;
+                                    }
+                                    let mut n = n;
+                                    if n.icone.is_none() {
+                                        n.icone = icones.entry(n.app.clone()).or_insert_with(|| icone_do_app(&n.app)).clone();
+                                    }
+                                    let _ = app.emit_to("ilha", "notificacao", n);
+                                }
+                            }
+                            1
+                        }
+                    }
+                }
+            };
+            std::thread::sleep(std::time::Duration::from_secs(espera));
+        }
+    });
+}
+
+#[cfg(test)]
+mod testes {
+    use super::textos;
+    #[test]
+    fn le_textos() {
+        let x = r#"<toast><visual><binding template="ToastGeneric"><text id="1">Maria</text><text>Bora &amp; já!</text><text/></binding></visual></toast>"#;
+        assert_eq!(textos(x), vec!["Maria".to_string(), "Bora & já!".to_string()]);
+    }
+}

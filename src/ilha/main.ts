@@ -48,6 +48,7 @@ const IC: Record<string, string> = {
   backlog: SV('<path d="M2 5l6-3 6 3-6 3zM2 8l6 3 6-3M2 11l6 3 6-3"/>'),
   coletas: SV('<path d="M3 7h10v6.5H3zM8 1.5v7M5.5 4L8 1.5 10.5 4"/>'),
   pkg: SV('<path d="M2 5l6-3 6 3v6l-6 3-6-3zM2 5l6 3 6-3M8 8v6"/>'),
+  inbox: SV('<path d="M2 9.5 3.8 3.5h8.4L14 9.5V13H2zM2 9.5h3.5l1 1.5h3l1-1.5H14"/>'),
   bell: SV('<path d="M4 7a4 4 0 0 1 8 0v3l1.5 2h-11L4 10zM6.5 14h3"/>'),
   up: SV('<path d="M8 13V3M3.5 7.5 8 3l4.5 4.5"/>', 1.9),
   exp: SV('<path d="M9 2h5v5M7 14H2V9M14 2 9 7M2 14l5-5"/>'),
@@ -143,7 +144,7 @@ function dims(s: string): [number, number, number] {
     idle: temMusica() && mid!.tocando ? [370, 42, 21] : [isl.classList.contains("dorme") ? 200 : 226, 38, 19], bolha: [54, 54, 27],
     listen: [470, 50, 25], think: [280, 50, 25], reply: [490, 50, 25],
     ind: [480, 304, 32], sum: [Math.max(320, inds().length * 118 + 32), 178, 32], fx: [490, 240, 32],
-    pkg: [480, 252, 32], alert: [470, 100, 30], upd: [470, 114, 30], music: [470, 192, 34],
+    pkg: [480, 252, 32], alert: [470, 100, 30], notif: [480, 104, 30], upd: [470, 114, 30], music: [470, 192, 34],
     panel: [1040, Math.min(600, sh), 26], home: [660, 322, 30],
   };
   const v = m[s] ?? m.idle;
@@ -477,6 +478,40 @@ function pkgCard(id: string) {
   log.push(["mx", `Pacote ${r.pedido}: ${sit}.`]);
   auto();
 }
+/* ---------- notificações do Windows ---------- */
+type Notif = { id: number; app: string; titulo: string; texto: string; icone: string | null; em: number };
+let notifs: Notif[] = [], naoLidas = 0;
+function nomeNotif(a: string) {
+  const s = a.toLowerCase();
+  const conhecidos: [string, string][] = [["whatsapp", "WhatsApp"], ["teams", "Teams"], ["feishu", "Feishu"], ["lark", "Lark"], ["outlook", "Outlook"], ["telegram", "Telegram"], ["discord", "Discord"], ["slack", "Slack"], ["zoom", "Zoom"], ["signal", "Signal"], ["spotify", "Spotify"], ["chrome", "Chrome"], ["msedge", "Edge"], ["firefox", "Firefox"], ["brave", "Brave"], ["opera", "Opera"], ["securityandmaintenance", "Segurança do Windows"], ["windows.defender", "Segurança do Windows"], ["windowsupdate", "Windows Update"], ["explorer", "Explorador de Arquivos"]];
+  const c = conhecidos.find(([k]) => s.includes(k));
+  if (c) return c[1];
+  let n = a.includes("!") ? a.split("!")[0].split("_")[0].split(".").pop()! : a.replace(/\.exe$/i, "").split(/[\\/]/).pop()!.split(".").pop()!;
+  n = n.replace(/([a-z])([A-Z])/g, "$1 $2").trim();
+  return n || "Aplicativo";
+}
+const iconeNotif = (n: Notif, tam = 40) => `<span class="nt-ic" style="width:${tam}px;height:${tam}px">${n.icone ? `<img src="${n.icone}" alt="">` : `<b>${esc(nomeNotif(n.app)[0] ?? "•")}</b>`}</span>`;
+function badgeNotifs() {
+  const el = document.querySelector("#sb-notifs");
+  if (!el) return;
+  el.querySelector(".sbn")?.remove();
+  if (naoLidas) el.insertAdjacentHTML("beforeend", `<em class="sbn">${naoLidas}</em>`);
+}
+function notifCard(n: Notif) {
+  dyn("notif", `<div class="nt">
+  ${iconeNotif(n, 44).replace('class="nt-ic"', 'class="nt-ic st"')}
+  <div class="st" style="--d:1;flex:1;min-width:0;line-height:1.3"><small class="mu row" style="gap:6px"><span class="ell">${esc(nomeNotif(n.app))}</span><span>· agora</span></small><b class="ell" style="display:block">${esc(n.titulo)}</b>${n.texto ? `<span class="nt-tx">${esc(n.texto)}</span>` : ""}</div>
+  <div class="row st" style="--d:2;gap:6px;align-self:center"><button class="btn" data-act="notif-abrir" data-nid="${n.id}" title="Traz o ${esc(nomeNotif(n.app))} para a frente">Abrir</button><button class="ib" data-go="fechar" aria-label="Dispensar">${IC.x}</button></div>
+ </div>`);
+  auto(2);
+}
+function vNotifs() {
+  const quando = (t: number) => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? "agora" : m < 60 ? `há ${m} min` : hm(new Date(t)); };
+  const dica = `<div class="cd nt-dica">${IC.bell.replace("<svg", '<svg width="18" height="18"')}<span style="flex:1"><b>Quer que apareçam só aqui?</b><br><small class="mu">Ligue o "Não incomodar" do Windows. Os balões do canto somem e as notificações continuam chegando na ilha.</small></span><button class="bt2" data-act="naoincomodar">Abrir no Windows</button></div>`;
+  return `<div class="row sb" style="margin-bottom:4px"><h2 style="margin:0">Notificações</h2>${notifs.length ? `<button class="bt2" data-act="notif-limpar">Limpar</button>` : ""}</div><p class="sub">${cfg.notifs ? "O que chegou no Windows desde que a ilha abriu" : "Desligadas. Ligue em Ajustes › Geral."}</p>
+  ${dica}
+  ${notifs.map((n) => `<div class="li nt-li">${iconeNotif(n, 36)}<span style="flex:1;min-width:0;line-height:1.3"><small class="mu">${esc(nomeNotif(n.app))} · ${quando(n.em)}</small><b class="ell" style="display:block">${esc(n.titulo)}</b>${n.texto ? `<span class="nt-tx">${esc(n.texto)}</span>` : ""}</span><button class="bt2" data-act="notif-abrir" data-nid="${n.id}">Abrir</button></div>`).join("") || '<div class="vazio">Nenhuma notificação ainda.</div>'}`;
+}
 function alertCard(t: string, s: string, verde = false, k?: Chave, base?: string) {
   dyn("alert", `<div class="row" style="height:100%;padding:0 14px;gap:12px">
   <span class="ico st" style="background:${verde ? "var(--acc)" : "var(--red)"};color:${verde ? "#111" : "#fff"};width:40px;height:40px;border-radius:12px">${IC.bell}</span>
@@ -590,7 +625,7 @@ async function conversar(t: string) {
 }
 
 /* ---------- painel ---------- */
-const TABS: [string, string, string][] = [["inicio", "Início", "home"], ["conversa", "Conversa", "chat"], ["lembretes", "Lembretes", "bell"], ["ind", "Indicadores", "chart"], ["pkg", "Pacotes", "pkg"], ["musica", "Música", "music"], ["look", "Aparência", "paint"], ["conta", "Conta", "user"]];
+const TABS: [string, string, string][] = [["inicio", "Início", "home"], ["conversa", "Conversa", "chat"], ["lembretes", "Lembretes", "bell"], ["notifs", "Notificações", "inbox"], ["ind", "Indicadores", "chart"], ["pkg", "Pacotes", "pkg"], ["musica", "Música", "music"], ["look", "Aparência", "paint"], ["conta", "Conta", "user"]];
 const snap = () => ({ tab, pi, pg, prm, psup, dd });
 function track() { const s = snap(); if (last && !navBack && JSON.stringify(s) !== JSON.stringify(last)) { hist.push(last); if (hist.length > 30) hist.shift(); } last = s; navBack = false; }
 function back() { if (!hist.length) return; ({ tab, pi, pg, prm, psup, dd } = hist.pop()); navBack = true; panel(); }
@@ -603,6 +638,7 @@ function header() {
 }
 function panel() {
   track();
+  if (tab === "notifs") naoLidas = 0;
   const pend = rems.filter((r) => !r.d).length;
   const item = (on: boolean, ic: string, n: string, attr: string, extra = "") => `<button class="sbi ${on ? "on" : ""}" ${attr}><span class="sbi-ic">${ic}</span><span class="sbi-t">${n}</span>${extra}</button>`;
   const L = inds();
@@ -614,7 +650,8 @@ function panel() {
    ${L.map((I) => item(tab === "ind" && pi === I.key, IC[I.key], esc(I.nome), `data-tab="ind" data-ind="${I.key}"`, baixo(I, total(I)) ? `<i class="sbp"></i>` : "")).join("")}
    ${perfil && pode(perfil, "rastreio") ? item(tab === "pkg", IC.pkg, "Pacotes", 'data-tab="pkg"') : ""}
    <small class="sbg">Suas coisas</small>
-   ${item(tab === "musica", IC.music, "Música", 'data-tab="musica"', temMusica() && mid!.tocando ? viz(3, "mini") : "")}`;
+   ${item(tab === "musica", IC.music, "Música", 'data-tab="musica"', temMusica() && mid!.tocando ? viz(3, "mini") : "")}
+   ${item(tab === "notifs", IC.inbox, "Notificações", 'data-tab="notifs" id="sb-notifs"', naoLidas ? `<em class="sbn">${naoLidas}</em>` : "")}`;
   const mp = temMusica() ? `<div class="sb-mp">${capaHtml(32, "mini")}<div style="flex:1;min-width:0;line-height:1.2"><b class="ell" style="display:block;font-size:12.5px">${esc(mid!.titulo)}</b><small class="mu ell" style="display:block">${esc(mid!.artista)}</small></div><button class="mbt mp-pp" data-mid="tocar" aria-label="Tocar ou pausar">${mid!.tocando ? IC.pause : IC.play}</button></div>` : "";
   $("#pv").innerHTML = `<div class="app">
   <aside class="sb2"><div class="sb-logo">${rosto("lg")}<div style="line-height:1.15"><b>Redes</b><small class="mu" style="display:block">${esc(nome())}${perfil?.cargos?.[0] ? " · " + esc(perfil.cargos[0]) : ""}</small></div></div>
@@ -631,7 +668,7 @@ function panel() {
   tickMusica();
   if (tab === "conversa") { const c = document.querySelector<HTMLElement>(".chat"); if (c) c.scrollTop = c.scrollHeight; }
 }
-function repm() { const pm = document.querySelector<HTMLElement>("#pm"); if (!pm) return panel(); track(); pm.innerHTML = header() + view(); pm.style.animation = "none"; void pm.offsetWidth; pm.style.animation = ""; countUp(pm); tickMusica(); }
+function repm() { const pm = document.querySelector<HTMLElement>("#pm"); if (!pm) return panel(); track(); if (tab === "notifs") { naoLidas = 0; badgeNotifs(); } pm.innerHTML = header() + view(); pm.style.animation = "none"; void pm.offsetWidth; pm.style.animation = ""; countUp(pm); tickMusica(); }
 function view(): string {
   if (tab === "inicio") return vInicio();
   if (tab === "ind") return dd ? vDrill() : vInd();
@@ -639,6 +676,7 @@ function view(): string {
   if (tab === "pkg") return vPkg();
   if (tab === "lembretes") return `<h2>Lembretes</h2><p class="sub">A ilha te avisa na hora</p><form class="pin" id="rf"><input id="ri" placeholder='Ex.: "revisar o backlog amanhã às 10h"' aria-label="Novo lembrete"><button class="btn">Criar</button></form><div class="chips">${["em 10 min", "em 30 min", "em 1 h", "amanhã às 9h"].map((c) => `<button class="chip" data-when="${c}">${c}</button>`).join("")}</div>${rems.map((r, i) => `<div class="li"><button class="ck ${r.d ? "y" : ""}" data-rck="${i}" aria-label="Concluir">${r.d ? "✓" : ""}</button><span class="${r.d ? "done" : ""}" style="flex:1">${esc(r.t)}<br><small class="mu">${esc(quando(r.em))}</small></span><button class="ib" data-rdel="${i}" aria-label="Apagar">✕</button></div>`).join("") || '<div class="vazio">Nenhum lembrete.</div>'}`;
   if (tab === "conversa") return `<div class="conv"><div class="row" style="gap:10px;margin-bottom:12px">${rosto("lg")}<div><h2 style="margin:0">Conversa</h2><small class="mu">Pergunte sobre os indicadores, peça lembretes ou controle a música</small></div></div><div class="chat">${log.map(([w, m]) => `<div class="msg ${w === "me" ? "me" : "mx"}">${esc(m)}</div>`).join("")}</div><div class="chips" style="margin:10px 0 8px">${["Resumo dos indicadores", "SLA por RM", "Backlog acima de 10 dias", "Coletas pendentes", "O que está tocando?", "Me lembra de revisar o SLA em 30 min"].map((c) => `<button class="chip" data-conv="${esc(c)}">${esc(c)}</button>`).join("")}</div><form class="ph-in" id="fq4" style="margin:0">${rosto("sm")}<input autocomplete="off" spellcheck="false" placeholder="Escreva para a Ilha" aria-label="Escreva para a Ilha"><button class="ph-env" aria-label="Enviar">${SV('<path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5"/>', 2)}</button></form></div>`;
+  if (tab === "notifs") return vNotifs();
   if (tab === "look") return vLook();
   if (tab === "conta") return vConta();
   return "";
@@ -804,6 +842,9 @@ async function acao(a: string, el: HTMLElement) {
   if (a === "pkcopy") copiar(((foto?.rastreio ?? []) as Rastreio[]).map((r) => r.pedido).join("\n"), el);
   if (a === "ddsay") { const b = dd; rid++; indCard(pi, null, b); }
   if (a === "bolha") virarBolha(true);
+  if (a === "notif-abrir") { const n = notifs.find((x) => x.id === Number(el.dataset.nid)); if (n) invoke("midia_abrir", { app: n.app, titulo: "" }).catch(() => say(`Não achei a janela do ${nomeNotif(n.app)}.`)); recolher(); }
+  if (a === "notif-limpar") { notifs = []; naoLidas = 0; panel(); }
+  if (a === "naoincomodar") invoke("abrir_notif_windows").catch(() => {});
   if (a === "abrir-app" && mid) { invoke("midia_abrir", { app: mid.app, titulo: mid.titulo }).catch(() => say("Não achei a janela de onde está tocando.")); recolher(); }
   if (a === "reset") { cfg = { ...PADRAO, ativos: cfg.ativos, atalho: cfg.atalho, apelido: cfg.apelido, configurado: true }; gravarCfg(cfg); applyCfg(); go("panel"); }
   if (a === "autostart") { try { autoOn ? await disable() : await enable(); autoOn = await isEnabled(); } catch { /* sem permissão */ } repm(); }
@@ -971,6 +1012,16 @@ listen<{ recarregar?: boolean }>("cfg", ({ payload }) => {
   if (cfg.atalho !== atalhoAntes) atalho();
   if (cfg.intervalo !== intervaloAntes) agendar();
   if (payload?.recarregar) atualizar();
+});
+listen<Omit<Notif, "em">>("notificacao", ({ payload }) => {
+  if (!cfg.notifs || !perfil) return;
+  const n: Notif = { ...payload, em: Date.now() };
+  notifs.unshift(n); notifs = notifs.slice(0, 50);
+  if (S === "panel") { if (tab === "notifs") repm(); else { naoLidas++; badgeNotifs(); } return; }
+  naoLidas++;
+  // escrevendo ou com o painel inicial aberto: não atrapalha, só conta
+  if (S === "listen" || S === "home" || S === "think") return;
+  notifCard(n);
 });
 listen("configurado", () => { iniciar(); });
 iniciar();
