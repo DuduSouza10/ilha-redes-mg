@@ -55,13 +55,18 @@ export type Cfg = {
   escopo: { tipo: "geral" | "rm" | "sup" | "base"; nome: string };
   /** largura só do notch fechado, de 0.6 (mais estreito) a 1; painel e cards não mudam */
   largura: number;
+  /** segunda bolinha ao lado do notch quando tem música */
+  satOn: boolean;
+  satEstilo: "anel" | "pilula" | "numero" | "rosto" | "ponto";
+  /** o que ela mostra: rodízio ou um indicador fixo */
+  satInd: "rodizio" | "sla" | "backlog" | "semmov" | "entregas" | "coletas";
 };
 
 export const PADRAO: Cfg = {
   look: "grafite", acc: "#f5a524", size: "n", pos: "center", ease: "elastica",
   ativos: ["sla", "semmov", "entregas", "backlog", "coletas"],
   atalho: "CommandOrControl+Shift+Space", alertas: true, intervalo: 5, configurado: false, apelido: "", player: true,
-  escala: 1, vizSens: 1, barra: true, banner: true, bannerSeg: 9, fechaSeg: 3, capaGira: true, parada: ["hora", "sla", "backlog", "semmov"], forma: "notch", dormir: true, corAlbum: true, monitor: "principal", notifs: true, semBalao: true, dormirSeg: 30, olhos: "pilula", bolinha: "anel", olhosSeguem: true, escopo: { tipo: "geral", nome: "" }, largura: 1,
+  escala: 1, vizSens: 1, barra: true, banner: true, bannerSeg: 9, fechaSeg: 3, capaGira: true, parada: ["hora", "sla", "backlog", "semmov"], forma: "notch", dormir: true, corAlbum: true, monitor: "principal", notifs: true, semBalao: true, dormirSeg: 30, olhos: "pilula", bolinha: "anel", olhosSeguem: true, escopo: { tipo: "geral", nome: "" }, satOn: true, satEstilo: "anel", satInd: "rodizio", largura: 1,
 };
 
 const CHAVE = "ilha-cfg";
@@ -71,6 +76,8 @@ export function lerCfg(): Cfg {
 export function gravarCfg(c: Cfg) { try { localStorage.setItem(CHAVE, JSON.stringify(c)); } catch { /* sem espaço */ } }
 
 export const OLHOS: [Cfg["olhos"], string][] = [["pilula", "Pílula"], ["redondos", "Redondos"], ["fofos", "Felizes"], ["pixel", "Pixel"], ["anime", "Brilhantes"], ["piscadinha", "Piscadinha"]];
+export const SATS: [Cfg["satEstilo"], string][] = [["anel", "Anel"], ["pilula", "Pílula"], ["numero", "Só o número"], ["rosto", "Carinha"], ["ponto", "Pontinho"]];
+export const SAT_INDS: [Cfg["satInd"], string][] = [["rodizio", "Rodízio"], ["sla", "SLA"], ["backlog", "Backlog"], ["semmov", "Sem mov."], ["entregas", "Entregas"], ["coletas", "Coletas"]];
 export const BOLINHAS: [Cfg["bolinha"], string][] = [["anel", "Anel do SLA"], ["rosto", "Carinha"], ["orbe", "Orbe"], ["numero", "Só o número"], ["ponto", "Pontinho"]];
 export const LOOKS: Record<Cfg["look"], string> = { grafite: "Grafite", vidro: "Vidro", neon: "Neon", aurora: "Aurora", claro: "Claro" };
 export const ACC = ["#f5a524", "#b8f34a", "#4de8ff", "#ff6bb5", "#b18cff", "#f2f2f2"];

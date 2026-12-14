@@ -8,7 +8,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { eu, pode } from "../redes/cliente";
 import type { Perfil } from "../redes/site/types";
 import type { Chave } from "../redes/indicadores";
-import { lerCfg, gravarCfg, PADRAO, ACC, ATALHOS, NOMES, LOOKS, SITE, OLHOS, BOLINHAS, type Cfg } from "../comum/config";
+import { lerCfg, gravarCfg, PADRAO, ACC, ATALHOS, NOMES, LOOKS, SITE, OLHOS, BOLINHAS, SATS, SAT_INDS, type Cfg } from "../comum/config";
 
 /* Janela de configurações: cada mudança é salva na hora e avisada à ilha, que se ajusta sozinha. */
 
@@ -79,6 +79,9 @@ function aparencia() {
   ${seg("olhos", "Olhinhos", "A carinha da ilha, do painel e da bolinha", OLHOS.map(([v, n]) => [v, n]))}
   ${sw("olhosSeguem", "Olhinhos seguem o mouse", "A carinha olha para onde o mouse está, em qualquer lugar da tela")}
   ${seg("bolinha", "Bolinha", "Como a ilha fica no canto depois de dois cliques", BOLINHAS.map(([v, n]) => [v, n]))}
+  ${sw("satOn", "Segunda bolinha com música", "Com música tocando, os indicadores aparecem numa bolinha separada ao lado do notch")}
+  ${seg("satEstilo", "Estilo da segunda bolinha", "", SATS.map(([v, n]) => [v, n]))}
+  ${seg("satInd", "O que ela mostra", "Rodízio passa pelos indicadores escolhidos em Widgets", SAT_INDS.map(([v, n]) => [v, n]))}
   ${lin("Cor de destaque", "Usada nos detalhes, gráficos e no visualizer", `<span class="cores">${ACC.map((c) => `<button class="${cfg.acc === c ? "on" : ""}" data-cor="${c}" style="background:${c}" aria-label="Cor ${c}"></button>`).join("")}</span>`)}
   ${sl("escala", "Tamanho", "Do compacto ao grande", 0.8, 1.3, 0.05, FMTS.escala)}
   ${sl("largura", "Largura do notch", "Deixa só o notch fechado mais estreito; o painel e os cards não mudam", 0.6, 1, 0.05, FMTS.largura)}

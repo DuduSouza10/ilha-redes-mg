@@ -12,7 +12,7 @@ import { eu, sair, pode } from "../redes/cliente";
 import { lerFoto, total, grupos, porBase, desc, CHAVES, type Chave, type Foto, type Ind } from "../redes/indicadores";
 import { situacaoDe, type Rastreio } from "../redes/site/rastreio";
 import type { Perfil } from "../redes/site/types";
-import { lerCfg, gravarCfg, PADRAO, LOOKS, ACC, EASE, ZOOM, CORES, SITE, OLHOS, BOLINHAS, type Cfg } from "../comum/config";
+import { lerCfg, gravarCfg, PADRAO, LOOKS, ACC, EASE, ZOOM, CORES, SITE, OLHOS, BOLINHAS, SATS, type Cfg } from "../comum/config";
 
 /* A janela da ilha cobre a área de trabalho inteira e é transparente. A ilha anda e muda de
    tamanho só com CSS (nada de redimensionar janela no meio da animação, que era o que travava).
@@ -198,7 +198,7 @@ function area(alvoR?: { x: number; y: number; ww: number; hh: number }) {
   let x1 = r.left, y1 = r.top, x2 = r.right, y2 = r.bottom;
   if (alvoR) { x1 = Math.min(x1, alvoR.x); y1 = Math.min(y1, alvoR.y); x2 = Math.max(x2, alvoR.x + alvoR.ww); y2 = Math.max(y2, alvoR.y + alvoR.hh); }
   // a segunda bolinha fica fora da ilha, à direita: entra na área clicável
-  if (isl.classList.contains("com-sat")) { const k = k_(); x2 = Math.max(x2, (alvoR ? alvoR.x + alvoR.ww : r.right) + 70 * k); }
+  if (isl.classList.contains("com-sat")) { const k = k_(); x2 = Math.max(x2, (alvoR ? alvoR.x + alvoR.ww : r.right) + 110 * k); }
   invoke("ilha_area", { x: x1 - m, y: y1 - m, w: x2 - x1 + 2 * m, h: y2 - y1 + 2 * m }).catch(() => {});
 }
 isl.addEventListener("transitionend", (e) => { if (e.target === isl) { clearTimeout(areaT); areaT = window.setTimeout(() => area(), 30); } });
@@ -407,14 +407,23 @@ const curto = (v: number | null) => v == null ? "—" : v >= 1e6 ? (v / 1e6).toF
 let satI = 0;
 function sat() {
   const el = $("#sat");
+  const est = cfg.satEstilo ?? "anel";
   const quer = (cfg.parada ?? ["hora", "sla", "backlog", "semmov"]).filter((x) => x !== "hora") as Chave[];
-  const L = (quer.length ? quer : (["sla", "backlog", "semmov"] as Chave[])).map((k) => indC(k)).filter((I) => I && total(I) != null) as Ind[];
-  const mostra = S === "idle" && !modoBolha && temMusica() && !!mid!.tocando && L.length > 0;
+  const chaves: Chave[] = cfg.satInd && cfg.satInd !== "rodizio" ? [cfg.satInd as Chave] : est === "ponto" ? ["sla"] : quer.length ? quer : ["sla", "backlog", "semmov"];
+  const L = chaves.map((k) => indC(k)).filter((I) => I && total(I) != null) as Ind[];
+  const mostra = cfg.satOn !== false && S === "idle" && !modoBolha && temMusica() && !!mid!.tocando && L.length > 0;
   isl.classList.toggle("com-sat", mostra);
+  isl.dataset.sat = est;
   if (!mostra) return;
-  const I = L[satI % L.length], v = total(I), lo = baixo(I, v);
-  const h = I.f === "pct"
-    ? `<span class="sat-anel">${anel(v, I.meta, 30, lo ? "var(--red)" : "var(--acc)", 3.5)}</span><b>${v == null ? "—" : Math.round(v)}</b>`
+  const I = L[satI % L.length], v = total(I), lo = baixo(I, v), cor = lo ? "var(--red)" : I.f === "pct" ? "var(--acc)" : CORES[I.key];
+  const valor = I.f === "pct" ? (v == null ? "—" : Math.round(v) + "%") : curto(v);
+  let h: string;
+  if (est === "pilula") h = `<span class="sat-p"><span class="sat-ic" style="color:${cor}">${IC[I.key]}</span><b>${valor}</b></span>`;
+  else if (est === "numero") h = `<b class="sat-num" style="color:${lo ? "#ff8a80" : "var(--fg)"}">${I.f === "pct" ? (v == null ? "—" : Math.round(v)) : curto(v)}${I.f === "pct" ? "<small>%</small>" : ""}</b>`;
+  else if (est === "rosto") h = `<span class="sat-anel">${anel(I.f === "pct" ? v : 100, null, 34, cor, 3)}</span><span class="rosto sat-rosto"><i></i><i></i></span>`;
+  else if (est === "ponto") h = `<span class="sat-ponto" style="--cor:${cor}"></span>`;
+  else h = I.f === "pct"
+    ? `<span class="sat-anel">${anel(v, null, 30, cor, 3.5)}</span><b>${v == null ? "—" : Math.round(v)}</b>`
     : `<span class="sat-ic" style="color:${CORES[I.key]}">${IC[I.key]}</span><b class="sat-n">${curto(v)}</b>`;
   if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; el.title = `${I.nome}: ${fmt(I, v)}`; }
 }
@@ -931,6 +940,8 @@ async function run(t: string) {
   // aparência
   const olho = OLHOS.find(([v, n]) => l.includes("olho") && (l.includes(norm(n)) || l.includes(v)));
   if (olho) { cfg.olhos = olho[0]; gravarCfg(cfg); applyCfg(); return say(`Olhinhos ${olho[1].toLowerCase()} aplicados.`); }
+  const sa = SATS.find(([v, n]) => /segunda bolinha|bolinha da musica/.test(l) && (l.includes(norm(n)) || l.includes(v)));
+  if (sa) { cfg.satEstilo = sa[0]; gravarCfg(cfg); sat(); return say(`Segunda bolinha: ${sa[1].toLowerCase()}.`); }
   const bol = BOLINHAS.find(([v, n]) => l.includes("bolinha") && (l.includes(norm(n)) || l.includes(v)));
   if (bol) { cfg.bolinha = bol[0]; gravarCfg(cfg); applyCfg(); return say(`Bolinha "${bol[1]}" aplicada.`); }
   const tm = (Object.keys(LOOKS) as Cfg["look"][]).find((x) => l.includes(x) || l.includes(norm(LOOKS[x])));
