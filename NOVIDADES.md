@@ -1,1 +1,1 @@
-A carinha virou o Maomao em todo lugar: notch, home, painel e conversa. Dormindo, o notch mostra só a faixa do rosto dele, escurecida e com os olhinhos fechados; quando você mexe o mouse ele acende, abre os olhos e acompanha o cursor. A bolinha do Maomao também escurece quando ele cochila.
+O rosto do Maomao no notch dormindo aparece inteiro, sem o degradê em cima e embaixo: só escurece quando ele dorme e acende quando você mexe o mouse.

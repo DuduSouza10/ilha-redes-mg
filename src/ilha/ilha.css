@@ -662,7 +662,6 @@ button.cd:hover::after{opacity:1}button.cd:hover{border-color:color-mix(in srgb,
 
 /* notch dormindo: só a faixa do rosto do Maomao com os olhos (fechados; abrem e seguem o mouse quando ele se mexe) */
 .olhos .mmf{position:relative;height:30px;aspect-ratio:280/68;background:url(./maomao-faixa.png) center/100% 100% no-repeat;
-  -webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 34%,#000 70%,transparent 100%);mask-image:linear-gradient(to bottom,transparent 0,#000 34%,#000 70%,transparent 100%);
   animation:respira 3.6s ease-in-out infinite}
 .mmf-ol{position:absolute;inset:0;background:url(./maomao-faixa-olhos.png) center/100% 100% no-repeat;opacity:0;transform-origin:50% 72%;
   translate:calc(var(--ox,0) * 1.2px) calc(var(--oy,0) * .9px);transition:opacity .2s,translate .12s ease-out}
