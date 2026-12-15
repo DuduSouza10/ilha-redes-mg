@@ -232,10 +232,10 @@ function alvo(s: string) {
   const k = k_(), [w, h, r] = dims(s), ww = w * k, hh = h * k, W = innerWidth, H = innerHeight;
   const canto = modoBolha || s === "bolha";
   const notch = !canto && cfg.forma !== "pilula" && cfg.pos !== "bottom";
-  // recolhido (bolinha e os cards que abrem dela): canto inferior direito, centro da direita, centro da esquerda ou topo
+  // recolhido (bolinha e os cards que abrem dela): canto inferior direito ou esquerdo, centro da direita, centro da esquerda ou topo
   const bp = cfg.bolPos || "canto";
-  const x = canto ? (bp === "esq" ? 22 : bp === "topo" ? (W - ww) / 2 : W - ww - 22) : cfg.pos === "left" ? 16 : cfg.pos === "right" ? W - ww - 16 : (W - ww) / 2;
-  const y = canto ? (bp === "topo" ? 14 : bp === "canto" ? H - hh - 22 : (H - hh) / 2) : cfg.pos === "bottom" ? H - hh - 16 : notch ? 0 : 10;
+  const x = canto ? (bp === "esq" || bp === "cantoEsq" ? 22 : bp === "topo" ? (W - ww) / 2 : W - ww - 22) : cfg.pos === "left" ? 16 : cfg.pos === "right" ? W - ww - 16 : (W - ww) / 2;
+  const y = canto ? (bp === "topo" ? 14 : bp === "canto" || bp === "cantoEsq" ? H - hh - 22 : (H - hh) / 2) : cfg.pos === "bottom" ? H - hh - 16 : notch ? 0 : 10;
   return { x, y, w, h, r, ww, hh, notch };
 }
 /* área clicável enviada ao Rust: durante a animação vale a união do tamanho atual com o final */
@@ -1094,8 +1094,9 @@ async function run(t: string) {
   if (/segunda bolinha|bolinha da musica/.test(l) && /(estreit|menor|diminu)/.test(l)) { cfg.satLarg = Math.max(0.7, +((cfg.satLarg ?? 1) - 0.2).toFixed(1)); gravarCfg(cfg); applyCfg(); go(S); return say(`Segunda bolinha com ${Math.round(cfg.satLarg * 100)}% da largura.`); }
   const sa = SATS.find(([v, n]) => /segunda bolinha|bolinha da musica/.test(l) && (l.includes(norm(n)) || l.includes(v)));
   if (sa) { cfg.satEstilo = sa[0]; gravarCfg(cfg); sat(); return say(`Segunda bolinha: ${sa[1].toLowerCase()}.`); }
-  if (/bolinha|maomao|recolhid/.test(l) && /(topo|em cima|esquerd|direit|canto|embaixo)/.test(l) && !/segunda/.test(l)) {
-    const p: Cfg["bolPos"] = /topo|em cima/.test(l) ? "topo" : /esquerd/.test(l) ? "esq" : /canto|embaixo/.test(l) ? "canto" : "dir";
+  if (/bolinha|maomao|recolhid/.test(l) && /(topo|em cima|esquerd|direit|canto|embaixo|inferior)/.test(l) && !/segunda/.test(l)) {
+    const baixo = /canto|embaixo|inferior/.test(l), esq = /esquerd/.test(l);
+    const p: Cfg["bolPos"] = /topo|em cima/.test(l) ? "topo" : baixo ? (esq ? "cantoEsq" : "canto") : esq ? "esq" : "dir";
     cfg.bolPos = p; gravarCfg(cfg); applyCfg(); go(S);
     return say(`Bolinha ${BOLPOS.find(([v]) => v === p)![1].toLowerCase()}.`);
   }

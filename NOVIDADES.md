@@ -1,1 +1,1 @@
-Agora dá pra escolher onde o Maomao fica quando está recolhido: canto inferior, centro da direita, centro da esquerda ou topo. Fica em Ajustes › Aparência › "Onde a bolinha fica" (ou peça na busca: "maomao no topo").
+Nova posição para o Maomao recolhido: canto inferior esquerdo. As opções agora são canto inferior direito, canto inferior esquerdo, centro da direita, centro da esquerda e topo.

@@ -50,7 +50,7 @@ export type Cfg = {
   /** como fica a bolinha do canto */
   bolinha: "maomao" | "anel" | "rosto" | "orbe" | "numero" | "ponto";
   /** onde a bolinha (o Maomao recolhido) fica na tela */
-  bolPos: "canto" | "dir" | "esq" | "topo";
+  bolPos: "canto" | "cantoEsq" | "dir" | "esq" | "topo";
   /** os olhinhos seguem o mouse */
   olhosSeguem: boolean;
   /** de quem são os dados que aparecem nos cards: a regional inteira, uma RM, um supervisor ou uma base */
@@ -86,7 +86,7 @@ export function gravarCfg(c: Cfg) { try { localStorage.setItem(CHAVE, JSON.strin
 export const OLHOS: [Cfg["olhos"], string][] = [["pilula", "Pílula"], ["redondos", "Redondos"], ["fofos", "Felizes"], ["pixel", "Pixel"], ["anime", "Brilhantes"], ["piscadinha", "Piscadinha"]];
 export const SATS: [Cfg["satEstilo"], string][] = [["anel", "Anel"], ["pilula", "Pílula"], ["numero", "Só o número"], ["rosto", "Carinha"], ["ponto", "Pontinho"]];
 export const SAT_INDS: [Cfg["satInd"], string][] = [["rodizio", "Rodízio"], ["sla", "SLA"], ["backlog", "Backlog"], ["semmov", "Sem mov."], ["entregas", "Entregas"], ["coletas", "Coletas"]];
-export const BOLPOS: [Cfg["bolPos"], string][] = [["canto", "Canto inferior"], ["dir", "Centro direita"], ["esq", "Centro esquerda"], ["topo", "Topo"]];
+export const BOLPOS: [Cfg["bolPos"], string][] = [["canto", "Canto inferior direito"], ["cantoEsq", "Canto inferior esquerdo"], ["dir", "Centro direita"], ["esq", "Centro esquerda"], ["topo", "Topo"]];
 export const BOLINHAS: [Cfg["bolinha"], string][] = [["maomao", "Maomao"], ["anel", "Anel do SLA"], ["rosto", "Carinha"], ["orbe", "Orbe"], ["numero", "Só o número"], ["ponto", "Pontinho"]];
 export const LOOKS: Record<Cfg["look"], string> = { grafite: "Grafite", vidro: "Vidro", neon: "Neon", aurora: "Aurora", claro: "Claro" };
 export const ACC = ["#f5a524", "#b8f34a", "#4de8ff", "#ff6bb5", "#b18cff", "#f2f2f2"];
