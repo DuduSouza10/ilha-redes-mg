@@ -81,7 +81,6 @@ function aparencia() {
   return `<div class="grupo">Ilha</div>
   ${seg("forma", "Formato", "Notch colado no topo da tela ou pílula flutuante", [["notch", "Notch"], ["pilula", "Pílula"]])}
   ${seg("look", "Estilo", "", (Object.keys(LOOKS) as Cfg["look"][]).map((k) => [k, LOOKS[k]]))}
-  ${seg("olhos", "Olhinhos", "A carinha da ilha, do painel e da bolinha", OLHOS.map(([v, n]) => [v, n]))}
   ${sw("olhosSeguem", "Olhinhos seguem o mouse", "A carinha olha para onde o mouse está, em qualquer lugar da tela")}
   ${seg("bolinha", "Bolinha", "Como a ilha fica no canto depois de dois cliques", BOLINHAS.map(([v, n]) => [v, n]))}
   ${sw("satOn", "Segunda bolinha com música", "Com música tocando, os indicadores aparecem numa bolinha separada ao lado do notch")}

@@ -642,3 +642,38 @@ button.cd:hover::after{opacity:1}button.cd:hover{border-color:color-mix(in srgb,
 .mm-sla{position:absolute;right:-13px;bottom:-4px;padding:0 4px;border-radius:99px;background:#141416;color:var(--cor);font-size:9px;font-weight:800;font-variant-numeric:tabular-nums;line-height:13px;box-shadow:0 0 0 1.2px var(--cor),0 2px 6px rgba(0,0,0,.35)}
 .mm-sla small{font-size:6.5px;font-weight:700;opacity:.8}
 .mm-nota{right:auto;left:-4px;bottom:-2px}
+
+/* ===== JetPeeky: a carinha virou o Maomao em todo lugar =====
+   cabeça sem olhos + os olhos originais numa camada (::after) do mesmo tamanho: parados ficam idênticos ao desenho;
+   a camada pisca e segue o mouse (--ox/--oy) */
+.rosto{--rh:20px;width:calc(var(--rh) * 1.14)!important;height:var(--rh)!important;border-radius:0!important;box-shadow:none!important;gap:0!important;
+  background:url(./maomao.png) center/contain no-repeat!important;transition:opacity .4s}
+.rosto.sm{--rh:22px}.rosto.lg{--rh:34px}.rosto.gg{--rh:64px}.rosto.bb{--rh:46px}.sat-rosto{--rh:26px}.sat-rico .sat-rosto{--rh:28px}
+.rosto i{display:none!important}
+.rosto.off{opacity:.45}
+.rosto::after{content:"";position:absolute;inset:0;background:url(./maomao-olhos.png) center/contain no-repeat;transform-origin:50% 70.23%;
+  animation:pisca 5s infinite;translate:calc(var(--ox,0) * var(--rh) * .022) calc(var(--oy,0) * var(--rh) * .016);transition:translate .09s linear,opacity .2s}
+#isl.olho-fixo .rosto::after{translate:none}
+/* bolinha "Carinha" dormindo: olhos fechados no lugar dos olhos */
+.rosto::before{content:"";position:absolute;top:69.8%;left:38.76%;width:3.9%;height:1.4%;border-radius:2px;background:#000;opacity:0;
+  box-shadow:calc(var(--rh) * 1.14 * .1789) 0 0 #000;transition:opacity .2s}
+#isl.dorme:not(.espia) .rosto.bb::after{opacity:0;animation:none}
+#isl.dorme:not(.espia) .rosto.bb::before{opacity:1}
+
+/* notch dormindo: só a faixa do rosto do Maomao com os olhos (fechados; abrem e seguem o mouse quando ele se mexe) */
+.olhos .mmf{position:relative;height:30px;aspect-ratio:280/68;background:url(./maomao-faixa.png) center/100% 100% no-repeat;
+  -webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 34%,#000 70%,transparent 100%);mask-image:linear-gradient(to bottom,transparent 0,#000 34%,#000 70%,transparent 100%);
+  animation:respira 3.6s ease-in-out infinite}
+.mmf-ol{position:absolute;inset:0;background:url(./maomao-faixa-olhos.png) center/100% 100% no-repeat;opacity:0;transform-origin:50% 72%;
+  translate:calc(var(--ox,0) * 1.2px) calc(var(--oy,0) * .9px);transition:opacity .2s,translate .12s ease-out}
+/* olhos fechados: dois tracinhos na largura dos olhos */
+.mmf::before{content:"";position:absolute;top:71%;left:32.5%;width:6.07%;height:6%;border-radius:2px;background:#000;box-shadow:calc(30px * 280 / 68 * .2786) 0 0 #000;transition:opacity .2s}
+#isl.dorme.espia .mmf-ol{opacity:1;animation:pisca 4s infinite}
+#isl.dorme.espia .mmf::before{opacity:0}
+.olhos b{left:calc(50% + 68px)!important}
+
+/* dormindo ele escurece; quando o mouse mexe, acende de novo (camada escura recortada no formato dele, sem filter) */
+.mmf::after,.mm::after{content:"";position:absolute;inset:0;background:rgba(0,0,0,.58);opacity:0;pointer-events:none;transition:opacity .45s ease}
+.mmf::after{-webkit-mask:url(./maomao-faixa.png) center/100% 100% no-repeat;mask:url(./maomao-faixa.png) center/100% 100% no-repeat}
+.mm::after{-webkit-mask:url(./maomao.png) center/100% 100% no-repeat;mask:url(./maomao.png) center/100% 100% no-repeat}
+#isl.dorme:not(.espia) .mmf::after,#isl.dorme:not(.espia) .mm::after{opacity:1}

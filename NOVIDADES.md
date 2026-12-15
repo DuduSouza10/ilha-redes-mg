@@ -1,1 +1,1 @@
-Agora o programa se chama JetPeeky! A bolinha virou a cabeça do Maomao: ele pisca, segue o mouse com os olhos, cochila quando você fica parado e mostra o SLA num selinho. A instalação antiga (DYIS - MG) é trocada sozinha, sem perder login nem configurações.
+A carinha virou o Maomao em todo lugar: notch, home, painel e conversa. Dormindo, o notch mostra só a faixa do rosto dele, escurecida e com os olhinhos fechados; quando você mexe o mouse ele acende, abre os olhos e acompanha o cursor. A bolinha do Maomao também escurece quando ele cochila.
