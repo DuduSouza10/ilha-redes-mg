@@ -16,7 +16,7 @@ import { eu, sair, pode } from "../redes/cliente";
 import { lerFoto, total, grupos, porBase, desc, CHAVES, type Chave, type Foto, type Ind } from "../redes/indicadores";
 import { situacaoDe, type Rastreio } from "../redes/site/rastreio";
 import type { Perfil } from "../redes/site/types";
-import { lerCfg, gravarCfg, PADRAO, LOOKS, ACC, EASE, ZOOM, CORES, SITE, OLHOS, BOLINHAS, BOLPOS, SATS, type Cfg } from "../comum/config";
+import { lerCfg, gravarCfg, PADRAO, LOOKS, ACC, EASE, ZOOM, CORES, SITE, OLHOS, BOLINHAS, BOLPOS, SATS, lerExtStatus, gravarExtStatus, versaoMenor, type Cfg } from "../comum/config";
 
 /* A janela da ilha cobre a área de trabalho inteira e é transparente. A ilha anda e muda de
    tamanho só com CSS (nada de redimensionar janela no meio da animação, que era o que travava).
@@ -1685,6 +1685,47 @@ async function instalar() {
   } catch { if (btn) { btn.disabled = false; btn.textContent = "Tentar de novo"; } }
 }
 
+/* ---------- extensão do Chrome (Coletor JMS): mantém a pasta sempre na versão do site ---------- */
+let extRodando = false;
+async function verificarExtensao(avisar: boolean) {
+  if (secundaria || extRodando) return;
+  cfg = lerCfg();
+  if (!cfg.extAuto && !avisar) return;
+  extRodando = true;
+  const st = { em: Date.now(), local: null as string | null, site: null as string | null, erro: null as string | null, atualizada: lerExtStatus()?.atualizada ?? null };
+  try {
+    // primeira vez: acha a pasta sozinho (se houver só uma)
+    if (!cfg.extPasta) {
+      const achadas = await invoke<string[]>("ext_procurar").catch(() => [] as string[]);
+      if (achadas.length === 1) { cfg.extPasta = achadas[0]; gravarCfg(cfg); }
+      else { st.erro = achadas.length ? "Achei mais de uma pasta da extensão. Escolha qual nos Ajustes." : "Não achei a pasta da extensão. Escolha nos Ajustes."; return; }
+    }
+    st.local = await invoke<string | null>("ext_versao", { pasta: cfg.extPasta });
+    if (!st.local) { st.erro = "A pasta escolhida não é a da extensão. Escolha de novo nos Ajustes."; return; }
+    const r = await fetch(`${SITE}/api/extensao`, { cache: "no-store" });
+    const j = (await r.json()) as { versao?: string; url?: string };
+    st.site = j.versao ?? null;
+    if (!j.versao || !j.url) { st.erro = "O site não respondeu a versão da extensão."; return; }
+    if (versaoMenor(st.local, j.versao)) {
+      const nova = await invoke<string>("ext_atualizar", { pasta: cfg.extPasta, url: j.url });
+      st.local = nova; st.atualizada = nova;
+      try {
+        let ok = await isPermissionGranted();
+        if (!ok) ok = (await requestPermission()) === "granted";
+        if (ok) sendNotification({ title: "JetPeeky · extensão do Chrome", body: `A extensão Coletor JMS foi atualizada para a ${nova}. Ela se recarrega sozinha no Chrome.` });
+      } catch { /* sem notificação */ }
+      if (avisar) say(`Extensão do Chrome atualizada para a ${nova}.`);
+    } else if (avisar) say(`A extensão do Chrome já está na mais nova (${st.local}).`);
+  } catch (e) {
+    st.erro = `Não deu para atualizar a extensão agora: ${String((e as Error)?.message ?? e).slice(0, 160)}`;
+    if (avisar) say("Não consegui atualizar a extensão do Chrome agora.");
+  } finally {
+    gravarExtStatus(st);
+    extRodando = false;
+    emit("ext-status").catch(() => {});
+  }
+}
+
 /* ---------- início ---------- */
 async function atalho() {
   if (secundaria) return;
@@ -1710,6 +1751,9 @@ async function iniciar() {
     if (!secundaria) setTimeout(() => { if (S === repouso()) say(`${saudacao()}, ${nome()}!`); }, 900);
     setTimeout(() => verificarVersao(false), 8000);
     setInterval(() => verificarVersao(false), 30 * 60000); // procura versão nova a cada 30 minutos, em segundo plano
+    // extensão do Chrome: confere logo depois de abrir e junto com as versões do app
+    setTimeout(() => verificarExtensao(false), 20000);
+    setInterval(() => verificarExtensao(false), 30 * 60000);
   }
 }
 listen<Midia>("midia", ({ payload }) => {
@@ -1745,6 +1789,7 @@ listen<string>("bandeja", ({ payload }) => {
   if (payload === "painel") { rid++; tab = "inicio"; go("panel"); }
   if (payload === "config") invoke(perfil ? "abrir_ajustes" : "abrir_setup");
   if (payload === "atualizar") verificarVersao(true);
+  if (payload === "extensao") verificarExtensao(true);
   if (payload === "sair") acao("sair", document.body);
 });
 listen("abrir-painel", () => { win.show(); rid++; go("panel"); });

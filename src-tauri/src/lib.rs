@@ -1,3 +1,4 @@
+mod ext;
 mod midia;
 mod notif;
 
@@ -195,6 +196,30 @@ fn abrir_notif_windows() -> Result<(), String> {
     std::process::Command::new("explorer.exe").arg("ms-settings:notifications").spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
+/// extensão do Chrome: versão que está na pasta (None se a pasta não for a extensão do Redes)
+#[tauri::command]
+fn ext_versao(pasta: String) -> Option<String> {
+    ext::versao_da_pasta(std::path::Path::new(&pasta))
+}
+
+/// extensão do Chrome: procura a pasta nos lugares de costume
+#[tauri::command]
+async fn ext_procurar() -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(ext::procurar).await.map_err(|e| e.to_string())
+}
+
+/// extensão do Chrome: janela do Windows para escolher a pasta
+#[tauri::command]
+async fn ext_escolher() -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(ext::escolher).await.map_err(|e| e.to_string())?
+}
+
+/// extensão do Chrome: baixa a versão nova do site e copia por cima da pasta
+#[tauri::command]
+async fn ext_atualizar(pasta: String, url: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || ext::atualizar(&pasta, &url)).await.map_err(|e| e.to_string())?
+}
+
 fn avisar(app: &AppHandle, oque: &str) {
     if let Some(w) = app.get_webview_window("ilha") {
         let _ = w.show();
@@ -219,7 +244,7 @@ pub fn run() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
-        .invoke_handler(tauri::generate_handler![sessao_ler, sessao_salvar, sessao_apagar, abrir_setup, midia_controle, ilha_area, abrir_ajustes, midia_abrir, ilha_extra, ilha_extras_fechar, abrir_notif_windows, notif_baloes, cursor_pos, midia_nivel])
+        .invoke_handler(tauri::generate_handler![sessao_ler, sessao_salvar, sessao_apagar, abrir_setup, midia_controle, ilha_area, abrir_ajustes, midia_abrir, ilha_extra, ilha_extras_fechar, abrir_notif_windows, notif_baloes, cursor_pos, midia_nivel, ext_versao, ext_procurar, ext_escolher, ext_atualizar])
         .setup(|app| {
             let painel = MenuItem::with_id(app, "painel", "Abrir painel", true, None::<&str>)?;
             let config = MenuItem::with_id(app, "config", "Configurações", true, None::<&str>)?;

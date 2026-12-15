@@ -1,6 +1,6 @@
 import "@fontsource-variable/inter";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { emit, emitTo } from "@tauri-apps/api/event";
+import { emit, emitTo, listen } from "@tauri-apps/api/event";
 import { availableMonitors, primaryMonitor, type Monitor } from "@tauri-apps/api/window";
 import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
@@ -9,7 +9,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { eu, pode } from "../redes/cliente";
 import type { Perfil } from "../redes/site/types";
 import type { Chave } from "../redes/indicadores";
-import { lerCfg, gravarCfg, PADRAO, ACC, ATALHOS, NOMES, LOOKS, SITE, OLHOS, BOLINHAS, BOLPOS, SATS, SAT_INDS, type Cfg } from "../comum/config";
+import { lerCfg, gravarCfg, PADRAO, ACC, ATALHOS, NOMES, LOOKS, SITE, OLHOS, BOLINHAS, BOLPOS, SATS, SAT_INDS, lerExtStatus, type Cfg } from "../comum/config";
 
 /* Janela de configurações: cada mudança é salva na hora e avisada à ilha, que se ajusta sozinha. */
 
@@ -126,7 +126,22 @@ function conta() {
 function sobre() {
   return `<div class="sobre"><span class="pill"><i></i></span><div><b style="font-size:16px">JetPeeky</b><br><small style="color:var(--mu)">Versão ${esc(versao)} · Developed by: Eduardo Rodrigues</small></div></div>
   ${lin("Atualizações", "Procura versões novas ao abrir e a cada 30 minutos, em segundo plano", `<button class="bt acc" data-acao="atualizar">Verificar agora</button>`)}
-  ${lin("Restaurar configurações", "Volta aparência, widgets e player ao padrão", `<button class="bt" data-acao="padrao">Restaurar</button>`)}`;
+  ${lin("Restaurar configurações", "Volta aparência, widgets e player ao padrão", `<button class="bt" data-acao="padrao">Restaurar</button>`)}
+  ${extensao()}`;
+}
+/* extensão do Chrome (Coletor JMS): o JetPeeky baixa a versão nova do site e copia por cima da pasta */
+let extProcurando = false;
+function extensao() {
+  const st = lerExtStatus();
+  const quando = st?.em ? new Date(st.em).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
+  const situacao = st?.erro ? `<span style="color:#ff453a">${esc(st.erro)}</span>`
+    : st?.local ? `Na pasta: ${esc(st.local)}${st.site ? ` · no site: ${esc(st.site)}` : ""}${quando ? ` · conferido em ${esc(quando)}` : ""}`
+    : "Ainda não conferida";
+  const off = cfg.extAuto ? "" : "off";
+  return `<div class="grupo">Extensão do Chrome</div>
+  ${sw("extAuto", "Manter a extensão atualizada", "Quando sai versão nova da extensão Coletor JMS, o JetPeeky baixa e troca os arquivos na pasta dela, e a extensão se recarrega sozinha no Chrome (da versão 1.37 em diante)")}
+  ${lin("Pasta da extensão", cfg.extPasta ? esc(cfg.extPasta) : "A pasta redes-mg-coletor que foi carregada no Chrome", `<span style="display:flex;gap:6px"><button class="bt" data-acao="extprocurar">${extProcurando ? "Procurando…" : "Procurar"}</button><button class="bt" data-acao="extescolher">Escolher…</button></span>`, off)}
+  ${lin("Situação", situacao, `<button class="bt acc" data-acao="extagora">Atualizar agora</button>`, off)}`;
 }
 function ajuda() {
   const d = (k: string, t: string) => `<div class="lin dica"><kbd>${k}</kbd><div class="tx"><b>${t}</b></div></div>`;
@@ -161,7 +176,26 @@ document.addEventListener("click", async (e) => {
   if (d.acao === "site") openUrl(SITE).catch(() => { el.textContent = "Não abriu"; });
   if (d.acao === "naoincomodar") invoke("abrir_notif_windows").catch(() => {});
   if (d.acao === "atualizar") { await emitTo("ilha", "bandeja", "atualizar"); el.textContent = "Verificando…"; setTimeout(() => (el.textContent = "Verificar agora"), 3000); }
-  if (d.acao === "padrao") { cfg = { ...PADRAO, ativos: cfg.ativos, atalho: cfg.atalho, apelido: cfg.apelido, configurado: true }; await salvar(); render(); }
+  if (d.acao === "extagora") { if (!cfg.extPasta) { el.textContent = "Escolha a pasta"; return; } await emitTo("ilha", "bandeja", "extensao"); el.textContent = "Conferindo…"; return; }
+  if (d.acao === "extprocurar") {
+    extProcurando = true; render();
+    const achadas = await invoke<string[]>("ext_procurar").catch(() => [] as string[]);
+    extProcurando = false;
+    if (achadas.length) { cfg.extPasta = achadas[0]; await salvar(); }
+    render();
+    if (!achadas.length) { const b = document.querySelector<HTMLElement>('[data-acao="extprocurar"]'); if (b) b.textContent = "Não achei"; }
+    return;
+  }
+  if (d.acao === "extescolher") {
+    const p = await invoke<string | null>("ext_escolher").catch(() => null);
+    if (p) {
+      const v = await invoke<string | null>("ext_versao", { pasta: p }).catch(() => null);
+      if (v) { cfg.extPasta = p; await salvar(); render(); }
+      else { render(); const b = document.querySelector<HTMLElement>('[data-acao="extescolher"]'); if (b) b.textContent = "Não é a pasta da extensão"; }
+    }
+    return;
+  }
+  if (d.acao === "padrao") { cfg = { ...PADRAO, ativos: cfg.ativos, atalho: cfg.atalho, apelido: cfg.apelido, configurado: true, extAuto: cfg.extAuto, extPasta: cfg.extPasta }; await salvar(); render(); }
   if (d.acao === "sair") { await emitTo("ilha", "bandeja", "sair"); getCurrentWindow().close(); }
 });
 document.addEventListener("change", async (e) => {
@@ -180,6 +214,8 @@ document.addEventListener("input", (e) => {
   if (t.id === "apelido") { cfg.apelido = t.value.trim().slice(0, 24); salvar(); $("#eu").innerHTML = perfil ? `<span>${esc((cfg.apelido || perfil.nome)[0]?.toUpperCase() ?? "R")}</span><div style="min-width:0"><b>${esc(cfg.apelido || perfil.nome.split(" ")[0])}</b><small>${esc(perfil.cargos?.[0] ?? perfil.cargo ?? "")}</small></div>` : ""; }
 });
 $("#fecha").addEventListener("click", () => getCurrentWindow().close());
+// a ilha terminou de conferir a extensão: mostra a situação nova
+listen("ext-status", () => { cfg = lerCfg(); if (sec === "sobre") render(); }).catch(() => {});
 addEventListener("keydown", (e) => { if (e.key === "Escape") getCurrentWindow().close(); });
 
 (async () => {

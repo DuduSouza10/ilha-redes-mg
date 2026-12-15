@@ -64,13 +64,17 @@ export type Cfg = {
   satInd: "rodizio" | "sla" | "backlog" | "semmov" | "entregas" | "coletas";
   /** largura da segunda bolinha (1 = normal); mais larga ela vira uma pílula */
   satLarg: number;
+  /** mantém a extensão do Chrome (Coletor JMS) atualizada sozinha */
+  extAuto: boolean;
+  /** pasta onde a extensão foi extraída (a que foi carregada no Chrome) */
+  extPasta: string;
 };
 
 export const PADRAO: Cfg = {
   look: "grafite", acc: "#f5a524", size: "n", pos: "center", ease: "elastica",
   ativos: ["sla", "semmov", "entregas", "backlog", "coletas"],
   atalho: "CommandOrControl+Shift+Space", alertas: true, intervalo: 5, configurado: false, apelido: "", player: true,
-  escala: 1, vizSens: 1, barra: true, banner: true, bannerSeg: 9, fechaSeg: 3, capaGira: true, parada: ["hora", "sla", "backlog", "semmov"], forma: "notch", dormir: true, corAlbum: true, monitor: "principal", notifs: true, semBalao: true, dormirSeg: 30, olhos: "pilula", bolinha: "maomao", bolPos: "canto", olhosSeguem: true, escopo: { tipo: "geral", nome: "" }, satOn: true, satEstilo: "anel", satInd: "rodizio", satLarg: 1, largura: 1,
+  escala: 1, vizSens: 1, barra: true, banner: true, bannerSeg: 9, fechaSeg: 3, capaGira: true, parada: ["hora", "sla", "backlog", "semmov"], forma: "notch", dormir: true, corAlbum: true, monitor: "principal", notifs: true, semBalao: true, dormirSeg: 30, olhos: "pilula", bolinha: "maomao", bolPos: "canto", olhosSeguem: true, escopo: { tipo: "geral", nome: "" }, satOn: true, satEstilo: "anel", satInd: "rodizio", satLarg: 1, largura: 1, extAuto: true, extPasta: "",
 };
 
 const CHAVE = "ilha-cfg";
@@ -103,3 +107,14 @@ export const NOMES: Record<Chave, string> = { sla: "SLA atual", semmov: "Sem mov
 /* cores do sistema da Apple (modo escuro), uma por indicador, como no app Saúde */
 export const CORES: Record<Chave, string> = { sla: "#30d158", semmov: "#ff9f0a", entregas: "#0a84ff", backlog: "#bf5af2", coletas: "#ff375f" };
 export const SITE = "https://redes-mg.vercel.app";
+
+/* ---------- extensão do Chrome (Coletor JMS) ---------- */
+export type ExtStatus = { em: number; local?: string | null; site?: string | null; erro?: string | null; atualizada?: string | null };
+export const lerExtStatus = (): ExtStatus | null => { try { return JSON.parse(localStorage.getItem("jp-ext") || "null"); } catch { return null; } };
+export const gravarExtStatus = (s: ExtStatus) => { try { localStorage.setItem("jp-ext", JSON.stringify(s)); } catch { /* sem espaço */ } };
+/** a < b? (versões 1.2.3) */
+export const versaoMenor = (a: string, b: string) => {
+  const x = a.split(".").map(Number), y = b.split(".").map(Number);
+  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0);
+  return false;
+};
