@@ -49,6 +49,8 @@ export type Cfg = {
   olhos: "pilula" | "redondos" | "fofos" | "pixel" | "anime" | "piscadinha";
   /** como fica a bolinha do canto */
   bolinha: "maomao" | "anel" | "rosto" | "orbe" | "numero" | "ponto";
+  /** onde a bolinha (o Maomao recolhido) fica na tela */
+  bolPos: "canto" | "dir" | "esq" | "topo";
   /** os olhinhos seguem o mouse */
   olhosSeguem: boolean;
   /** de quem são os dados que aparecem nos cards: a regional inteira, uma RM, um supervisor ou uma base */
@@ -68,7 +70,7 @@ export const PADRAO: Cfg = {
   look: "grafite", acc: "#f5a524", size: "n", pos: "center", ease: "elastica",
   ativos: ["sla", "semmov", "entregas", "backlog", "coletas"],
   atalho: "CommandOrControl+Shift+Space", alertas: true, intervalo: 5, configurado: false, apelido: "", player: true,
-  escala: 1, vizSens: 1, barra: true, banner: true, bannerSeg: 9, fechaSeg: 3, capaGira: true, parada: ["hora", "sla", "backlog", "semmov"], forma: "notch", dormir: true, corAlbum: true, monitor: "principal", notifs: true, semBalao: true, dormirSeg: 30, olhos: "pilula", bolinha: "maomao", olhosSeguem: true, escopo: { tipo: "geral", nome: "" }, satOn: true, satEstilo: "anel", satInd: "rodizio", satLarg: 1, largura: 1,
+  escala: 1, vizSens: 1, barra: true, banner: true, bannerSeg: 9, fechaSeg: 3, capaGira: true, parada: ["hora", "sla", "backlog", "semmov"], forma: "notch", dormir: true, corAlbum: true, monitor: "principal", notifs: true, semBalao: true, dormirSeg: 30, olhos: "pilula", bolinha: "maomao", bolPos: "canto", olhosSeguem: true, escopo: { tipo: "geral", nome: "" }, satOn: true, satEstilo: "anel", satInd: "rodizio", satLarg: 1, largura: 1,
 };
 
 const CHAVE = "ilha-cfg";
@@ -84,6 +86,7 @@ export function gravarCfg(c: Cfg) { try { localStorage.setItem(CHAVE, JSON.strin
 export const OLHOS: [Cfg["olhos"], string][] = [["pilula", "Pílula"], ["redondos", "Redondos"], ["fofos", "Felizes"], ["pixel", "Pixel"], ["anime", "Brilhantes"], ["piscadinha", "Piscadinha"]];
 export const SATS: [Cfg["satEstilo"], string][] = [["anel", "Anel"], ["pilula", "Pílula"], ["numero", "Só o número"], ["rosto", "Carinha"], ["ponto", "Pontinho"]];
 export const SAT_INDS: [Cfg["satInd"], string][] = [["rodizio", "Rodízio"], ["sla", "SLA"], ["backlog", "Backlog"], ["semmov", "Sem mov."], ["entregas", "Entregas"], ["coletas", "Coletas"]];
+export const BOLPOS: [Cfg["bolPos"], string][] = [["canto", "Canto inferior"], ["dir", "Centro direita"], ["esq", "Centro esquerda"], ["topo", "Topo"]];
 export const BOLINHAS: [Cfg["bolinha"], string][] = [["maomao", "Maomao"], ["anel", "Anel do SLA"], ["rosto", "Carinha"], ["orbe", "Orbe"], ["numero", "Só o número"], ["ponto", "Pontinho"]];
 export const LOOKS: Record<Cfg["look"], string> = { grafite: "Grafite", vidro: "Vidro", neon: "Neon", aurora: "Aurora", claro: "Claro" };
 export const ACC = ["#f5a524", "#b8f34a", "#4de8ff", "#ff6bb5", "#b18cff", "#f2f2f2"];

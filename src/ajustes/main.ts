@@ -9,7 +9,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { eu, pode } from "../redes/cliente";
 import type { Perfil } from "../redes/site/types";
 import type { Chave } from "../redes/indicadores";
-import { lerCfg, gravarCfg, PADRAO, ACC, ATALHOS, NOMES, LOOKS, SITE, OLHOS, BOLINHAS, SATS, SAT_INDS, type Cfg } from "../comum/config";
+import { lerCfg, gravarCfg, PADRAO, ACC, ATALHOS, NOMES, LOOKS, SITE, OLHOS, BOLINHAS, BOLPOS, SATS, SAT_INDS, type Cfg } from "../comum/config";
 
 /* Janela de configurações: cada mudança é salva na hora e avisada à ilha, que se ajusta sozinha. */
 
@@ -83,6 +83,7 @@ function aparencia() {
   ${seg("look", "Estilo", "", (Object.keys(LOOKS) as Cfg["look"][]).map((k) => [k, LOOKS[k]]))}
   ${sw("olhosSeguem", "Olhinhos seguem o mouse", "A carinha olha para onde o mouse está, em qualquer lugar da tela")}
   ${seg("bolinha", "Bolinha", "Como a ilha fica no canto depois de dois cliques", BOLINHAS.map(([v, n]) => [v, n]))}
+  ${seg("bolPos", "Onde a bolinha fica", "Lugar da tela em que o Maomao fica recolhido", BOLPOS.map(([v, n]) => [v, n]))}
   ${sw("satOn", "Segunda bolinha com música", "Com música tocando, os indicadores aparecem numa bolinha separada ao lado do notch")}
   ${seg("satEstilo", "Estilo da segunda bolinha", "", SATS.map(([v, n]) => [v, n]))}
   ${sl("satLarg", "Largura da segunda bolinha", "Mais larga, ela vira pílula e mostra mais: o nome do indicador, depois a meta e quantas bases estão abaixo", 0.7, 4, 0.1, FMTS.satLarg)}

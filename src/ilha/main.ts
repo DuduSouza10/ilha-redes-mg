@@ -16,7 +16,7 @@ import { eu, sair, pode } from "../redes/cliente";
 import { lerFoto, total, grupos, porBase, desc, CHAVES, type Chave, type Foto, type Ind } from "../redes/indicadores";
 import { situacaoDe, type Rastreio } from "../redes/site/rastreio";
 import type { Perfil } from "../redes/site/types";
-import { lerCfg, gravarCfg, PADRAO, LOOKS, ACC, EASE, ZOOM, CORES, SITE, OLHOS, BOLINHAS, SATS, type Cfg } from "../comum/config";
+import { lerCfg, gravarCfg, PADRAO, LOOKS, ACC, EASE, ZOOM, CORES, SITE, OLHOS, BOLINHAS, BOLPOS, SATS, type Cfg } from "../comum/config";
 
 /* A janela da ilha cobre a área de trabalho inteira e é transparente. A ilha anda e muda de
    tamanho só com CSS (nada de redimensionar janela no meio da animação, que era o que travava).
@@ -232,8 +232,10 @@ function alvo(s: string) {
   const k = k_(), [w, h, r] = dims(s), ww = w * k, hh = h * k, W = innerWidth, H = innerHeight;
   const canto = modoBolha || s === "bolha";
   const notch = !canto && cfg.forma !== "pilula" && cfg.pos !== "bottom";
-  const x = canto ? W - ww - 22 : cfg.pos === "left" ? 16 : cfg.pos === "right" ? W - ww - 16 : (W - ww) / 2;
-  const y = canto ? H - hh - 22 : cfg.pos === "bottom" ? H - hh - 16 : notch ? 0 : 10;
+  // recolhido (bolinha e os cards que abrem dela): canto inferior direito, centro da direita, centro da esquerda ou topo
+  const bp = cfg.bolPos || "canto";
+  const x = canto ? (bp === "esq" ? 22 : bp === "topo" ? (W - ww) / 2 : W - ww - 22) : cfg.pos === "left" ? 16 : cfg.pos === "right" ? W - ww - 16 : (W - ww) / 2;
+  const y = canto ? (bp === "topo" ? 14 : bp === "canto" ? H - hh - 22 : (H - hh) / 2) : cfg.pos === "bottom" ? H - hh - 16 : notch ? 0 : 10;
   return { x, y, w, h, r, ww, hh, notch };
 }
 /* área clicável enviada ao Rust: durante a animação vale a união do tamanho atual com o final */
@@ -1092,6 +1094,11 @@ async function run(t: string) {
   if (/segunda bolinha|bolinha da musica/.test(l) && /(estreit|menor|diminu)/.test(l)) { cfg.satLarg = Math.max(0.7, +((cfg.satLarg ?? 1) - 0.2).toFixed(1)); gravarCfg(cfg); applyCfg(); go(S); return say(`Segunda bolinha com ${Math.round(cfg.satLarg * 100)}% da largura.`); }
   const sa = SATS.find(([v, n]) => /segunda bolinha|bolinha da musica/.test(l) && (l.includes(norm(n)) || l.includes(v)));
   if (sa) { cfg.satEstilo = sa[0]; gravarCfg(cfg); sat(); return say(`Segunda bolinha: ${sa[1].toLowerCase()}.`); }
+  if (/bolinha|maomao|recolhid/.test(l) && /(topo|em cima|esquerd|direit|canto|embaixo)/.test(l) && !/segunda/.test(l)) {
+    const p: Cfg["bolPos"] = /topo|em cima/.test(l) ? "topo" : /esquerd/.test(l) ? "esq" : /canto|embaixo/.test(l) ? "canto" : "dir";
+    cfg.bolPos = p; gravarCfg(cfg); applyCfg(); go(S);
+    return say(`Bolinha ${BOLPOS.find(([v]) => v === p)![1].toLowerCase()}.`);
+  }
   const bol = BOLINHAS.find(([v, n]) => l.includes("bolinha") && (l.includes(norm(n)) || l.includes(v)));
   if (bol) { cfg.bolinha = bol[0]; gravarCfg(cfg); applyCfg(); return say(`Bolinha "${bol[1]}" aplicada.`); }
   const tm = (Object.keys(LOOKS) as Cfg["look"][]).find((x) => l.includes(x) || l.includes(norm(LOOKS[x])));
@@ -1468,6 +1475,7 @@ function vLook() {
   return `<h2>Aparência</h2><p class="sub">Muda na hora e fica salvo</p>
 
  <h3>Bolinha (dois cliques na ilha)</h3>${opt("bolinha", BOLINHAS.map(([v, n]) => [v, n]))}
+ <h3>Onde a bolinha fica</h3>${opt("bolPos", BOLPOS.map(([v, n]) => [v, n]))}
  <h3>Estilo da ilha</h3>${opt("look", [["grafite", "Grafite", '<span class="pv" style="background:#050506;box-shadow:0 0 0 1px #333"></span>'], ["vidro", "Vidro", '<span class="pv" style="background:linear-gradient(rgba(255,255,255,.25),rgba(255,255,255,.25)),linear-gradient(90deg,#8a4f9c,#e07a8a);box-shadow:inset 0 0 0 1px rgba(255,255,255,.5)"></span>'], ["neon", "Neon", `<span class="pv" style="background:#050506;box-shadow:0 0 0 1.5px ${cfg.acc},0 0 10px ${cfg.acc}"></span>`], ["aurora", "Aurora", '<span class="pv" style="background:linear-gradient(90deg,#ff6bb5,#b18cff,#4de8ff,#b8f34a)"></span>'], ["claro", "Claro", '<span class="pv" style="background:#fbfbfd;box-shadow:0 0 0 1px #ccc"></span>']])}
  <h3>Cor de destaque</h3><div class="sw">${ACC.map((c) => `<button class="${cfg.acc === c ? "on" : ""}" data-cfg="acc:${c}" style="background:${c}" aria-label="Cor ${c}"></button>`).join("")}</div>
  <h3>Tamanho</h3>${opt("escala", [["0.88", "Compacta"], ["1", "Normal"], ["1.14", "Grande"]])}
