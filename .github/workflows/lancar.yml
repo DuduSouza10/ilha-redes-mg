@@ -2,7 +2,7 @@ name: Lançar versão
 
 # Roda quando a versão muda na main (npm run versao 1.2.3 → commit → push) ou pelo botão
 # "Run workflow" na aba Actions. Publica um Release v1.2.3 com UM instalador só, o personalizado
-# (Instalar-DYIS-MG.exe), assinado, e o latest.json que o app consulta para se atualizar.
+# (Instalar-JetPeeky.exe), assinado, e o latest.json que o app consulta para se atualizar.
 # O instalador padrão do Tauri é gerado só para ir embutido dentro do personalizado.
 on:
   push:
@@ -54,9 +54,9 @@ jobs:
           Push-Location instalador
           npx tauri build --no-bundle
           Pop-Location
-          Copy-Item instalador/src-tauri/target/release/instalador-ilha.exe "Instalar-DYIS-MG.exe"
-          npx tauri signer sign "Instalar-DYIS-MG.exe"
-          if (!(Test-Path "Instalar-DYIS-MG.exe.sig")) { throw "a assinatura não foi gerada" }
+          Copy-Item instalador/src-tauri/target/release/instalador-ilha.exe "Instalar-JetPeeky.exe"
+          npx tauri signer sign "Instalar-JetPeeky.exe"
+          if (!(Test-Path "Instalar-JetPeeky.exe.sig")) { throw "a assinatura não foi gerada" }
 
       # 3) latest.json apontando para o instalador personalizado + Release com só ele
       - name: Publicar
@@ -66,8 +66,8 @@ jobs:
         run: |
           $v = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
           $notas = (Get-Content NOVIDADES.md -Raw).Trim()
-          $assinatura = (Get-Content "Instalar-DYIS-MG.exe.sig" -Raw).Trim()
-          $url = "https://github.com/${{ github.repository }}/releases/download/v$v/Instalar-DYIS-MG.exe"
+          $assinatura = (Get-Content "Instalar-JetPeeky.exe.sig" -Raw).Trim()
+          $url = "https://github.com/${{ github.repository }}/releases/download/v$v/Instalar-JetPeeky.exe"
           $json = [ordered]@{
             version  = $v
             notes    = $notas
@@ -79,4 +79,4 @@ jobs:
           }
           $json | ConvertTo-Json -Depth 5 | Out-File -Encoding utf8NoBOM latest.json
           Set-Content -Path notas.md -Value $notas -Encoding utf8NoBOM
-          gh release create "v$v" "Instalar-DYIS-MG.exe" latest.json --title "DYIS - MG v$v" --notes-file notas.md --latest
+          gh release create "v$v" "Instalar-JetPeeky.exe" latest.json --title "JetPeeky v$v" --notes-file notas.md --latest

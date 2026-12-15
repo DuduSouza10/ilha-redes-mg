@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
-/* Instalador do DYIS - MG: a tela é toda nossa; por baixo ele roda em silêncio o
+/* Instalador do JetPeeky: a tela é toda nossa; por baixo ele roda em silêncio o
    instalador padrão (NSIS) que vem embutido, para a desinstalação e a atualização
    automática continuarem funcionando. */
 

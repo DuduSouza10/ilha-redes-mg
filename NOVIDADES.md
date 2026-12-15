@@ -1,1 +1,1 @@
-Sem movimentação conta só pacotes parados há 6 dias ou mais (faixas 6 a 7, 8 a 14 e 15+), em todos os lugares: notch, painel, cards e busca. Nos dias passados o histórico só separa a partir de 8 dias. Também: música sem atraso e notch sem o quadrado no fundo.
+Agora o programa se chama JetPeeky! A bolinha virou a cabeça do Maomao: ele pisca, segue o mouse com os olhos, cochila quando você fica parado e mostra o SLA num selinho. A instalação antiga (DYIS - MG) é trocada sozinha, sem perder login nem configurações.

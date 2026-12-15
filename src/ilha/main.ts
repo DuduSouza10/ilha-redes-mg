@@ -1,4 +1,7 @@
 import "@fontsource-variable/inter";
+/* cabeça do Maomao sem os olhos + os olhos originais numa camada própria: parados ficam idênticos à imagem; a camada pisca, dorme e segue o mouse */
+import MAOMAO from "./maomao.png";
+import MAOMAO_OLHOS from "./maomao-olhos.png";
 import { getCurrentWindow, currentMonitor, availableMonitors, primaryMonitor, LogicalSize, LogicalPosition, type Monitor } from "@tauri-apps/api/window";
 import { listen, emit } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
@@ -213,7 +216,7 @@ setInterval(async () => {
 function dims(s: string): [number, number, number] {
   const k = k_(), sw = (innerWidth - 40) / k, sh = (innerHeight - 40) / k;
   const m: Record<string, [number, number, number]> = {
-    idle: temMusica() && mid!.tocando ? [370, 42, 21] : [isl.classList.contains("dorme") ? 200 : 226, 38, 19], bolha: cfg.bolinha === "ponto" ? [38, 38, 19] : [54, 54, 27],
+    idle: temMusica() && mid!.tocando ? [370, 42, 21] : [isl.classList.contains("dorme") ? 200 : 226, 38, 19], bolha: cfg.bolinha === "ponto" ? [38, 38, 19] : cfg.bolinha === "maomao" ? [64, 56, 14] : [54, 54, 27],
     listen: [470, 50 + sugAlt, 25], think: [280, 50, 25], reply: [490, rpAlt, 25], lst: [500, lstH, 32],
     ind: [480, 304, 32], sum: [Math.max(320, inds().length * 118 + 32), 178, 32], fx: [490, 240, 32],
     pkg: [480, 252, 32], mini: [340, temMusica() ? 214 : 116, 26], alert: [470, 100, 30], notif: [480, notifAlt, 30], upd: [470, 114, 30], music: [470, 192, 34],
@@ -546,7 +549,7 @@ setInterval(() => { if (S === "idle") { live++; idle(); } }, 4500);
 /* a ilha "dorme" depois de alguns segundos sem nada acontecendo (30 s por padrão) e acorda quando o mouse passa por ela */
 const acordar = () => { ultimaAcao = Date.now(); if (isl.classList.contains("dorme")) { isl.classList.remove("dorme"); if (S === "idle") go("idle"); } };
 setInterval(() => {
-  const parada = S === "idle" || (S === "bolha" && cfg.bolinha === "rosto");
+  const parada = S === "idle" || (S === "bolha" && (cfg.bolinha === "rosto" || cfg.bolinha === "maomao"));
   const dorme = !!cfg.dormir && parada && !(temMusica() && mid!.tocando) && Date.now() - ultimaAcao > Math.max(5, Number(cfg.dormirSeg) || 30) * 1000;
   if (dorme !== isl.classList.contains("dorme")) { isl.classList.toggle("dorme", dorme); if (S === "idle") go("idle"); }
 }, 1000);
@@ -557,7 +560,7 @@ let olharEm = 0, mx0 = -1, my0 = -1, espiaT = 0;
 /* laço que pergunta a posição do mouse ~30 vezes por segundo; espera cada resposta antes de pedir a próxima */
 async function lacoOlhar() {
   for (;;) {
-    const visivel = !document.hidden && cfg.olhosSeguem && document.querySelector("#isl .rosto, #isl.dorme .olhos");
+    const visivel = !document.hidden && cfg.olhosSeguem && document.querySelector("#isl .rosto, #isl .mm-olhos, #isl.dorme .olhos");
     if (visivel) {
       const p = await invoke<[number, number] | null>("cursor_pos").catch(() => null);
       if (p) {
@@ -582,7 +585,7 @@ function olhar(cx: number, cy: number) {
   const t = alvo(S), ir = isl.getBoundingClientRect();
   if (!ir.width || !ir.height) return;
   const ex = t.ww / ir.width, ey = t.hh / ir.height;
-  document.querySelectorAll<HTMLElement>("#isl .rosto, #isl .olhos").forEach((el) => {
+  document.querySelectorAll<HTMLElement>("#isl .rosto, #isl .mm-olhos, #isl .olhos").forEach((el) => {
     const r = el.getBoundingClientRect();
     if (!r.width || !r.height) return;
     const fx = t.x + (r.left + r.width / 2 - ir.left) * ex, fy = t.y + (r.top + r.height / 2 - ir.top) * ey;
@@ -599,12 +602,13 @@ function bolha() {
   const s = ind("sla"), v = s ? total(s) : null;
   const tocando = temMusica() && !!mid?.titulo;
   const est = cfg.bolinha;
-  const key = est + (tocando && est !== "rosto" ? "m" + capaAtual.length + capaAtual.slice(-32) : "s" + (v == null ? "" : v.toFixed(1)) + (s?.meta ?? ""));
+  const key = est + (tocando && est !== "rosto" && est !== "maomao" ? "m" + capaAtual.length + capaAtual.slice(-32) : "s" + (v == null ? "" : v.toFixed(1)) + (s?.meta ?? ""));
   if (key === bolKey) return;
   bolKey = key;
   const cor = s && baixo(s, v) ? "var(--red)" : "var(--acc)", num = v == null ? "—" : String(Math.round(v));
   let h: string;
-  if (tocando && est !== "rosto") h = capaHtml(est === "ponto" ? 30 : 40, "redonda");
+  if (est === "maomao") h = `<span class="mm"><img src="${MAOMAO}" alt="" draggable="false"><span class="mm-olhos"><img src="${MAOMAO_OLHOS}" alt="" draggable="false"></span>${s ? `<span class="mm-sla" style="--cor:${cor}">${num}<small>%</small></span>` : ""}${tocando ? `<span class="bb-nota mm-nota">${IC.music}</span>` : ""}</span>`;
+  else if (tocando && est !== "rosto") h = capaHtml(est === "ponto" ? 30 : 40, "redonda");
   else if (est === "rosto") h = `<span class="rosto bb" style="--cor:${cor}"><i></i><i></i></span>${tocando ? `<span class="bb-nota">${IC.music}</span>` : ""}`;
   else if (est === "orbe") h = `<span class="orbe" style="--cor:${cor}"><b>${s ? num : ""}</b></span>`;
   else if (est === "numero") h = `<span class="bol-num" style="color:${cor}">${s ? num : "•"}<small>${s ? "%" : ""}</small></span>`;
@@ -1652,7 +1656,7 @@ async function avisarVersao(v: string) {
     let ok = await isPermissionGranted();
     if (!ok) ok = (await requestPermission()) === "granted";
     if (!ok) return;
-    sendNotification({ title: "DYIS - MG · nova versão", body: `A versão ${v} está pronta. Clique em "Atualizar" no notch para instalar.` });
+    sendNotification({ title: "JetPeeky · nova versão", body: `A versão ${v} está pronta. Clique em "Atualizar" no notch para instalar.` });
     localStorage.setItem("ilha-upd-avisada", v);
   } catch { /* sem notificação: o cartão no notch continua */ }
 }
