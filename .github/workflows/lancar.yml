@@ -80,3 +80,17 @@ jobs:
           $json | ConvertTo-Json -Depth 5 | Out-File -Encoding utf8NoBOM latest.json
           Set-Content -Path notas.md -Value $notas -Encoding utf8NoBOM
           gh release create "v$v" "Instalar-JetPeeky.exe" latest.json --title "JetPeeky v$v" --notes-file notas.md --latest
+
+      # 4) avisa na hora todos os JetPeeky abertos, pelo mesmo canal ao vivo do Redes (eles procuram a versão nova na mesma hora)
+      - name: Avisar os JetPeeky abertos
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          $v = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          $chave = "sb_publishable_9idPieXAEc2QhoGMTZOv_Q_52LPKlH4"
+          $corpo = @{ messages = @(@{ topic = "dados-mg"; event = "mudou"; private = $false; payload = @{ tabela = "jetpeeky"; versao = $v } }) } | ConvertTo-Json -Depth 6 -Compress
+          foreach ($espera in 0, 90) {
+            Start-Sleep -Seconds $espera
+            $r = Invoke-WebRequest -Method Post -Uri "https://exqshkrnddeefxbuwtrw.supabase.co/realtime/v1/api/broadcast" -Headers @{ apikey = $chave; Authorization = "Bearer $chave" } -ContentType "application/json" -Body $corpo -SkipHttpErrorCheck
+            Write-Host "aviso da versão $v enviado: HTTP $($r.StatusCode) $($r.Content)"
+          }

@@ -1721,7 +1721,10 @@ async function verificarVersao(avisar: boolean) {
   try {
     atualizacao = await check();
     if (atualizacao) { avisarVersao(atualizacao.version); updCard(); } else if (avisar) say(`Você já está na versão mais nova (${versao}).`);
-  } catch { if (avisar) say("Não consegui verificar atualizações agora."); }
+  } catch (e) {
+    // mostra o motivo (ex.: rede da empresa bloqueando o GitHub) para dar para resolver
+    if (avisar) say(`Não consegui verificar atualizações agora (${String((e as Error)?.message ?? e).slice(0, 140)}). Dá para instalar direto pelo instalador do site do Redes, na página JetPeeky.`);
+  }
 }
 /** notificação do Windows uma vez por versão nova */
 async function avisarVersao(v: string) {
@@ -1816,7 +1819,7 @@ async function iniciar() {
     iniciado = true;
     if (!secundaria) setTimeout(() => { if (S === repouso()) say(`${saudacao()}, ${nome()}!`); }, 900);
     setTimeout(() => verificarVersao(false), 8000);
-    setInterval(() => verificarVersao(false), 30 * 60000); // procura versão nova a cada 30 minutos, em segundo plano
+    setInterval(() => verificarVersao(false), 5 * 60000); // procura versão nova a cada 5 minutos, em segundo plano
     // extensão do Chrome: confere logo depois de abrir e junto com as versões do app
     setTimeout(() => verificarExtensao(false), 20000);
     setInterval(() => verificarExtensao(false), 30 * 60000);
@@ -1830,10 +1833,25 @@ const TAB_DADOS = new Set(["sat_meta", "sla_config", "sla_coletas", "semmov_cole
 const TAB_PERFIL = new Set(["usuarios", "cargos", "usuario_cargos"]);
 let vivoT = 0;
 function aoMudarNoRedes(tabela: string) {
+  if (tabela === "jetpeeky") { versaoNovaAvisada(); return; }
   if (TAB_PERFIL.has(tabela)) { eu().then((q) => { if (q && q !== "offline") { perfil = q; atualizar(true); } }).catch(() => {}); return; }
   if (!TAB_DADOS.has(tabela)) return;
   // avisos seguidos (vários indicadores terminando juntos) viram uma leitura só de tudo
   clearTimeout(vivoT); vivoT = window.setTimeout(() => atualizar(true), 1200);
+}
+/* o lançamento de uma versão nova avisa pelo canal ao vivo: procura na hora e, se o GitHub ainda não
+   estiver entregando o arquivo novo, tenta de novo algumas vezes nos minutos seguintes */
+let avisoVersao = false;
+async function versaoNovaAvisada() {
+  if (avisoVersao || secundaria) return;
+  avisoVersao = true;
+  try {
+    for (const seg of [3, 30, 60, 120, 240]) {
+      await wait(seg * 1000);
+      await verificarVersao(false);
+      if (atualizacao) return;
+    }
+  } finally { avisoVersao = false; }
 }
 /* perfil que não veio na abertura: tenta a cada 10 s até a internet voltar */
 let buscandoPerfil = false;
