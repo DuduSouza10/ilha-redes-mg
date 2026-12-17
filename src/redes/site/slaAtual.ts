@@ -13,7 +13,8 @@ import { chaveRede, ehPA } from "./sla";
 
 export const CAMPOS_AT = ["a_entregar", "no_prazo", "atraso", "contato", "prob_cliente", "prob_outros", "sem_problema", "entregadores"] as const;
 export type CampoAT = (typeof CAMPOS_AT)[number];
-export type SomaAT = Record<CampoAT, number>;
+/** a_ent: pacotes a entregar só das linhas (base + turno) que têm entregador — é o que o JMS divide pelos entregadores */
+export type SomaAT = Record<CampoAT, number> & { a_ent?: number };
 
 /** uma linha do JMS (base + turno) */
 export type LinhaJmsAT = SomaAT & {
@@ -31,6 +32,7 @@ export type PontoCurva = SomaAT & { carga: number; em: string };
 export const vaziaAT = (): SomaAT => ({ a_entregar: 0, no_prazo: 0, atraso: 0, contato: 0, prob_cliente: 0, prob_outros: 0, sem_problema: 0, entregadores: 0 });
 export function somarAT<S extends SomaAT>(alvo: S, l: SomaAT) {
   for (const c of CAMPOS_AT) alvo[c] += Number(l[c]) || 0;
+  alvo.a_ent = (alvo.a_ent ?? 0) + (l.a_ent != null ? Number(l.a_ent) || 0 : (Number(l.entregadores) || 0) > 0 ? Number(l.a_entregar) || 0 : 0);
   return alvo;
 }
 export const totalAT = (ls: SomaAT[]) => ls.reduce((a, l) => somarAT(a, l), vaziaAT());
@@ -41,8 +43,8 @@ const taxa = (n: number, d: number) => (d ? (n / d) * 100 : null);
 export const slaAT = (s: SomaAT) => taxa(s.no_prazo, s.a_entregar);
 export const contatoAT = (s: SomaAT) => taxa(s.contato, s.a_entregar);
 export const naoAT = (s: SomaAT) => taxa(naoAssinados(s), s.a_entregar);
-/** pacotes por entregador */
-export const mediaAT = (s: SomaAT) => (s.entregadores ? s.a_entregar / s.entregadores : null);
+/** pacotes por entregador, como no JMS: só os pacotes dos turnos que têm entregador */
+export const mediaAT = (s: SomaAT) => (s.entregadores ? (s.a_ent ?? s.a_entregar) / s.entregadores : null);
 
 /** os motivos dos não assinados, na ordem do JMS */
 export const MOTIVOS_AT = [
@@ -146,10 +148,10 @@ export function juntarDiasAT(linhas: LinhaJmsAT[]): LinhaJmsAT[] {
   for (const l of linhas) {
     const k = `${l.codigo}|${l.turno}|${l.centro_codigo ?? ""}`;
     const x = m.get(k);
-    if (!x) { m.set(k, { ...l, dia: null, dados: null }); continue; }
+    if (!x) { m.set(k, { ...l, dia: null, dados: null, a_ent: (Number(l.entregadores) || 0) > 0 ? Number(l.a_entregar) || 0 : 0 }); continue; }
     somarAT(x, l);
   }
-  for (const x of m.values()) x.media = x.entregadores ? Math.round((x.a_entregar / x.entregadores) * 10) / 10 : null;
+  for (const x of m.values()) x.media = x.entregadores ? Math.round(((x.a_ent ?? x.a_entregar) / x.entregadores) * 10) / 10 : null;
   return [...m.values()];
 }
 /** soma de cada dia (para o gráfico do período); só as bases das chaves, quando vierem */

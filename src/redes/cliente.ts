@@ -59,13 +59,31 @@ export async function eu(): Promise<Perfil | null | "offline"> {
   if (!token) return null;
   const { data, error } = await supabase.rpc("eu");
   if (error) return "offline";
-  if (!data) { await apagarSessao(); return null; }
+  if (!data) { await apagarSessao(); guardarPerfil(null); return null; }
+  guardarPerfil(data as Perfil);
   return data as Perfil;
+}
+
+/* Último perfil lido. Quando o JetPeeky abre junto com o Windows a internet às vezes ainda não voltou:
+   aí ele usa este perfil (cargo e permissões) e tenta de novo, em vez de ficar sem indicadores até reiniciar. */
+export function perfilGuardado(): Perfil | null { try { return JSON.parse(localStorage.getItem("jp-perfil") || "null"); } catch { return null; } }
+function guardarPerfil(p: Perfil | null) { try { if (p) localStorage.setItem("jp-perfil", JSON.stringify(p)); else localStorage.removeItem("jp-perfil"); } catch { /* sem espaço */ } }
+
+/* Tempo real, do mesmo jeito que o site: o banco avisa no canal "dados-mg" o nome da tabela que mudou
+   (fim de cada leitura dos indicadores, meta do SLA, bases, cargos…). Quem chama decide o que buscar de novo. */
+let canal: ReturnType<typeof supabase.channel> | null = null;
+export function aoVivo(fn: (tabela: string) => void) {
+  if (canal) return;
+  canal = supabase
+    .channel("dados-mg", { config: { broadcast: { self: true } } })
+    .on("broadcast", { event: "mudou" }, ({ payload }) => fn(String((payload as { tabela?: string })?.tabela ?? "")))
+    .subscribe();
 }
 
 export async function sair() {
   try { await supabase.rpc("sair"); } catch { /* sem internet: apaga só aqui */ }
   await apagarSessao();
+  guardarPerfil(null);
 }
 
 /* Cada indicador da ilha usa a mesma permissão da página dele no site. */

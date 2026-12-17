@@ -196,6 +196,22 @@ fn abrir_notif_windows() -> Result<(), String> {
     std::process::Command::new("explorer.exe").arg("ms-settings:notifications").spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
+/// print do painel: grava o PNG (vem como data URL) em Imagens\JetPeeky e mostra o arquivo no Explorer
+#[tauri::command]
+fn salvar_print(app: tauri::AppHandle, png: String, nome: String) -> Result<String, String> {
+    use base64::Engine;
+    use tauri::Manager;
+    let b64 = png.split_once(',').map(|(_, b)| b).unwrap_or(&png);
+    let bytes = base64::engine::general_purpose::STANDARD.decode(b64).map_err(|e| e.to_string())?;
+    let pasta = app.path().picture_dir().map_err(|e| e.to_string())?.join("JetPeeky");
+    std::fs::create_dir_all(&pasta).map_err(|e| e.to_string())?;
+    let limpo: String = nome.chars().map(|c| if c.is_alphanumeric() || c == '-' || c == '_' || c == ' ' { c } else { '-' }).collect();
+    let caminho = pasta.join(format!("{}.png", limpo.trim()));
+    std::fs::write(&caminho, bytes).map_err(|e| e.to_string())?;
+    let _ = std::process::Command::new("explorer.exe").arg(format!("/select,{}", caminho.display())).spawn();
+    Ok(caminho.display().to_string())
+}
+
 /// extensão do Chrome: versão que está na pasta (None se a pasta não for a extensão do Redes)
 #[tauri::command]
 fn ext_versao(pasta: String) -> Option<String> {
@@ -244,7 +260,7 @@ pub fn run() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
-        .invoke_handler(tauri::generate_handler![sessao_ler, sessao_salvar, sessao_apagar, abrir_setup, midia_controle, ilha_area, abrir_ajustes, midia_abrir, ilha_extra, ilha_extras_fechar, abrir_notif_windows, notif_baloes, cursor_pos, midia_nivel, ext_versao, ext_procurar, ext_escolher, ext_atualizar])
+        .invoke_handler(tauri::generate_handler![sessao_ler, sessao_salvar, sessao_apagar, abrir_setup, midia_controle, ilha_area, abrir_ajustes, midia_abrir, ilha_extra, ilha_extras_fechar, abrir_notif_windows, notif_baloes, cursor_pos, midia_nivel, ext_versao, ext_procurar, ext_escolher, ext_atualizar, salvar_print])
         .setup(|app| {
             let painel = MenuItem::with_id(app, "painel", "Abrir painel", true, None::<&str>)?;
             let config = MenuItem::with_id(app, "config", "Configurações", true, None::<&str>)?;

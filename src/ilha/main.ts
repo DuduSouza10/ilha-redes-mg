@@ -2,6 +2,7 @@ import "@fontsource-variable/inter";
 /* cabeça do Maomao sem os olhos + os olhos originais numa camada própria: parados ficam idênticos à imagem; a camada pisca, dorme e segue o mouse */
 import MAOMAO from "./maomao.png";
 import MAOMAO_OLHOS from "./maomao-olhos.png";
+import { domToPng } from "modern-screenshot";
 import { getCurrentWindow, currentMonitor, availableMonitors, primaryMonitor, LogicalSize, LogicalPosition, type Monitor } from "@tauri-apps/api/window";
 import { listen, emit } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
@@ -12,7 +13,7 @@ import { check, type Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { enable, disable, isEnabled } from "@tauri-apps/plugin-autostart";
-import { eu, sair, pode } from "../redes/cliente";
+import { eu, sair, pode, perfilGuardado, aoVivo } from "../redes/cliente";
 import { lerFoto, total, grupos, porBase, desc, CHAVES, type Chave, type Foto, type Ind } from "../redes/indicadores";
 import { situacaoDe, type Rastreio } from "../redes/site/rastreio";
 import type { Perfil } from "../redes/site/types";
@@ -1100,6 +1101,7 @@ async function run(t: string) {
     cfg.bolPos = p; gravarCfg(cfg); applyCfg(); go(S);
     return say(`Bolinha ${BOLPOS.find(([v]) => v === p)![1].toLowerCase()}.`);
   }
+  if (/^(gerar |tirar |fazer )?(print|captura|screenshot|foto da tela)/.test(l)) { if (S !== "panel") { rid++; go("panel"); await wait(500); } gerarPrint(); return; }
   const bol = BOLINHAS.find(([v, n]) => l.includes("bolinha") && (l.includes(norm(n)) || l.includes(v)));
   if (bol) { cfg.bolinha = bol[0]; gravarCfg(cfg); applyCfg(); return say(`Bolinha "${bol[1]}" aplicada.`); }
   const tm = (Object.keys(LOOKS) as Cfg["look"][]).find((x) => l.includes(x) || l.includes(norm(LOOKS[x])));
@@ -1327,7 +1329,7 @@ function panel() {
    ${item(false, IC.sliders, "Ajustes", 'data-act="setup"', atualizacao ? `<i class="sbp"></i>` : "")}
   </aside>
   <section class="mn">
-   <div class="topo2"><form class="busca" id="fq3">${SV('<circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/>')}<input autocomplete="off" spellcheck="false" placeholder="Peça, pergunte ou anote" aria-label="Peça, pergunte ou anote"><span class="kbds"><kbd>Ctrl</kbd><kbd>⇧</kbd><kbd>Espaço</kbd></span></form><label class="dia-sel ${diaSel ? "on" : ""}" title="Consultar outro dia">${IC.cal}<span>${diaSel ? esc(diaCurto(diaSel)) : "Hoje"}</span><input type="date" id="diasel" value="${diaSel ?? hojeLocal()}" max="${hojeLocal()}" aria-label="Dia"></label>${diaSel ? `<button class="tbb" data-act="dia-hoje" title="Voltar para hoje, ao vivo">${IC.x}</button>` : ""}<span style="flex:1"></span><small class="mu tb-st">${carregando ? "carregando…" : foto ? (foto.dia ? "Dia salvo" : esc(ha(new Date(foto.em).toISOString()))) : ""}</small><button class="tbb" data-act="refresh" title="Atualizar agora">${IC.refresh}</button><button class="tbb" data-act="bolha" title="Virar bolinha">${IC.pin}</button><button class="tbb" data-go="fechar" title="Recolher (Esc)">${IC.x}</button></div>
+   <div class="topo2"><form class="busca" id="fq3">${SV('<circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/>')}<input autocomplete="off" spellcheck="false" placeholder="Peça, pergunte ou anote" aria-label="Peça, pergunte ou anote"><span class="kbds"><kbd>Ctrl</kbd><kbd>⇧</kbd><kbd>Espaço</kbd></span></form><label class="dia-sel ${diaSel ? "on" : ""}" title="Consultar outro dia">${IC.cal}<span>${diaSel ? esc(diaCurto(diaSel)) : "Hoje"}</span><input type="date" id="diasel" value="${diaSel ?? hojeLocal()}" max="${hojeLocal()}" aria-label="Dia"></label>${diaSel ? `<button class="tbb" data-act="dia-hoje" title="Voltar para hoje, ao vivo">${IC.x}</button>` : ""}<span style="flex:1"></span><small class="mu tb-st">${carregando ? "carregando…" : foto ? (foto.dia ? "Dia salvo" : esc(ha(new Date(foto.em).toISOString()))) : ""}</small><button class="tbb" data-act="print" title="Gerar print desta tela inteira (sem cortar)">${SV('<rect x="1.5" y="4" width="13" height="9.5" rx="2"/><circle cx="8" cy="8.7" r="2.4"/><path d="M5.5 4l1-1.8h3l1 1.8"/>')}</button><button class="tbb" data-act="refresh" title="Atualizar agora">${IC.refresh}</button><button class="tbb" data-act="bolha" title="Virar bolinha">${IC.pin}</button><button class="tbb" data-go="fechar" title="Recolher (Esc)">${IC.x}</button></div>
    <div class="pm" id="pm">${header()}${view()}</div>
   </section>
  </div>`;
@@ -1428,7 +1430,7 @@ function rk() {
   }).join("") || '<div class="vazio">Nada encontrado com esses filtros.</div>';
 }
 function vInd() {
-  const L = inds(); if (!L.length) return `<div class="vazio">${carregando ? "Carregando…" : "Nenhum indicador disponível para o seu cargo."}</div>`;
+  const L = inds(); if (!L.length) return `<div class="vazio">${carregando ? "Carregando…" : !foto ? "Conectando ao Redes… os indicadores aparecem assim que a leitura chegar." : "Nenhum indicador disponível para o seu cargo."}</div>`;
   if (!ind(pi)) pi = L[0].key;
   const I = ind(pi)!, v = total(I);
   const rms = [...new Set(I.linhas.map((x) => x.rm).filter(Boolean))].sort();
@@ -1539,6 +1541,7 @@ function virarBolha(on: boolean) {
 async function acao(a: string, el: HTMLElement) {
   if (a === "back") back();
   if (a === "refresh") { await atualizar(); repm(); }
+  if (a === "print") gerarPrint();
   if (a === "site") abrirSite("");
   if (a === "site-pkg") abrirSite("/indicadores/rastreio");
   if (a === "site-ind") abrirSite(PAG_SITE[(el.dataset.k || pi) as Chave] ?? "/indicadores");
@@ -1621,7 +1624,7 @@ addEventListener("resize", () => go(S));
 
 /* ---------- dados ---------- */
 async function atualizar(forcar = false) {
-  if (!perfil) return;
+  if (!perfil) { buscarPerfil(); return; }
   if (carregando) { if (!forcar) return; for (let i = 0; i < 80 && carregando; i++) await wait(100); }
   carregando = true;
   try {
@@ -1633,7 +1636,12 @@ async function atualizar(forcar = false) {
   carregando = false;
   if (S === "idle") idle();
   if (S === "bolha") bolha();
-  if (S === "panel" && !/lembretes|conta/.test(tab) && !(document.activeElement instanceof HTMLInputElement)) repm();
+  if (S === "panel") {
+    // a lista de indicadores do menu mudou (ex.: chegou a primeira leitura): monta o painel de novo
+    const noMenu = [...document.querySelectorAll<HTMLElement>(".sb2 [data-ind]")].map((e) => e.dataset.ind).join(","), agora = inds().map((I) => I.key).join(",");
+    if (noMenu !== agora) panel();
+    else if (!/lembretes|conta/.test(tab) && !(document.activeElement instanceof HTMLInputElement)) repm();
+  }
 }
 function alertas(a: Foto, b: Foto) {
   if (secundaria) return;
@@ -1649,6 +1657,47 @@ function alertas(a: Foto, b: Foto) {
 }
 let loop = 0;
 function agendar() { clearInterval(loop); loop = window.setInterval(atualizar, Math.max(2, cfg.intervalo) * 60000); }
+
+/* ---------- print da tela do painel: a tela inteira numa imagem só, sem cortar nem paginar ----------
+   Uma cópia invisível da tela, com tudo aberto (sem rolagem e sem animação), vira PNG em 2x.
+   O arquivo vai para Imagens › JetPeeky (o Explorer abre com ele marcado) e também é copiado. */
+let printando = false;
+async function gerarPrint() {
+  const pm = document.querySelector<HTMLElement>("#pm");
+  if (!pm) return say("Abra o painel na tela que você quer e peça o print de novo.");
+  if (printando) return;
+  printando = true;
+  const btn = document.querySelector<HTMLElement>('[data-act="print"]'); btn?.classList.add("girando");
+  const agora = new Date(), z2 = (n: number) => String(n).padStart(2, "0");
+  const quando = `${z2(agora.getDate())}/${z2(agora.getMonth() + 1)}/${agora.getFullYear()} ${z2(agora.getHours())}:${z2(agora.getMinutes())}`;
+  const tela = tituloPrint();
+  const w = Math.max(720, pm.clientWidth);
+  const box = document.createElement("div");
+  box.className = "pm print-pm";
+  box.style.width = w + "px";
+  box.innerHTML = `<div class="print-topo">${rosto("lg")}<div><b>${esc(tela)}</b><small>JetPeeky · Redes MG · ${esc(escopoNome())}${foto?.dia ? " · dia " + esc(foto.dia.split("-").reverse().join("/")) : ""} · gerado em ${quando}</small></div></div>${pm.innerHTML}<div class="print-rodape">Developed by: Eduardo Rodrigues</div>`;
+  box.querySelectorAll<HTMLElement>("[data-cu]").forEach((e, i) => { const o = pm.querySelectorAll<HTMLElement>("[data-cu]")[i]; if (o) e.textContent = o.textContent; });
+  pm.parentElement!.appendChild(box);
+  try {
+    await wait(80);
+    const url = await domToPng(box, { width: w, height: box.scrollHeight, scale: 2, backgroundColor: "#141416" });
+    const nome = `JetPeeky ${tela} ${agora.getFullYear()}-${z2(agora.getMonth() + 1)}-${z2(agora.getDate())} ${z2(agora.getHours())}h${z2(agora.getMinutes())}`;
+    await invoke<string>("salvar_print", { png: url, nome });
+    let copiou = false;
+    try { const blob = await (await fetch(url)).blob(); await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]); copiou = true; } catch { /* sem área de transferência */ }
+    say(`Print salvo em Imagens › JetPeeky${copiou ? " e copiado (é só colar com Ctrl+V)" : ""}.`);
+  } catch {
+    say("Não consegui gerar o print agora. Tente de novo.");
+  } finally {
+    box.remove(); printando = false; btn?.classList.remove("girando");
+  }
+}
+function tituloPrint() {
+  if (tab === "ind") { const I = ind(pi); if (dd) return `${dd} · ${I?.nome ?? "Indicadores"}`; const filtros = [prm && "RM " + prm, psup && "supervisor " + psup, pq && `"${pq}"`].filter(Boolean).join(", ");
+    return I ? `${I.nome}${pg === "rm" ? " por RM" : pg === "sup" ? " por supervisor" : " por base"}${filtros ? " · " + filtros : ""}` : "Indicadores"; }
+  const T: Record<string, string> = { inicio: "Início", conversa: "Conversa", lembretes: "Lembretes", escopo: "Ver dados de", pkg: "Pacotes", musica: "Música", notifs: "Notificações", visao: "Visão geral" };
+  return T[tab] ?? "Painel";
+}
 
 /* ---------- atualização do app ---------- */
 async function verificarVersao(avisar: boolean) {
@@ -1738,6 +1787,7 @@ async function iniciar() {
   const p = await eu();
   if (p === null || !cfg.configurado) { await win.hide(); if (!secundaria) await invoke("abrir_setup"); return; }
   if (p !== "offline") perfil = p;
+  else { perfil = perfilGuardado(); buscarPerfil(); } // sem internet ainda (abriu junto com o Windows): usa o último perfil e tenta de novo
   await cobrirTela();
   await wait(60);
   go(repouso());
@@ -1754,7 +1804,34 @@ async function iniciar() {
     // extensão do Chrome: confere logo depois de abrir e junto com as versões do app
     setTimeout(() => verificarExtensao(false), 20000);
     setInterval(() => verificarExtensao(false), 30 * 60000);
+    // tempo real: cada leitura nova no Redes atualiza todos os indicadores juntos, na hora
+    aoVivo(aoMudarNoRedes);
+    addEventListener("online", () => { if (!perfil) buscarPerfil(); else atualizar(true); });
   }
+}
+/* tabelas que o banco avisa quando terminam de ser atualizadas */
+const TAB_DADOS = new Set(["sat_meta", "sla_config", "sla_coletas", "semmov_coletas", "entregas_coletas", "backlog_coletas", "coleta_coletas", "bases"]);
+const TAB_PERFIL = new Set(["usuarios", "cargos", "usuario_cargos"]);
+let vivoT = 0;
+function aoMudarNoRedes(tabela: string) {
+  if (TAB_PERFIL.has(tabela)) { eu().then((q) => { if (q && q !== "offline") { perfil = q; atualizar(true); } }).catch(() => {}); return; }
+  if (!TAB_DADOS.has(tabela)) return;
+  // avisos seguidos (vários indicadores terminando juntos) viram uma leitura só de tudo
+  clearTimeout(vivoT); vivoT = window.setTimeout(() => atualizar(true), 1200);
+}
+/* perfil que não veio na abertura: tenta a cada 10 s até a internet voltar */
+let buscandoPerfil = false;
+async function buscarPerfil() {
+  if (buscandoPerfil) return;
+  buscandoPerfil = true;
+  try {
+    for (let i = 0; i < 360; i++) {
+      const q = await eu().catch(() => "offline" as const);
+      if (q === null) return; // a sessão acabou: o setup pede o login de novo na próxima abertura
+      if (q !== "offline") { perfil = q; await atualizar(true); if (S === "panel") panel(); else if (S === "idle") go("idle"); return; }
+      await wait(10000);
+    }
+  } finally { buscandoPerfil = false; }
 }
 listen<Midia>("midia", ({ payload }) => {
   if (!payload.titulo) { mid = null; capaAtual = ""; if (S === "idle") go("idle"); return; }

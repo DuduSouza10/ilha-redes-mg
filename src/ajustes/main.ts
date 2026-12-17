@@ -6,7 +6,7 @@ import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 import { enable, disable, isEnabled } from "@tauri-apps/plugin-autostart";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { eu, pode } from "../redes/cliente";
+import { eu, perfilGuardado, pode } from "../redes/cliente";
 import type { Perfil } from "../redes/site/types";
 import type { Chave } from "../redes/indicadores";
 import { lerCfg, gravarCfg, PADRAO, ACC, ATALHOS, NOMES, LOOKS, SITE, OLHOS, BOLINHAS, BOLPOS, SATS, SAT_INDS, lerExtStatus, type Cfg } from "../comum/config";
@@ -223,6 +223,12 @@ addEventListener("keydown", (e) => { if (e.key === "Escape") getCurrentWindow().
   const hash = location.hash.slice(1); if (TELAS[hash]) sec = hash;
   render();
   const [p, a, v, ms, pm] = await Promise.all([eu().catch(() => null), isEnabled().catch(() => false), getVersion().catch(() => ""), availableMonitors().catch(() => [] as Monitor[]), primaryMonitor().catch(() => null)]);
-  perfil = p && p !== "offline" ? p : null; auto = a; versao = v; mons = ms; primNome = pm?.name ?? "";
+  perfil = p && p !== "offline" ? p : p === "offline" ? perfilGuardado() : null; auto = a; versao = v; mons = ms; primNome = pm?.name ?? "";
   render();
+  // sem internet na abertura: tenta de novo até conseguir (não mostra "sem acesso" para quem tem)
+  for (let i = 0; p === "offline" && i < 60; i++) {
+    await new Promise((r) => setTimeout(r, 10000));
+    const q = await eu().catch(() => "offline" as const);
+    if (q !== "offline") { perfil = q; render(); break; }
+  }
 })();
