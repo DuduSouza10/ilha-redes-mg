@@ -43,7 +43,7 @@ export const contaveis = (s: Soma) => s.no_prazo + s.fora_prazo + s.vencidos;
 /** SLA em %, com uma casa; null quando ainda não há nada com prazo vencido ou entregue */
 export const sla = (s: Soma): number | null => {
   const d = contaveis(s);
-  return d ? Math.round((s.no_prazo / d) * 1000) / 10 : null;
+  return d ? Math.round((s.no_prazo / d) * 10000) / 100 : null;   // 2 casas, igual ao site
 };
 export const fmtPct = (v: number | null, intl = "pt-BR") =>
   v == null ? "—" : `${v.toLocaleString(intl, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;

@@ -1,1 +1,1 @@
-O JetPeeky agora procura versão nova a cada 5 minutos, e quando uma versão é lançada todos os JetPeeky abertos são avisados na hora e já mostram o "Atualizar". Se a verificação falhar, ele mostra o motivo.
+Os números do JetPeeky agora ficam iguais aos do site: SLA com 2 casas decimais nos dois e sem a linha "Sem RM" nos rankings por RM e por supervisor (as unidades sem RM continuam no total de MG, como no site).

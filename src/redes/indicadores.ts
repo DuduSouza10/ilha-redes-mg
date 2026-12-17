@@ -273,7 +273,8 @@ export async function lerFoto(perfil: Perfil, ativos: Chave[], dia: string | nul
 export const total = (i: Ind) => i.val(i.soma(i.linhas.map((l) => l.s)));
 export function grupos(i: Ind, campo: "rm" | "sup") {
   const m = new Map<string, Linha<any>[]>();
-  for (const l of i.linhas) { const n = l[campo] || "Sem " + (campo === "rm" ? "RM" : "supervisor"); m.set(n, [...(m.get(n) ?? []), l]); }
+  // igual ao site: unidade sem RM/supervisor no cadastro não vira grupo (ela continua no total de MG)
+  for (const l of i.linhas) { const n = l[campo]; if (!n) continue; m.set(n, [...(m.get(n) ?? []), l]); }
   return [...m.entries()].map(([nome, ls]) => ({ nome, v: i.val(i.soma(ls.map((l) => l.s))), n: ls.length }));
 }
 /** ranking sempre do maior para o menor */
