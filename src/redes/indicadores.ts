@@ -32,6 +32,8 @@ export type Ind<S = any> = {
   val: (s: S) => number | null;
   soma: (ss: S[]) => S;
   serie: { rotulos: string[]; v: number[] } | null;
+  /** curva do dia só de algumas linhas (ex.: as bases de uma RM), quando o indicador sabe montar */
+  curvaDe?: (linhas: Linha<S>[]) => Promise<{ rotulos: string[]; v: number[] } | null>;
   faixas: { rotulos: string[]; de: (s: S) => number[] } | null;
 };
 export type Foto = {
@@ -84,6 +86,12 @@ async function sla(bases: Base[]): Promise<Ind<SomaAT>> {
     linhas: ls.map((l) => ({ ...und(l.base, l.rede), s: l })),
     val: slaAT, soma: totalAT,
     serie: pts.length > 1 ? { rotulos: pts.map((p) => p.r), v: pts.map((p) => p.v) } : null,
+    // com "Ver dados de" escolhido, a curva "ao longo do dia" é refeita só com as bases escolhidas
+    curvaDe: async (ls2) => {
+      const c = await buscarCurvaAT(supabase, ls2.map((l) => (l.s as unknown as { chave: string }).chave));
+      const p2 = c.map((p) => ({ r: hm(p.em), v: slaAT(p) })).filter((p) => p.v != null) as { r: string; v: number }[];
+      return p2.length > 1 ? { rotulos: p2.map((p) => p.r), v: p2.map((p) => p.v) } : null;
+    },
     faixas: null,
   };
 }

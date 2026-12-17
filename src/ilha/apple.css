@@ -463,3 +463,5 @@ button.w2:hover{background:#232325}button.w2:active{transform:scale(.97)}
 .print-rodape{margin-top:18px;padding-top:10px;border-top:1px solid rgba(255,255,255,.06);text-align:right;font-size:10.5px;color:#6e6e73}
 .print-pm .tbb,.print-pm .nav,.print-pm [data-act="site-ind"],.print-pm #fbusca,.print-pm select,.print-pm .chip[data-fsup]{display:none!important}
 .tbb.girando svg{animation:pisca 1s infinite}
+
+.ri-esc{margin-right:8px;flex:none}
