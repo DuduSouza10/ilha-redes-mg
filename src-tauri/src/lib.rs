@@ -114,7 +114,7 @@ fn vigiar_mouse(app: AppHandle) {
             std::thread::sleep(std::time::Duration::from_millis(35));
             let Ok(c) = app.cursor_position() else { continue };
             for (rotulo, w) in app.webview_windows() {
-                if rotulo != "ilha" && !rotulo.starts_with("dock") && !rotulo.starts_with("ilha-") {
+                if rotulo != "ilha" && !rotulo.starts_with("dock") && !rotulo.starts_with("menubar") && !rotulo.starts_with("ilha-") {
                     continue;
                 }
                 if !w.is_visible().unwrap_or(false) {
@@ -228,6 +228,8 @@ struct LugarDock {
     hwnd: isize,
 }
 static DOCKS: Mutex<Vec<LugarDock>> = Mutex::new(Vec::new());
+/// barras de menus (uma por tela escolhida), no alto da tela
+static MENUS: Mutex<Vec<LugarDock>> = Mutex::new(Vec::new());
 static DOCK_VIGIA: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// confere sempre se cada dock continua colado na borda dele: ao reservar o espaço, o Windows
@@ -238,7 +240,8 @@ fn vigiar_dock(app: AppHandle) {
     }
     std::thread::spawn(move || loop {
         std::thread::sleep(std::time::Duration::from_millis(700));
-        let docks = DOCKS.lock().map(|d| d.clone()).unwrap_or_default();
+        let mut docks = DOCKS.lock().map(|d| d.clone()).unwrap_or_default();
+        docks.extend(MENUS.lock().map(|d| d.clone()).unwrap_or_default());
         for l in docks {
             let Some(j) = app.get_webview_window(&l.rotulo) else { continue };
             let (Ok(p), Ok(t)) = (j.outer_position(), j.outer_size()) else { continue };
@@ -284,6 +287,124 @@ fn dock_telas(app: AppHandle) -> Vec<Tela> {
         .collect()
 }
 
+/// telas escolhidas: "principal", "todas" (a principal primeiro) ou o nome de uma tela
+fn telas_escolhidas(app: &AppHandle, tela: &str) -> Vec<tauri::Monitor> {
+    let principal = app.primary_monitor().ok().flatten();
+    let todos = app.available_monitors().unwrap_or_default();
+    let p_nome = principal.as_ref().and_then(|m| m.name().cloned());
+    let mons: Vec<tauri::Monitor> = match tela {
+        "todas" => {
+            let mut v: Vec<_> = todos.iter().filter(|m| m.name().cloned() == p_nome).cloned().collect();
+            v.extend(todos.iter().filter(|m| m.name().cloned() != p_nome).cloned());
+            v
+        }
+        "principal" => principal.clone().into_iter().collect(),
+        nome => todos.iter().filter(|m| m.name().map(|n| n == nome).unwrap_or(false)).cloned().collect(),
+    };
+    if mons.is_empty() {
+        principal.into_iter().collect()
+    } else {
+        mons
+    }
+}
+
+fn tirar_reservas_menus() {
+    if let Ok(mut d) = MENUS.lock() {
+        for l in d.drain(..) {
+            if l.hwnd != 0 {
+                dock::reservar(l.hwnd, [0; 4], 0, false, 3);
+            }
+        }
+    }
+}
+
+/// altura da barra de menus e da janela dela (px lógicos; sobra espaço embaixo para os menus abertos)
+const MENU_BARRA: f64 = 28.0;
+const MENU_JANELA: f64 = 640.0;
+
+/// liga a barra de menus no alto da tela (uma em cada tela escolhida) ou desliga
+#[tauri::command]
+async fn menu_ligar(app: AppHandle, ligar: bool, reservar: bool, tela: String) -> Result<(), String> {
+    tirar_reservas_menus();
+    let mons = if ligar { telas_escolhidas(&app, &tela) } else { vec![] };
+    let rotulos: Vec<String> = (0..mons.len()).map(|i| if i == 0 { "menubar".to_string() } else { format!("menubar-{i}") }).collect();
+    for (r, j) in app.webview_windows() {
+        if r.starts_with("menubar") && !rotulos.contains(&r) {
+            let _ = j.destroy();
+        }
+    }
+    let mut lugares = Vec::new();
+    for (mon, rotulo) in mons.iter().zip(rotulos.iter()) {
+        let (pos, tam, esc) = (*mon.position(), *mon.size(), mon.scale_factor());
+        let j = match app.get_webview_window(rotulo) {
+            Some(j) => j,
+            None => WebviewWindowBuilder::new(&app, rotulo, WebviewUrl::App("menubar.html".into()))
+                .title("JetPeeky Barra de menus")
+                .transparent(true)
+                .decorations(false)
+                .always_on_top(true)
+                .skip_taskbar(true)
+                .resizable(false)
+                .shadow(false)
+                .focused(false)
+                // clicar na barra não tira o foco do app da frente: os menus agem nele
+                .focusable(false)
+                .visible(false)
+                .build()
+                .map_err(|e| e.to_string())?,
+        };
+        let (w, h) = (tam.width, (MENU_JANELA * esc).round() as u32);
+        let _ = j.set_size(tauri::PhysicalSize::new(w, h));
+        let _ = j.set_position(tauri::PhysicalPosition::new(pos.x, pos.y));
+        let _ = j.set_ignore_cursor_events(true);
+        let _ = j.show();
+        let hw = hwnd_de(&j);
+        dock::reservar(hw, [pos.x, pos.y, tam.width as i32, tam.height as i32], (MENU_BARRA * esc).round() as i32, reservar, 3);
+        let _ = j.set_size(tauri::PhysicalSize::new(w, h));
+        let _ = j.set_position(tauri::PhysicalPosition::new(pos.x, pos.y));
+        lugares.push(LugarDock { rotulo: rotulo.clone(), x: pos.x, y: pos.y, w, h, mon: [pos.x, pos.y, tam.width as i32, tam.height as i32], esc, hwnd: hw });
+    }
+    if let Ok(mut d) = MENUS.lock() {
+        *d = lugares;
+    }
+    // a ilha (o notch) fica por cima da barra de menus, como no Mac
+    let ilhas: Vec<isize> = app.webview_windows().iter().filter(|(r, _)| r.starts_with("ilha")).map(|(_, j)| hwnd_de(j)).collect();
+    dock::por_cima(&ilhas);
+    if ligar {
+        vigiar_dock(app.clone());
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn menu_frente() -> Option<dock::Frente> {
+    tauri::async_runtime::spawn_blocking(dock::frente).await.ok().flatten()
+}
+#[tauri::command]
+async fn menu_itens(hwnd: isize, i: i32) -> Vec<dock::ItemMenu> {
+    tauri::async_runtime::spawn_blocking(move || dock::menu_itens(hwnd, i)).await.unwrap_or_default()
+}
+#[tauri::command]
+async fn menu_comando(hwnd: isize, id: u32) {
+    let _ = tauri::async_runtime::spawn_blocking(move || dock::menu_comando(hwnd, id)).await;
+}
+#[tauri::command]
+async fn menu_teclas(hwnd: isize, combo: String) {
+    let _ = tauri::async_runtime::spawn_blocking(move || dock::teclas(hwnd, &combo)).await;
+}
+#[tauri::command]
+fn menu_janela(hwnd: isize, acao: String) {
+    dock::janela_acao(hwnd, &acao);
+}
+#[tauri::command]
+fn menu_sistema(acao: String) {
+    dock::sistema(&acao);
+}
+#[tauri::command]
+fn menu_bateria() -> Option<(u8, bool)> {
+    dock::bateria()
+}
+
 fn tirar_reservas() {
     if let Ok(mut d) = DOCKS.lock() {
         for l in d.drain(..) {
@@ -313,21 +434,7 @@ async fn dock_ligar(app: AppHandle, ligar: bool, altura: f64, lado: Option<Strin
     let lado = lado.unwrap_or_default();
     let ld = lado_num(&lado);
     let tela = tela.unwrap_or_else(|| "principal".into());
-    let principal = app.primary_monitor().map_err(|e| e.to_string())?;
-    let todos = app.available_monitors().unwrap_or_default();
-    let p_nome = principal.as_ref().and_then(|m| m.name().cloned());
-    let mut mons: Vec<tauri::Monitor> = match tela.as_str() {
-        "todas" => {
-            let mut v: Vec<_> = todos.iter().filter(|m| m.name().cloned() == p_nome).cloned().collect();
-            v.extend(todos.iter().filter(|m| m.name().cloned() != p_nome).cloned());
-            v
-        }
-        "principal" => principal.clone().into_iter().collect(),
-        nome => todos.iter().filter(|m| m.name().map(|n| n == nome).unwrap_or(false)).cloned().collect(),
-    };
-    if mons.is_empty() {
-        mons = principal.into_iter().collect();
-    }
+    let mons = telas_escolhidas(&app, &tela);
     if mons.is_empty() {
         return Err("sem monitor".into());
     }
@@ -614,7 +721,7 @@ pub fn run() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
-        .invoke_handler(tauri::generate_handler![sessao_ler, sessao_salvar, sessao_apagar, abrir_setup, midia_controle, ilha_area, abrir_ajustes, midia_abrir, ilha_extra, ilha_extras_fechar, abrir_notif_windows, notif_baloes, cursor_pos, midia_nivel, ext_versao, ext_procurar, ext_escolher, ext_atualizar, salvar_print, dock_ligar, dock_janelas, dock_icone, dock_fixados, dock_apps, dock_focar, dock_minimizar, dock_fechar, dock_abrir, dock_atalho, dock_launchpad, dock_tela_cheia, dock_tecla_win, dock_foto_janela, dock_foto_guardada, dock_sem_anim, dock_anim, dock_telas])
+        .invoke_handler(tauri::generate_handler![sessao_ler, sessao_salvar, sessao_apagar, abrir_setup, midia_controle, ilha_area, abrir_ajustes, midia_abrir, ilha_extra, ilha_extras_fechar, abrir_notif_windows, notif_baloes, cursor_pos, midia_nivel, ext_versao, ext_procurar, ext_escolher, ext_atualizar, salvar_print, dock_ligar, dock_janelas, dock_icone, dock_fixados, dock_apps, dock_focar, dock_minimizar, dock_fechar, dock_abrir, dock_atalho, dock_launchpad, dock_tela_cheia, dock_tecla_win, dock_foto_janela, dock_foto_guardada, dock_sem_anim, dock_anim, dock_telas, menu_ligar, menu_frente, menu_itens, menu_comando, menu_teclas, menu_janela, menu_sistema, menu_bateria])
         .setup(|app| {
             let painel = MenuItem::with_id(app, "painel", "Abrir painel", true, None::<&str>)?;
             let config = MenuItem::with_id(app, "config", "Configurações", true, None::<&str>)?;
@@ -650,6 +757,7 @@ pub fn run() {
             // ao fechar o JetPeeky, a barra de tarefas do Windows volta
             if let tauri::RunEvent::Exit = ev {
                 tirar_reservas();
+                tirar_reservas_menus();
                 dock::animacoes(false, |_, _, _| {});
                 dock::barra(false);
             }

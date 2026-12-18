@@ -202,6 +202,11 @@ function applyCfg() {
 /** área de trabalho (sem a barra de tarefas) de um monitor, em px lógicos */
 function areaDe(mon: Monitor) {
   const s = mon.scaleFactor, wa = (mon as any).workArea ?? { position: mon.position, size: mon.size };
+  // com a barra de menus no alto, a ilha continua colada no topo da tela (fica por cima da barra, como o notch do Mac)
+  if (cfg.menuOn && wa.position.y > mon.position.y) {
+    const fim = wa.position.y + wa.size.height;
+    return { x: wa.position.x / s, y: mon.position.y / s, w: wa.size.width / s, h: (fim - mon.position.y) / s };
+  }
   return { x: wa.position.x / s, y: wa.position.y / s, w: wa.size.width / s, h: wa.size.height / s };
 }
 let monsChave = "";
@@ -1837,11 +1842,18 @@ async function iniciar() {
 /* ---------- dock no estilo do Mac (no lugar da barra de tarefas) ----------
    Ligado: a barra do Windows some e o dock reserva o espaço embaixo. Desligado: a barra volta como era
    (também devolve a barra se o JetPeeky tiver fechado de mau jeito com o dock ligado). */
-let dockAntes = "";
+let dockAntes = "", menuAntes = "";
 async function sincronizarDock() {
   if (secundaria) return;
   // tecla Windows sozinha abre o Launchpad (só com o dock ligado)
   invoke("dock_tecla_win", { ligar: !!cfg.dockOn && cfg.dockTeclaWin !== false }).catch(() => {});
+  const km = `${!!cfg.menuOn}|${cfg.menuReserva !== false && !cfg.menuAuto}|${cfg.menuTela || "todas"}`;
+  if (km !== menuAntes) {
+    const mudou = menuAntes !== "";
+    menuAntes = km;
+    await invoke("menu_ligar", { ligar: !!cfg.menuOn, reservar: cfg.menuReserva !== false && !cfg.menuAuto, tela: cfg.menuTela || "todas" }).catch(() => {});
+    if (mudou) setTimeout(() => cobrirTela().then(() => go(S)), 700);
+  }
   const k = `${!!cfg.dockOn}|${dockAltura(cfg)}|${cfg.dockLado}|${cfg.dockTela}`;
   if (k === dockAntes) return;
   const mudouEspaco = dockAntes !== "";

@@ -35,6 +35,32 @@ pub struct App {
     pub app: String,
 }
 
+/// o app da frente, para a barra de menus
+#[derive(Serialize, Clone, Default)]
+pub struct Frente {
+    pub hwnd: isize,
+    pub nome: String,
+    pub app: String,
+    pub id: String,
+    /// a área de trabalho está na frente (a barra mostra o Explorador, como o Finder no Mac)
+    pub area: bool,
+    /// títulos dos menus do próprio app (só apps com a barra de menus clássica do Windows)
+    pub menus: Vec<String>,
+    pub max: bool,
+}
+
+/// um item de menu de um app
+#[derive(Serialize, Clone)]
+pub struct ItemMenu {
+    pub t: String,
+    pub atalho: String,
+    pub id: u32,
+    pub sep: bool,
+    pub ativo: bool,
+    pub marcado: bool,
+    pub sub: Vec<ItemMenu>,
+}
+
 fn icones() -> &'static Mutex<HashMap<String, Option<String>>> {
     static C: OnceLock<Mutex<HashMap<String, Option<String>>>> = OnceLock::new();
     C.get_or_init(|| Mutex::new(HashMap::new()))
@@ -141,7 +167,7 @@ mod w {
 
     /* ---------- espaço reservado embaixo (como uma barra do Windows) ---------- */
 
-    /// lado: 0 = embaixo, 1 = esquerda, 2 = direita
+    /// lado: 0 = embaixo, 1 = esquerda, 2 = direita, 3 = em cima (barra de menus)
     pub fn reservar(hwnd: isize, mon: [i32; 4], altura: i32, ligar: bool, lado: u8) {
         use windows::Win32::UI::Shell::{ABE_LEFT, ABE_RIGHT};
         unsafe {
@@ -158,6 +184,12 @@ mod w {
                     abd.rc = RECT { left: mon[0], top: mon[1], right: mon[0] + altura, bottom: mon[1] + mon[3] };
                     SHAppBarMessage(ABM_QUERYPOS, &mut abd);
                     abd.rc.right = abd.rc.left + altura;
+                }
+                3 => {
+                    abd.uEdge = windows::Win32::UI::Shell::ABE_TOP;
+                    abd.rc = RECT { left: mon[0], top: mon[1], right: mon[0] + mon[2], bottom: mon[1] + altura };
+                    SHAppBarMessage(ABM_QUERYPOS, &mut abd);
+                    abd.rc.bottom = abd.rc.top + altura;
                 }
                 2 => {
                     abd.uEdge = ABE_RIGHT;
@@ -672,6 +704,240 @@ mod w {
         }
     }
 
+    /* ---------- barra de menus (como a do Mac) ---------- */
+
+    const EXPLORER_EXE: &str = r"C:\Windows\explorer.exe";
+
+    fn app_de(h: HWND) -> (String, String, String) {
+        let mut p = pid(h);
+        let (mut exe, mut aumid) = processo(p);
+        if exe.to_lowercase().ends_with("applicationframehost.exe") {
+            let mut filhas: Vec<HWND> = Vec::new();
+            unsafe {
+                let _ = EnumChildWindows(Some(h), Some(junta), LPARAM(&mut filhas as *mut _ as isize));
+            }
+            if let Some(f) = filhas.into_iter().find(|f| pid(*f) != p) {
+                p = pid(f);
+                let (e2, a2) = processo(p);
+                exe = e2;
+                aumid = a2;
+            }
+        }
+        let (app, id) = match &aumid {
+            Some(a) => (a.clone(), format!("shell:AppsFolder\\{a}")),
+            None => (exe.to_lowercase(), exe.clone()),
+        };
+        let nome = nome_de(&id).unwrap_or_else(|| {
+            std::path::Path::new(&exe).file_stem().and_then(|s| s.to_str()).map(|s| { let mut c = s.chars(); c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default() }).unwrap_or_default()
+        });
+        (app, id, nome)
+    }
+
+    /// texto de um item de menu: sem o "&" das teclas de acesso, e o atalho (o que vem depois do Tab) à parte
+    fn limpa_menu(s: &str) -> (String, String) {
+        let (t, a) = s.split_once('\t').unwrap_or((s, ""));
+        let t = t.replace("&&", "\u{1}").replace('&', "").replace('\u{1}', "&");
+        (t.trim().to_string(), a.trim().to_string())
+    }
+
+    fn item_menu(m: windows::Win32::UI::WindowsAndMessaging::HMENU, i: u32) -> Option<(String, windows::Win32::UI::WindowsAndMessaging::MENUITEMINFOW)> {
+        use windows::Win32::UI::WindowsAndMessaging::{GetMenuItemInfoW, MENUITEMINFOW, MIIM_FTYPE, MIIM_ID, MIIM_STATE, MIIM_STRING, MIIM_SUBMENU};
+        unsafe {
+            let mut mi = MENUITEMINFOW { cbSize: std::mem::size_of::<MENUITEMINFOW>() as u32, fMask: MIIM_STRING | MIIM_ID | MIIM_SUBMENU | MIIM_FTYPE | MIIM_STATE, ..Default::default() };
+            GetMenuItemInfoW(m, i, true, &mut mi).ok()?;
+            let mut buf = vec![0u16; mi.cch as usize + 1];
+            mi.dwTypeData = PWSTR(buf.as_mut_ptr());
+            mi.cch += 1;
+            GetMenuItemInfoW(m, i, true, &mut mi).ok()?;
+            let n = buf.iter().position(|c| *c == 0).unwrap_or(buf.len());
+            Some((String::from_utf16_lossy(&buf[..n]), mi))
+        }
+    }
+
+    fn ler_menu(m: windows::Win32::UI::WindowsAndMessaging::HMENU, nivel: u8) -> Vec<ItemMenu> {
+        use windows::Win32::UI::WindowsAndMessaging::{GetMenuItemCount, MFS_CHECKED, MFS_DISABLED, MFT_SEPARATOR};
+        let mut v = Vec::new();
+        let n = unsafe { GetMenuItemCount(Some(m)) };
+        for i in 0..n.clamp(0, 80) as u32 {
+            let Some((texto, mi)) = item_menu(m, i) else { continue };
+            if mi.fType.0 & MFT_SEPARATOR.0 != 0 {
+                if v.last().map(|x: &ItemMenu| !x.sep).unwrap_or(false) {
+                    v.push(ItemMenu { t: String::new(), atalho: String::new(), id: 0, sep: true, ativo: false, marcado: false, sub: vec![] });
+                }
+                continue;
+            }
+            let (t, atalho) = limpa_menu(&texto);
+            if t.is_empty() {
+                continue;
+            }
+            let sub = if !mi.hSubMenu.is_invalid() && nivel < 3 { ler_menu(mi.hSubMenu, nivel + 1) } else { vec![] };
+            v.push(ItemMenu { t, atalho, id: mi.wID, sep: false, ativo: mi.fState.0 & MFS_DISABLED.0 == 0, marcado: mi.fState.0 & MFS_CHECKED.0 != 0, sub });
+        }
+        while v.last().map(|x| x.sep).unwrap_or(false) {
+            v.pop();
+        }
+        v
+    }
+
+    pub fn frente() -> Option<Frente> {
+        use windows::Win32::UI::WindowsAndMessaging::{GetMenu, GetMenuItemCount, IsZoomed};
+        let h = frente_externa();
+        if h.is_invalid() || unsafe { !windows::Win32::UI::WindowsAndMessaging::IsWindow(Some(h)).as_bool() } {
+            return Some(Frente { nome: "Explorador".into(), app: EXPLORER_EXE.to_lowercase(), id: EXPLORER_EXE.into(), area: true, ..Default::default() });
+        }
+        let cl = classe(h);
+        if matches!(cl.as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd") {
+            return Some(Frente { hwnd: h.0 as isize, nome: "Explorador".into(), app: EXPLORER_EXE.to_lowercase(), id: EXPLORER_EXE.into(), area: true, ..Default::default() });
+        }
+        let (app, id, nome) = app_de(h);
+        let mut menus = Vec::new();
+        unsafe {
+            let m = GetMenu(h);
+            if !m.is_invalid() {
+                for i in 0..GetMenuItemCount(Some(m)).clamp(0, 20) as u32 {
+                    if let Some((t, _)) = item_menu(m, i) {
+                        let (t, _) = limpa_menu(&t);
+                        if !t.is_empty() {
+                            menus.push(t);
+                        }
+                    }
+                }
+            }
+        }
+        Some(Frente { hwnd: h.0 as isize, nome, app, id, area: false, menus, max: unsafe { IsZoomed(h).as_bool() } })
+    }
+
+    /// itens de um dos menus do app (pela posição na barra de menus dele)
+    pub fn menu_itens(h: isize, i: i32) -> Vec<ItemMenu> {
+        use windows::Win32::UI::WindowsAndMessaging::{GetMenu, GetSubMenu, WM_INITMENUPOPUP, SendMessageTimeoutW, SMTO_ABORTIFHUNG};
+        unsafe {
+            let m = GetMenu(hwnd(h));
+            if m.is_invalid() {
+                return vec![];
+            }
+            let sub = GetSubMenu(m, i);
+            if sub.is_invalid() {
+                return vec![];
+            }
+            // o app atualiza o que está ligado/desligado no menu antes de mostrar
+            let _ = SendMessageTimeoutW(hwnd(h), WM_INITMENUPOPUP, WPARAM(sub.0 as usize), LPARAM(i as isize), SMTO_ABORTIFHUNG, 150, None);
+            ler_menu(sub, 0)
+        }
+    }
+
+    /// escolhe um item de menu do app (como se fosse clicado no menu dele)
+    pub fn menu_comando(h: isize, id: u32) {
+        use windows::Win32::UI::WindowsAndMessaging::WM_COMMAND;
+        focar_se_preciso(h);
+        unsafe {
+            let _ = PostMessageW(Some(hwnd(h)), WM_COMMAND, WPARAM(id as usize), LPARAM(0));
+        }
+    }
+
+    fn focar_se_preciso(h: isize) {
+        if h != 0 && unsafe { GetForegroundWindow() }.0 as isize != h {
+            focar(h);
+            std::thread::sleep(std::time::Duration::from_millis(60));
+        }
+    }
+
+    /// manda um atalho de teclado para o app da frente (ex.: "ctrl+z", "f11", "win+left")
+    pub fn teclas(h: isize, combo: &str) {
+        use windows::Win32::UI::Input::KeyboardAndMouse::*;
+        let mut vks = Vec::new();
+        for p in combo.to_lowercase().split('+') {
+            let vk = match p {
+                "ctrl" => VK_CONTROL,
+                "shift" => VK_SHIFT,
+                "alt" => VK_MENU,
+                "win" => VK_LWIN,
+                "left" => VK_LEFT,
+                "right" => VK_RIGHT,
+                "up" => VK_UP,
+                "down" => VK_DOWN,
+                "esc" => VK_ESCAPE,
+                "tab" => VK_TAB,
+                "=" | "plus" => VK_OEM_PLUS,
+                "-" | "minus" => VK_OEM_MINUS,
+                "." | "period" => VK_OEM_PERIOD,
+                f if f.len() > 1 && f.starts_with('f') && f[1..].parse::<u16>().is_ok() => VIRTUAL_KEY(VK_F1.0 + f[1..].parse::<u16>().unwrap_or(1) - 1),
+                c if c.len() == 1 => VIRTUAL_KEY(c.to_ascii_uppercase().as_bytes()[0] as u16),
+                _ => continue,
+            };
+            vks.push(vk);
+        }
+        if vks.is_empty() {
+            return;
+        }
+        focar_se_preciso(h);
+        let mut v: Vec<INPUT> = vks.iter().map(|k| tecla(*k, false)).collect();
+        v.extend(vks.iter().rev().map(|k| tecla(*k, true)));
+        unsafe {
+            SendInput(&v, std::mem::size_of::<INPUT>() as i32);
+        }
+    }
+
+    /// minimizar, zoom (maximizar ou voltar) e fechar a janela
+    pub fn janela_acao(h: isize, acao: &str) {
+        use windows::Win32::UI::WindowsAndMessaging::{IsZoomed, SW_MAXIMIZE};
+        let hw = hwnd(h);
+        unsafe {
+            match acao {
+                "min" => {
+                    let _ = ShowWindow(hw, SW_MINIMIZE);
+                }
+                "zoom" => {
+                    let _ = ShowWindow(hw, if IsZoomed(hw).as_bool() { SW_RESTORE } else { SW_MAXIMIZE });
+                }
+                "fechar" => {
+                    let _ = PostMessageW(Some(hw), WM_CLOSE, WPARAM(0), LPARAM(0));
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// suspender, reiniciar, desligar, bloquear e sair da conta do Windows
+    pub fn sistema(acao: &str) {
+        use std::os::windows::process::CommandExt;
+        let args: &[&str] = match acao {
+            "bloquear" => {
+                let _ = unsafe { windows::Win32::System::Shutdown::LockWorkStation() };
+                return;
+            }
+            "suspender" => {
+                let _ = unsafe { windows::Win32::System::Power::SetSuspendState(false, false, false) };
+                return;
+            }
+            "reiniciar" => &["/r", "/t", "0"],
+            "desligar" => &["/s", "/hybrid", "/t", "0"],
+            "sair" => &["/l"],
+            _ => return,
+        };
+        let _ = std::process::Command::new("shutdown").args(args).creation_flags(0x0800_0000).spawn();
+    }
+
+    /// bateria: porcentagem e se está na tomada (None em PC sem bateria)
+    pub fn bateria() -> Option<(u8, bool)> {
+        use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
+        let mut s = SYSTEM_POWER_STATUS::default();
+        unsafe { GetSystemPowerStatus(&mut s).ok()? };
+        if s.BatteryFlag & 128 != 0 || s.BatteryFlag == 255 || s.BatteryLifePercent > 100 {
+            return None;
+        }
+        Some((s.BatteryLifePercent, s.ACLineStatus == 1))
+    }
+
+    /// põe as janelas da ilha por cima de tudo de novo (a barra de menus nova fica atrás do notch)
+    pub fn por_cima(hs: &[isize]) {
+        use windows::Win32::UI::WindowsAndMessaging::{SetWindowPos, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE};
+        for h in hs {
+            unsafe {
+                let _ = SetWindowPos(hwnd(*h), Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE);
+            }
+        }
+    }
+
     /* ---------- animação de qualquer janela que minimiza ----------
        Enquanto o dock está ligado, a animação do próprio Windows fica desligada e o JetPeeky toca a dele
        (a janela escorre para dentro do ícone) quando qualquer janela minimiza: pelo botão dela, pelo dock ou
@@ -1007,7 +1273,7 @@ mod w {
 }
 
 #[cfg(windows)]
-pub use w::{abrir, animacoes, atalho, captura, fechar, fixados_windows, focar, foto_guardada, foto_janela, janelas, minimizar, reservar, sem_anim, tecla_win, tela_cheia, todos_apps};
+pub use w::{bateria, frente, janela_acao, menu_comando, menu_itens, por_cima, sistema, teclas, abrir, animacoes, atalho, captura, fechar, fixados_windows, focar, foto_guardada, foto_janela, janelas, minimizar, reservar, sem_anim, tecla_win, tela_cheia, todos_apps};
 
 #[cfg(windows)]
 pub fn barra(esconder: bool) {
@@ -1094,3 +1360,25 @@ pub fn tela_cheia() -> bool {
 pub fn todos_apps() -> Vec<App> {
     Vec::new()
 }
+#[cfg(not(windows))]
+pub fn frente() -> Option<Frente> {
+    None
+}
+#[cfg(not(windows))]
+pub fn menu_itens(_h: isize, _i: i32) -> Vec<ItemMenu> {
+    vec![]
+}
+#[cfg(not(windows))]
+pub fn menu_comando(_h: isize, _id: u32) {}
+#[cfg(not(windows))]
+pub fn teclas(_h: isize, _c: &str) {}
+#[cfg(not(windows))]
+pub fn janela_acao(_h: isize, _a: &str) {}
+#[cfg(not(windows))]
+pub fn sistema(_a: &str) {}
+#[cfg(not(windows))]
+pub fn bateria() -> Option<(u8, bool)> {
+    None
+}
+#[cfg(not(windows))]
+pub fn por_cima(_h: &[isize]) {}

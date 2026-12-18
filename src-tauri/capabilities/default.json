@@ -11,7 +11,9 @@
     "launchpad",
     "anim",
     "dock-*",
-    "anim-*"
+    "anim-*",
+    "menubar",
+    "menubar-*"
   ],
   "permissions": [
     "core:default",

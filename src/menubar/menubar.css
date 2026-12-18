@@ -1,0 +1,40 @@
+/* Barra de menus no estilo do Mac: faixa translúcida no alto, menus em vidro com cantos arredondados */
+:root { color-scheme: dark; --fg: #f5f5f7; --fundo: linear-gradient(180deg, rgba(28,28,32,.72), rgba(28,28,32,.62)); --borda: rgba(255,255,255,.08); --hover: rgba(255,255,255,.16); --menu: rgba(38,38,44,.94); --menu-borda: rgba(255,255,255,.14); --des: rgba(255,255,255,.32); --sub: rgba(255,255,255,.5); --raio: #fff; --raio-borda: rgba(0,0,0,.5); }
+[data-tema=claro] { color-scheme: light; --fg: #1d1d1f; --fundo: linear-gradient(180deg, rgba(246,246,248,.78), rgba(236,236,240,.7)); --borda: rgba(0,0,0,.08); --hover: rgba(0,0,0,.1); --menu: rgba(246,246,248,.96); --menu-borda: rgba(0,0,0,.12); --des: rgba(0,0,0,.3); --sub: rgba(0,0,0,.45); --raio: #1d1d1f; --raio-borda: rgba(255,255,255,.7); }
+* { box-sizing: border-box; margin: 0; }
+html, body { background: transparent; height: 100%; overflow: hidden; font-family: "Inter Variable", system-ui, sans-serif; -webkit-font-smoothing: antialiased; user-select: none; cursor: default; }
+
+.barra { position: fixed; left: 0; right: 0; top: 0; height: 28px; display: flex; align-items: center; justify-content: space-between; padding: 0 8px; color: var(--fg); background: var(--fundo); border-bottom: .5px solid var(--borda); font-size: 13px; transition: transform .25s cubic-bezier(.3,.9,.3,1); }
+.barra.oculta { transform: translateY(-100%); }
+.esq, .dir { display: flex; align-items: center; height: 100%; min-width: 0; }
+.esq { overflow: hidden; }
+.barra button { height: 22px; display: inline-flex; align-items: center; gap: 5px; padding: 0 9px; border: 0; border-radius: 5px; background: none; color: inherit; font: inherit; font-size: 13px; white-space: nowrap; }
+.barra button:hover, .barra button.on { background: var(--hover); }
+.tit.neg { font-weight: 700; }
+.tit.logo { padding: 0 8px; }
+.tit.logo img { width: 17px; height: 17px; object-fit: contain; filter: drop-shadow(0 .5px .5px rgba(0,0,0,.3)); }
+.st { padding: 0 7px !important; }
+.st .pct { font-size: 12px; font-variant-numeric: tabular-nums; }
+.hora { font-variant-numeric: tabular-nums; padding: 0 9px !important; white-space: pre !important; }
+
+/* menus abertos */
+.lista { position: fixed; min-width: 220px; max-width: 420px; max-height: calc(100vh - 40px); overflow-y: auto; padding: 5px; border-radius: 9px; color: var(--fg); background: var(--menu); border: .5px solid var(--menu-borda); box-shadow: 0 10px 34px rgba(0,0,0,.36); font-size: 13px; }
+.lista button { width: 100%; display: flex; align-items: center; gap: 4px; padding: 4px 10px 4px 6px; border: 0; border-radius: 5px; background: none; color: inherit; font: inherit; text-align: left; white-space: nowrap; }
+.lista button .ck { width: 14px; flex: none; text-align: center; font-size: 12px; }
+.lista button .t { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.lista button .at { margin-left: 22px; color: var(--sub); font-size: 12px; }
+.lista button .seta { margin-left: 18px; color: var(--sub); font-size: 15px; line-height: 1; }
+.lista button:not(.des):hover, .lista button.sel { background: #0a84ff; color: #fff; }
+.lista button:not(.des):hover .at, .lista button:not(.des):hover .seta, .lista button.sel .seta { color: rgba(255,255,255,.85); }
+.lista button.des { color: var(--des); }
+.lista button.des .at { color: var(--des); }
+.lista hr { border: 0; height: 1px; margin: 5px 10px; background: var(--menu-borda); }
+
+/* pergunta antes de reiniciar, desligar ou sair */
+.aviso { position: fixed; top: 110px; left: 50%; transform: translateX(-50%); width: 280px; padding: 20px 18px 16px; border-radius: 13px; text-align: center; color: var(--fg); background: var(--menu); border: .5px solid var(--menu-borda); box-shadow: 0 20px 60px rgba(0,0,0,.45); }
+.aviso img { width: 54px; height: 54px; object-fit: contain; margin-bottom: 8px; }
+.aviso b { display: block; font-size: 14px; }
+.aviso p { margin: 6px 0 14px; font-size: 12px; color: var(--sub); line-height: 1.4; }
+.aviso div { display: flex; gap: 8px; }
+.aviso button { flex: 1; height: 28px; border: 0; border-radius: 7px; background: var(--hover); color: inherit; font: inherit; font-size: 13px; }
+.aviso button.pri { background: #0a84ff; color: #fff; }

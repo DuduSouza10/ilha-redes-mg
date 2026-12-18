@@ -7,7 +7,7 @@ import { lerCfg, gravarCfg, lerIconesDock, gravarIconesDock, lerOcultosLp, grava
    Os apps fixos do dock ficam só neste PC (cada PC tem os seus programas e caminhos).
    Vale a versão mais nova: quem mudou por último, aqui ou em outro PC. */
 
-const CAMPOS_DOCK = ["dockTema", "dockTam", "dockZoom", "dockZoomMax", "dockAuto", "dockReserva", "dockTeclaWin", "dockLado"] as const;
+const CAMPOS_DOCK = ["dockTema", "dockTam", "dockZoom", "dockZoomMax", "dockAuto", "dockReserva", "dockTeclaWin", "dockLado", "menuOn", "menuReserva", "menuAuto"] as const;
 type Prefs = { v: 1; em: number; icones: Record<string, string>; lpOcultos: string[]; dock: Partial<Cfg> };
 
 const emLocal = () => Number(localStorage.getItem("jp-prefs-em") || 0);
