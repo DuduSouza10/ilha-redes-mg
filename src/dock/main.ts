@@ -102,7 +102,8 @@ function desenhar(forcar = false) {
     el.classList.toggle("frente", it.js.some((j) => j.ativa));
     el.classList.toggle("pula", (pulando.get(it.k) ?? 0) > agora);
   }
-  $("#dock").classList.toggle("some", telaCheia);
+  $("#dock").classList.toggle("some", telaCheia && !revelado);
+  $("#dock").classList.toggle("oculto", !!cfg.dockAuto && !revelado);
   area();
 }
 
@@ -153,7 +154,8 @@ function mostrarNome(el: HTMLElement | null) {
 let areaAnt = "";
 function area() {
   let rs: DOMRect[] = [];
-  if (!telaCheia) {
+  const escondido = cfg.dockAuto ? !revelado : telaCheia;
+  if (!escondido) {
     rs.push(barra().getBoundingClientRect());
     document.querySelectorAll<HTMLElement>("#barra .ic").forEach((e) => rs.push(e.getBoundingClientRect()));
   }
@@ -165,6 +167,30 @@ function area() {
   if (k === areaAnt) return;
   areaAnt = k;
   invoke("ilha_area", a).catch(() => {});
+}
+
+/* ---------- ocultar automaticamente (como no Mac) ----------
+   Escondido, o dock fica fora da tela e não pega cliques. Ele sobe quando o mouse encosta na borda de baixo
+   e desce meio segundo depois que o mouse sai dele (com um menu aberto, fica). */
+let revelado = false, saiuEm = 0;
+async function lacoBorda() {
+  for (;;) {
+    if (!cfg.dockAuto) { if (revelado) { revelado = false; desenhar(); } await wait(400); continue; }
+    const p = await invoke<[number, number] | null>("cursor_pos").catch(() => null);
+    if (p) {
+      const [x, y] = p;
+      if (!revelado) {
+        if (y >= innerHeight - 2 && x >= 0 && x <= innerWidth) { revelado = true; saiuEm = 0; desenhar(); }
+      } else {
+        const r = barra().getBoundingClientRect(), S = Number(cfg.dockTam) || 50;
+        const perto = x >= r.left - 30 && x <= r.right + 30 && y >= r.top - S * 1.4 && y <= innerHeight + 2;
+        if (perto || !$("#menu").hidden) saiuEm = 0;
+        else if (!saiuEm) saiuEm = Date.now();
+        else if (Date.now() - saiuEm > 500) { revelado = false; saiuEm = 0; mouseX = null; aplicarZoom(); mostrarNome(null); desenhar(); }
+      }
+    }
+    await wait(revelado ? 90 : 60);
+  }
 }
 
 /* ---------- janelas abertas (confere sempre) ---------- */
@@ -336,4 +362,5 @@ listen("dock-fixos", () => { fixos = lerFixosDock() ?? fixos; desenhar(true); })
   }
   desenhar(true);
   laco();
+  lacoBorda();
 })();

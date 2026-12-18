@@ -68,6 +68,8 @@ export type Cfg = {
   dockOn: boolean;
   /** tamanho dos ícones do dock (px) */
   dockTam: number;
+  /** ocultar o dock automaticamente: aparece quando o mouse encosta na borda de baixo */
+  dockAuto: boolean;
   /** zoom nos ícones ao passar o mouse */
   dockZoom: boolean;
   /** quanto o ícone cresce no zoom (1.2 a 2.2) */
@@ -82,7 +84,7 @@ export const PADRAO: Cfg = {
   look: "grafite", acc: "#f5a524", size: "n", pos: "center", ease: "elastica",
   ativos: ["sla", "semmov", "entregas", "backlog", "coletas"],
   atalho: "CommandOrControl+Shift+Space", alertas: true, intervalo: 5, configurado: false, apelido: "", player: true,
-  escala: 1, vizSens: 1, barra: true, banner: true, bannerSeg: 9, fechaSeg: 3, capaGira: true, parada: ["hora", "sla", "backlog", "semmov"], forma: "notch", dormir: true, corAlbum: true, monitor: "principal", notifs: true, semBalao: true, dormirSeg: 30, olhos: "pilula", bolinha: "maomao", bolPos: "canto", olhosSeguem: true, escopo: { tipo: "geral", nome: "" }, satOn: true, satEstilo: "anel", satInd: "rodizio", satLarg: 1, largura: 1, extAuto: true, extPasta: "", dockOn: false, dockTam: 50, dockZoom: true, dockZoomMax: 1.7,
+  escala: 1, vizSens: 1, barra: true, banner: true, bannerSeg: 9, fechaSeg: 3, capaGira: true, parada: ["hora", "sla", "backlog", "semmov"], forma: "notch", dormir: true, corAlbum: true, monitor: "principal", notifs: true, semBalao: true, dormirSeg: 30, olhos: "pilula", bolinha: "maomao", bolPos: "canto", olhosSeguem: true, escopo: { tipo: "geral", nome: "" }, satOn: true, satEstilo: "anel", satInd: "rodizio", satLarg: 1, largura: 1, extAuto: true, extPasta: "", dockOn: false, dockAuto: false, dockTam: 50, dockZoom: true, dockZoomMax: 1.7,
 };
 
 const CHAVE = "ilha-cfg";
@@ -120,7 +122,8 @@ export const SITE = "https://redes-mg.vercel.app";
 /** um app do dock: o que abre (id) e como casar com as janelas abertas (app) */
 export type DockApp = { nome: string; id: string; app: string };
 /** altura reservada embaixo da tela para o dock (a barra mais as margens) */
-export const dockAltura = (c: Cfg) => Math.round((Number(c.dockTam) || 50) + 26);
+/** escondido automaticamente, o dock não reserva espaço (as janelas usam a tela inteira) */
+export const dockAltura = (c: Cfg) => (c.dockAuto ? 0 : Math.round((Number(c.dockTam) || 50) + 26));
 /** apps fixos no dock, na ordem (guardados à parte); null = ainda não importou os fixados da barra do Windows */
 export const lerFixosDock = (): DockApp[] | null => { try { return JSON.parse(localStorage.getItem("jp-dock-fixos") || "null"); } catch { return null; } };
 export const gravarFixosDock = (l: DockApp[]) => { try { localStorage.setItem("jp-dock-fixos", JSON.stringify(l)); } catch { /* sem espaço */ } };

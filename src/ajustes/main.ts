@@ -103,6 +103,7 @@ function aparencia() {
 function dock() {
   return `<div class="grupo">Dock</div>
   ${sw("dockOn", "Dock no lugar da barra de tarefas", "A barra do Windows fica escondida o tempo todo e o dock fica embaixo, como no Mac. Desligando, a barra volta.")}
+  ${sw("dockAuto", "Ocultar e mostrar o dock automaticamente", "O dock some e aparece quando o mouse encosta na borda de baixo da tela; as janelas maximizadas usam a tela inteira")}
   <div class="grupo">Aparência</div>
   ${sl("dockTam", "Tamanho dos ícones", "", 36, 80, 2, FMTS.dockTam)}
   ${sw("dockZoom", "Aumentar os ícones perto do mouse", "Os ícones crescem quando o mouse passa por cima")}

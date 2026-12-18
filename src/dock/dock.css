@@ -5,6 +5,8 @@ html, body { background: transparent; height: 100%; overflow: hidden; font-famil
 
 .dock { position: fixed; left: 0; right: 0; bottom: 6px; display: flex; justify-content: center; align-items: flex-end; pointer-events: none; transition: transform .35s cubic-bezier(.3,.9,.3,1), opacity .25s; }
 .dock.some { transform: translateY(130%); opacity: 0; }
+/* escondido automaticamente: desce para fora da tela e sobe quando o mouse encosta na borda */
+.dock.oculto { transform: translateY(calc(100% + 14px)); }
 .barra {
   pointer-events: auto; display: flex; align-items: flex-end; gap: 0; padding: 0 7px;
   height: calc(var(--s) + 14px); overflow: visible; border-radius: calc(var(--s) * .38 + 6px);

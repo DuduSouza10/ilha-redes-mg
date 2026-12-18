@@ -265,7 +265,8 @@ async fn dock_ligar(app: AppHandle, ligar: bool, altura: f64) -> Result<(), Stri
     let h = hwnd_de(&j);
     DOCK_HWND.store(h, std::sync::atomic::Ordering::SeqCst);
     dock::barra(true);
-    dock::reservar(h, [pos.x, pos.y, tam.width as i32, tam.height as i32], (altura * esc).round() as i32, true);
+    // com o dock se escondendo sozinho (altura 0) não há espaço reservado: as janelas usam a tela inteira
+    dock::reservar(h, [pos.x, pos.y, tam.width as i32, tam.height as i32], (altura * esc).round() as i32, altura > 0.0);
     Ok(())
 }
 
