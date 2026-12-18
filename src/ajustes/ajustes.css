@@ -158,3 +158,6 @@ input[type=text]:focus{box-shadow:0 0 0 3px rgba(10,132,255,.5)}
 .pop select:hover{background:rgba(118,118,128,.44)}
 .pop::after{content:"";position:absolute;right:8px;top:50%;width:16px;height:18px;margin-top:-9px;border-radius:4px;background:#0a84ff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 18'%3E%3Cpath d='M5 7l3-3 3 3M5 11l3 3 3-3' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/16px 18px no-repeat;pointer-events:none}
 .pop select option{background:#2c2c2e;color:#fff}
+
+/* nota no fim de uma seção */
+.nota{margin:10px 4px 0;font-size:12px;line-height:1.5;color:var(--mu,#8e8e93)}

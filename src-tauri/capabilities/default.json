@@ -6,7 +6,9 @@
     "ilha",
     "ilha-*",
     "setup",
-    "ajustes"
+    "ajustes",
+    "dock",
+    "launchpad"
   ],
   "permissions": [
     "core:default",

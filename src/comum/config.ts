@@ -64,6 +64,14 @@ export type Cfg = {
   satInd: "rodizio" | "sla" | "backlog" | "semmov" | "entregas" | "coletas";
   /** largura da segunda bolinha (1 = normal); mais larga ela vira uma pílula */
   satLarg: number;
+  /** dock no estilo do Mac no lugar da barra de tarefas do Windows (que fica escondida) */
+  dockOn: boolean;
+  /** tamanho dos ícones do dock (px) */
+  dockTam: number;
+  /** zoom nos ícones ao passar o mouse */
+  dockZoom: boolean;
+  /** quanto o ícone cresce no zoom (1.2 a 2.2) */
+  dockZoomMax: number;
   /** mantém a extensão do Chrome (Coletor JMS) atualizada sozinha */
   extAuto: boolean;
   /** pasta onde a extensão foi extraída (a que foi carregada no Chrome) */
@@ -74,7 +82,7 @@ export const PADRAO: Cfg = {
   look: "grafite", acc: "#f5a524", size: "n", pos: "center", ease: "elastica",
   ativos: ["sla", "semmov", "entregas", "backlog", "coletas"],
   atalho: "CommandOrControl+Shift+Space", alertas: true, intervalo: 5, configurado: false, apelido: "", player: true,
-  escala: 1, vizSens: 1, barra: true, banner: true, bannerSeg: 9, fechaSeg: 3, capaGira: true, parada: ["hora", "sla", "backlog", "semmov"], forma: "notch", dormir: true, corAlbum: true, monitor: "principal", notifs: true, semBalao: true, dormirSeg: 30, olhos: "pilula", bolinha: "maomao", bolPos: "canto", olhosSeguem: true, escopo: { tipo: "geral", nome: "" }, satOn: true, satEstilo: "anel", satInd: "rodizio", satLarg: 1, largura: 1, extAuto: true, extPasta: "",
+  escala: 1, vizSens: 1, barra: true, banner: true, bannerSeg: 9, fechaSeg: 3, capaGira: true, parada: ["hora", "sla", "backlog", "semmov"], forma: "notch", dormir: true, corAlbum: true, monitor: "principal", notifs: true, semBalao: true, dormirSeg: 30, olhos: "pilula", bolinha: "maomao", bolPos: "canto", olhosSeguem: true, escopo: { tipo: "geral", nome: "" }, satOn: true, satEstilo: "anel", satInd: "rodizio", satLarg: 1, largura: 1, extAuto: true, extPasta: "", dockOn: false, dockTam: 50, dockZoom: true, dockZoomMax: 1.7,
 };
 
 const CHAVE = "ilha-cfg";
@@ -107,6 +115,18 @@ export const NOMES: Record<Chave, string> = { sla: "SLA atual", semmov: "Sem mov
 /* cores do sistema da Apple (modo escuro), uma por indicador, como no app Saúde */
 export const CORES: Record<Chave, string> = { sla: "#30d158", semmov: "#ff9f0a", entregas: "#0a84ff", backlog: "#bf5af2", coletas: "#ff375f" };
 export const SITE = "https://redes-mg.vercel.app";
+
+/* ---------- dock ---------- */
+/** um app do dock: o que abre (id) e como casar com as janelas abertas (app) */
+export type DockApp = { nome: string; id: string; app: string };
+/** altura reservada embaixo da tela para o dock (a barra mais as margens) */
+export const dockAltura = (c: Cfg) => Math.round((Number(c.dockTam) || 50) + 26);
+/** apps fixos no dock, na ordem (guardados à parte); null = ainda não importou os fixados da barra do Windows */
+export const lerFixosDock = (): DockApp[] | null => { try { return JSON.parse(localStorage.getItem("jp-dock-fixos") || "null"); } catch { return null; } };
+export const gravarFixosDock = (l: DockApp[]) => { try { localStorage.setItem("jp-dock-fixos", JSON.stringify(l)); } catch { /* sem espaço */ } };
+/** ícones trocados pela pessoa (imagem própria por app), guardados à parte para não pesar as configurações */
+export const lerIconesDock = (): Record<string, string> => { try { return JSON.parse(localStorage.getItem("jp-dock-icones") || "{}"); } catch { return {}; } };
+export const gravarIconesDock = (m: Record<string, string>) => { try { localStorage.setItem("jp-dock-icones", JSON.stringify(m)); return true; } catch { return false; } };
 
 /* ---------- extensão do Chrome (Coletor JMS) ---------- */
 export type ExtStatus = { em: number; local?: string | null; site?: string | null; erro?: string | null; atualizada?: string | null };

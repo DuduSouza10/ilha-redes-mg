@@ -1,3 +1,4 @@
+mod dock;
 mod ext;
 mod midia;
 mod notif;
@@ -113,7 +114,7 @@ fn vigiar_mouse(app: AppHandle) {
             std::thread::sleep(std::time::Duration::from_millis(35));
             let Ok(c) = app.cursor_position() else { continue };
             for (rotulo, w) in app.webview_windows() {
-                if rotulo != "ilha" && !rotulo.starts_with("ilha-") {
+                if rotulo != "ilha" && rotulo != "dock" && !rotulo.starts_with("ilha-") {
                     continue;
                 }
                 if !w.is_visible().unwrap_or(false) {
@@ -212,6 +213,137 @@ fn salvar_print(app: tauri::AppHandle, png: String, nome: String) -> Result<Stri
     Ok(caminho.display().to_string())
 }
 
+/* ---------- dock no estilo do Mac ---------- */
+
+/// janela do dock (para tirar a reserva de espaço ao sair)
+static DOCK_HWND: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
+/// altura da janela do dock (px lógicos): sobra espaço em cima para o zoom, os nomes e os menus
+const DOCK_JANELA: f64 = 360.0;
+
+fn hwnd_de(w: &tauri::WebviewWindow) -> isize {
+    w.hwnd().map(|h| h.0 as isize).unwrap_or(0)
+}
+
+/// liga o dock (esconde a barra do Windows e reserva o espaço embaixo) ou desliga (tudo volta como era)
+#[tauri::command]
+async fn dock_ligar(app: AppHandle, ligar: bool, altura: f64) -> Result<(), String> {
+    if !ligar {
+        let h = DOCK_HWND.swap(0, std::sync::atomic::Ordering::SeqCst);
+        if h != 0 {
+            dock::reservar(h, [0; 4], 0, false);
+        }
+        for r in ["dock", "launchpad"] {
+            if let Some(j) = app.get_webview_window(r) {
+                let _ = j.destroy();
+            }
+        }
+        dock::barra(false);
+        return Ok(());
+    }
+    let mon = app.primary_monitor().map_err(|e| e.to_string())?.ok_or("sem monitor")?;
+    let (pos, tam, esc) = (*mon.position(), *mon.size(), mon.scale_factor());
+    let alt_px = (DOCK_JANELA * esc).round() as i32;
+    let j = match app.get_webview_window("dock") {
+        Some(j) => j,
+        None => WebviewWindowBuilder::new(&app, "dock", WebviewUrl::App("dock.html".into()))
+            .title("JetPeeky Dock")
+            .transparent(true)
+            .decorations(false)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .resizable(false)
+            .shadow(false)
+            .focused(false)
+            .visible(false)
+            .build()
+            .map_err(|e| e.to_string())?,
+    };
+    let _ = j.set_size(tauri::PhysicalSize::new(tam.width, alt_px as u32));
+    let _ = j.set_position(tauri::PhysicalPosition::new(pos.x, pos.y + tam.height as i32 - alt_px));
+    let _ = j.set_ignore_cursor_events(true);
+    let _ = j.show();
+    let h = hwnd_de(&j);
+    DOCK_HWND.store(h, std::sync::atomic::Ordering::SeqCst);
+    dock::barra(true);
+    dock::reservar(h, [pos.x, pos.y, tam.width as i32, tam.height as i32], (altura * esc).round() as i32, true);
+    Ok(())
+}
+
+#[tauri::command]
+async fn dock_janelas() -> Vec<dock::Janela> {
+    tauri::async_runtime::spawn_blocking(dock::janelas).await.unwrap_or_default()
+}
+#[tauri::command]
+async fn dock_icone(id: String, tam: Option<i32>) -> Option<String> {
+    tauri::async_runtime::spawn_blocking(move || dock::icone(&id, tam.unwrap_or(128))).await.ok().flatten()
+}
+#[tauri::command]
+async fn dock_fixados() -> Vec<dock::App> {
+    tauri::async_runtime::spawn_blocking(dock::fixados_windows).await.unwrap_or_default()
+}
+#[tauri::command]
+async fn dock_apps() -> Vec<dock::App> {
+    tauri::async_runtime::spawn_blocking(dock::todos_apps).await.unwrap_or_default()
+}
+#[tauri::command]
+fn dock_tela_cheia() -> bool {
+    dock::tela_cheia()
+}
+#[tauri::command]
+fn dock_focar(hwnd: isize) {
+    dock::focar(hwnd);
+}
+#[tauri::command]
+fn dock_minimizar(hwnd: isize) {
+    dock::minimizar(hwnd);
+}
+#[tauri::command]
+fn dock_fechar(hwnd: isize) {
+    dock::fechar(hwnd);
+}
+#[tauri::command]
+async fn dock_abrir(id: String) {
+    let _ = tauri::async_runtime::spawn_blocking(move || dock::abrir(&id)).await;
+}
+#[tauri::command]
+fn dock_atalho(qual: String) {
+    dock::atalho(&qual);
+}
+
+/// Launchpad: tela cheia com todos os apps (vidro fosco por cima da área de trabalho)
+#[tauri::command]
+async fn dock_launchpad(app: AppHandle, abrir: bool) -> Result<(), String> {
+    if !abrir {
+        if let Some(j) = app.get_webview_window("launchpad") {
+            let _ = j.hide();
+        }
+        return Ok(());
+    }
+    let mon = app.primary_monitor().map_err(|e| e.to_string())?.ok_or("sem monitor")?;
+    let (pos, tam) = (*mon.position(), *mon.size());
+    let j = match app.get_webview_window("launchpad") {
+        Some(j) => j,
+        None => WebviewWindowBuilder::new(&app, "launchpad", WebviewUrl::App("launchpad.html".into()))
+            .title("Launchpad")
+            .transparent(true)
+            .decorations(false)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .resizable(false)
+            .shadow(false)
+            .visible(false)
+            .effects(tauri::window::EffectsBuilder::new().effect(tauri::window::Effect::Acrylic).color(tauri::window::Color(14, 14, 18, 110)).build())
+            .build()
+            .map_err(|e| e.to_string())?,
+    };
+    let _ = j.set_size(tam);
+    let _ = j.set_position(pos);
+    let _ = j.show();
+    let _ = j.set_focus();
+    let _ = app.emit_to("launchpad", "launchpad-abrir", ());
+    Ok(())
+}
+
 /// extensão do Chrome: versão que está na pasta (None se a pasta não for a extensão do Redes)
 #[tauri::command]
 fn ext_versao(pasta: String) -> Option<String> {
@@ -245,6 +377,11 @@ fn avisar(app: &AppHandle, oque: &str) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // o desinstalador (e quem quiser) roda "--restaurar-barra" para devolver a barra de tarefas do Windows
+    if std::env::args().any(|a| a == "--restaurar-barra") {
+        dock::barra(false);
+        return;
+    }
     tauri::Builder::default()
         .manage(Area(Mutex::new(HashMap::new())))
         // abrir o app de novo só mostra o painel da ilha que já está aberta
@@ -260,7 +397,7 @@ pub fn run() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
-        .invoke_handler(tauri::generate_handler![sessao_ler, sessao_salvar, sessao_apagar, abrir_setup, midia_controle, ilha_area, abrir_ajustes, midia_abrir, ilha_extra, ilha_extras_fechar, abrir_notif_windows, notif_baloes, cursor_pos, midia_nivel, ext_versao, ext_procurar, ext_escolher, ext_atualizar, salvar_print])
+        .invoke_handler(tauri::generate_handler![sessao_ler, sessao_salvar, sessao_apagar, abrir_setup, midia_controle, ilha_area, abrir_ajustes, midia_abrir, ilha_extra, ilha_extras_fechar, abrir_notif_windows, notif_baloes, cursor_pos, midia_nivel, ext_versao, ext_procurar, ext_escolher, ext_atualizar, salvar_print, dock_ligar, dock_janelas, dock_icone, dock_fixados, dock_apps, dock_focar, dock_minimizar, dock_fechar, dock_abrir, dock_atalho, dock_launchpad, dock_tela_cheia])
         .setup(|app| {
             let painel = MenuItem::with_id(app, "painel", "Abrir painel", true, None::<&str>)?;
             let config = MenuItem::with_id(app, "config", "Configurações", true, None::<&str>)?;
@@ -290,6 +427,16 @@ pub fn run() {
             notif::iniciar(app.handle().clone());
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("não foi possível iniciar a ilha");
+        .build(tauri::generate_context!())
+        .expect("não foi possível iniciar a ilha")
+        .run(|_app, ev| {
+            // ao fechar o JetPeeky, a barra de tarefas do Windows volta
+            if let tauri::RunEvent::Exit = ev {
+                let h = DOCK_HWND.swap(0, std::sync::atomic::Ordering::SeqCst);
+                if h != 0 {
+                    dock::reservar(h, [0; 4], 0, false);
+                }
+                dock::barra(false);
+            }
+        });
 }

@@ -1,0 +1,35 @@
+/* Launchpad: grade de apps em tela cheia sobre vidro fosco (o efeito vem da própria janela) */
+:root { --cols: 7; color-scheme: dark; }
+* { box-sizing: border-box; margin: 0; }
+html, body { width: 100%; height: 100%; overflow: hidden; background: rgba(8,8,12,.28); font-family: "Inter Variable", system-ui, sans-serif; -webkit-font-smoothing: antialiased; user-select: none; color: #fff; }
+
+.lp { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; }
+.lp.entra { animation: entra .32s cubic-bezier(.2,.9,.3,1) both; }
+.lp.fechando { animation: sai .18s ease-in both; }
+@keyframes entra { from { opacity: 0; transform: scale(1.08); } to { opacity: 1; transform: none; } }
+@keyframes sai { to { opacity: 0; transform: scale(1.06); } }
+
+.busca { margin-top: 44px; width: 260px; height: 32px; display: flex; align-items: center; gap: 7px; padding: 0 11px; border-radius: 9px; background: rgba(255,255,255,.14); border: .5px solid rgba(255,255,255,.22); box-shadow: inset 0 1px 2px rgba(0,0,0,.15); color: rgba(255,255,255,.65); }
+.busca svg { width: 14px; height: 14px; flex: none; }
+.busca input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: #fff; font: inherit; font-size: 14px; }
+.busca input::placeholder { color: rgba(255,255,255,.55); }
+
+.paginas { flex: 1; width: 100vw; display: flex; align-items: stretch; margin-top: 26px; }
+.pg { flex: none; width: 100vw; display: grid; grid-template-columns: repeat(var(--cols), 130px); grid-auto-rows: 142px; justify-content: center; align-content: start; column-gap: 26px; padding-top: 8px; }
+.vazio { width: 100vw; text-align: center; margin-top: 80px; font-size: 18px; color: rgba(255,255,255,.7); }
+
+.app { display: flex; flex-direction: column; align-items: center; gap: 9px; border: 0; background: none; color: #fff; font: inherit; cursor: default; padding: 6px 0; border-radius: 16px; outline: none; }
+.app .ic { width: 92px; height: 92px; display: grid; place-items: center; border-radius: 23%; background: linear-gradient(180deg, #fbfbfd, #dcdde3); box-shadow: inset 0 0 0 .5px rgba(0,0,0,.12), 0 4px 12px rgba(0,0,0,.28); transition: transform .15s; }
+.app .ic img { width: 74%; height: 74%; object-fit: contain; pointer-events: none; }
+.app .ic img.proprio { width: 100%; height: 100%; border-radius: 23%; object-fit: cover; }
+.app .ic b { font-size: 38px; font-weight: 700; color: #3a3a40; }
+.app:active .ic { transform: scale(.92); filter: brightness(.8); }
+.app .nm { max-width: 128px; font-size: 13px; font-weight: 500; line-height: 1.2; text-align: center; text-shadow: 0 1px 3px rgba(0,0,0,.6); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.pontos { display: flex; gap: 10px; margin-bottom: 64px; min-height: 8px; }
+.pontos button { width: 8px; height: 8px; padding: 0; border: 0; border-radius: 50%; background: rgba(255,255,255,.35); cursor: default; }
+.pontos button.on { background: #fff; }
+
+.menu { position: fixed; min-width: 200px; padding: 5px; border-radius: 10px; background: rgba(40,40,46,.96); border: .5px solid rgba(255,255,255,.16); box-shadow: 0 12px 36px rgba(0,0,0,.45); z-index: 5; }
+.menu button { display: block; width: 100%; text-align: left; padding: 6px 10px; border: 0; border-radius: 6px; background: none; color: #f2f2f7; font: inherit; font-size: 13px; cursor: default; }
+.menu button:hover { background: #0a84ff; }

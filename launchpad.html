@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Launchpad</title>
+</head>
+<body>
+ <div id="lp" class="lp">
+  <label class="busca"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg><input id="q" placeholder="Buscar" autocomplete="off" spellcheck="false" aria-label="Buscar"></label>
+  <div id="paginas" class="paginas"></div>
+  <div id="pontos" class="pontos"></div>
+ </div>
+ <div id="menu" class="menu" hidden></div>
+ <input type="file" id="arquivo" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml,image/x-icon,image/bmp" hidden>
+ <script type="module" src="/src/launchpad/main.ts"></script>
+</body>
+</html>

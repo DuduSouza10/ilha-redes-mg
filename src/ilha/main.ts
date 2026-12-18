@@ -17,7 +17,7 @@ import { eu, sair, pode, perfilGuardado, aoVivo } from "../redes/cliente";
 import { lerFoto, total, grupos, porBase, desc, CHAVES, type Chave, type Foto, type Ind } from "../redes/indicadores";
 import { situacaoDe, type Rastreio } from "../redes/site/rastreio";
 import type { Perfil } from "../redes/site/types";
-import { lerCfg, gravarCfg, PADRAO, LOOKS, ACC, EASE, ZOOM, CORES, SITE, OLHOS, BOLINHAS, BOLPOS, SATS, lerExtStatus, gravarExtStatus, versaoMenor, type Cfg } from "../comum/config";
+import { lerCfg, gravarCfg, PADRAO, LOOKS, ACC, EASE, ZOOM, CORES, SITE, OLHOS, BOLINHAS, BOLPOS, SATS, lerExtStatus, gravarExtStatus, versaoMenor, dockAltura, type Cfg } from "../comum/config";
 
 /* A janela da ilha cobre a área de trabalho inteira e é transparente. A ilha anda e muda de
    tamanho só com CSS (nada de redimensionar janela no meio da animação, que era o que travava).
@@ -1810,6 +1810,7 @@ async function iniciar() {
   if (p === null || !cfg.configurado) { await win.hide(); if (!secundaria) await invoke("abrir_setup"); return; }
   if (p !== "offline") perfil = p;
   else { perfil = perfilGuardado(); buscarPerfil(); } // sem internet ainda (abriu junto com o Windows): usa o último perfil e tenta de novo
+  await sincronizarDock();
   await cobrirTela();
   await wait(60);
   go(repouso());
@@ -1831,6 +1832,21 @@ async function iniciar() {
     addEventListener("online", () => { if (!perfil) buscarPerfil(); else atualizar(true); });
   }
 }
+/* ---------- dock no estilo do Mac (no lugar da barra de tarefas) ----------
+   Ligado: a barra do Windows some e o dock reserva o espaço embaixo. Desligado: a barra volta como era
+   (também devolve a barra se o JetPeeky tiver fechado de mau jeito com o dock ligado). */
+let dockAntes = "";
+async function sincronizarDock() {
+  if (secundaria) return;
+  const k = `${!!cfg.dockOn}|${dockAltura(cfg)}`;
+  if (k === dockAntes) return;
+  const mudouEspaco = dockAntes !== "";
+  dockAntes = k;
+  await invoke("dock_ligar", { ligar: !!cfg.dockOn, altura: dockAltura(cfg) }).catch(() => {});
+  // a área livre da tela mudou: a ilha se ajusta a ela
+  if (mudouEspaco) setTimeout(() => cobrirTela().then(() => go(S)), 700);
+}
+
 /* tabelas que o banco avisa quando terminam de ser atualizadas */
 const TAB_DADOS = new Set(["sat_meta", "sla_config", "sla_coletas", "semmov_coletas", "entregas_coletas", "backlog_coletas", "coleta_coletas", "bases"]);
 const TAB_PERFIL = new Set(["usuarios", "cargos", "usuario_cargos"]);
@@ -1910,6 +1926,7 @@ listen("abrir-painel", () => { win.show(); rid++; go("panel"); });
 listen<{ recarregar?: boolean }>("cfg", ({ payload }) => {
   const atalhoAntes = cfg.atalho, intervaloAntes = cfg.intervalo, monitorAntes = cfg.monitor;
   cfg = lerCfg(); applyCfg();
+  sincronizarDock();
   if (cfg.monitor !== monitorAntes) cobrirTela().then(() => go(S)); else go(S);
   if (cfg.atalho !== atalhoAntes) atalho();
   baloes();

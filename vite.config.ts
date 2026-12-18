@@ -1,7 +1,7 @@
 import { defineConfig } from "vite";
 import { resolve } from "node:path";
 
-// Três janelas: a ilha (index.html), a primeira configuração (setup.html) e as configurações (ajustes.html).
+// Janelas: a ilha (index.html), a primeira configuração (setup.html), as configurações (ajustes.html), o dock (dock.html) e o Launchpad (launchpad.html).
 export default defineConfig({
   clearScreen: false,
   server: { port: 1420, strictPort: true },
@@ -9,6 +9,6 @@ export default defineConfig({
   build: {
     target: "es2021",
     outDir: "dist",
-    rollupOptions: { input: { ilha: resolve(__dirname, "index.html"), setup: resolve(__dirname, "setup.html"), ajustes: resolve(__dirname, "ajustes.html") } },
+    rollupOptions: { input: { ilha: resolve(__dirname, "index.html"), setup: resolve(__dirname, "setup.html"), ajustes: resolve(__dirname, "ajustes.html"), dock: resolve(__dirname, "dock.html"), launchpad: resolve(__dirname, "launchpad.html") } },
   },
 });

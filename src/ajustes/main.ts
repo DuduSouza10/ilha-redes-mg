@@ -9,7 +9,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { eu, perfilGuardado, pode } from "../redes/cliente";
 import type { Perfil } from "../redes/site/types";
 import type { Chave } from "../redes/indicadores";
-import { lerCfg, gravarCfg, PADRAO, ACC, ATALHOS, NOMES, LOOKS, SITE, OLHOS, BOLINHAS, BOLPOS, SATS, SAT_INDS, lerExtStatus, type Cfg } from "../comum/config";
+import { lerCfg, gravarCfg, PADRAO, ACC, ATALHOS, NOMES, LOOKS, SITE, OLHOS, BOLINHAS, BOLPOS, SATS, SAT_INDS, lerExtStatus, gravarFixosDock, gravarIconesDock, type DockApp, type Cfg } from "../comum/config";
 
 /* Janela de configurações: cada mudança é salva na hora e avisada à ilha, que se ajusta sozinha. */
 
@@ -20,6 +20,7 @@ const SV = (d: string) => `<svg viewBox="0 0 16 16" fill="none" stroke="currentC
 const SECOES: [string, string, string][] = [
   ["geral", "Geral", SV('<circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M3.6 12.4l1.1-1.1M11.3 4.7l1.1-1.1"/>')],
   ["aparencia", "Aparência", SV('<circle cx="8" cy="8" r="5.8"/><circle cx="6" cy="6.3" r=".8" fill="currentColor"/><circle cx="9.6" cy="5.8" r=".8" fill="currentColor"/><circle cx="10.6" cy="9.2" r=".8" fill="currentColor"/>')],
+  ["dock", "Dock", SV('<rect x="1.5" y="9.5" width="13" height="4.5" rx="1.6"/><rect x="3.6" y="10.9" width="2" height="1.8" rx=".5" fill="currentColor"/><rect x="7" y="10.9" width="2" height="1.8" rx=".5" fill="currentColor"/><rect x="10.4" y="10.9" width="2" height="1.8" rx=".5" fill="currentColor"/><path d="M5 2.5h6M8 2.5v4.5M6 5l2 2 2-2"/>')],
   ["widgets", "Widgets", SV('<rect x="2" y="2" width="5" height="5" rx="1.3"/><rect x="9" y="2" width="5" height="5" rx="1.3"/><rect x="2" y="9" width="5" height="5" rx="1.3"/><rect x="9" y="9" width="5" height="5" rx="1.3"/>')],
   ["player", "Player", SV('<path d="M6 12V3.5l7-1.5V10.5"/><circle cx="4.5" cy="12" r="1.8"/><circle cx="11.5" cy="10.5" r="1.8"/>')],
   ["conta", "Conta", SV('<circle cx="8" cy="5.5" r="2.8"/><path d="M2.8 13.5a5.2 5.2 0 0 1 10.4 0"/>')],
@@ -58,6 +59,8 @@ const FMTS: Record<string, (v: number) => string> = {
   bannerSeg: (v) => v + " s",
   fechaSeg: (v) => v + " s",
   intervalo: (v) => v + " min",
+  dockTam: (v) => v + " px",
+  dockZoomMax: (v) => "×" + v.toFixed(1).replace(".", ","),
   dormirSeg: (v) => (v < 60 ? v + " s" : Math.floor(v / 60) + " min" + (v % 60 ? " " + (v % 60) + " s" : "")),
 };
 
@@ -96,6 +99,18 @@ function aparencia() {
   <div class="grupo">Posição e movimento</div>
   ${seg("pos", "Posição na tela", "Dois cliques na ilha a transformam numa bolinha no canto", [["center", "Centro"], ["left", "Esquerda"], ["right", "Direita"], ["bottom", "Embaixo"]])}
   ${seg("ease", "Animação", "", [["suave", "Suave"], ["elastica", "Elástica"], ["rapida", "Rápida"]])}`;
+}
+function dock() {
+  return `<div class="grupo">Dock</div>
+  ${sw("dockOn", "Dock no lugar da barra de tarefas", "A barra do Windows fica escondida o tempo todo e o dock fica embaixo, como no Mac. Desligando, a barra volta.")}
+  <div class="grupo">Aparência</div>
+  ${sl("dockTam", "Tamanho dos ícones", "", 36, 80, 2, FMTS.dockTam)}
+  ${sw("dockZoom", "Aumentar os ícones perto do mouse", "Os ícones crescem quando o mouse passa por cima")}
+  ${sl("dockZoomMax", "Tamanho no zoom", "Quanto o ícone cresce", 1.2, 2.2, 0.1, FMTS.dockZoomMax)}
+  <div class="grupo">Apps e ícones</div>
+  ${lin("Apps fixos", "Voltar para os mesmos apps fixados na barra de tarefas do Windows", `<button class="bt" data-acao="dockfixos">Refazer</button>`)}
+  ${lin("Ícones trocados", "Voltar todos os ícones para os originais", `<button class="bt" data-acao="dockicones">Voltar</button>`)}
+  <p class="nota">No dock: botão direito num ícone para manter no dock, remover, trocar o ícone ou fechar. Arraste os fixos para mudar a ordem. Botão direito no dock: Menu Iniciar, Wi-Fi e som, notificações. No Launchpad, botão direito num app para mantê-lo no dock.</p>`;
 }
 function widgets() {
   const ind = CHS.map((k) => { const ok = pode(perfil, k); return `<button class="tag ${ok && cfg.ativos.includes(k) ? "on" : ""}" data-ind="${k}" ${ok ? "" : "disabled title=\"Seu cargo não tem acesso\""}>${NOMES[k]}</button>`; }).join("");
@@ -151,10 +166,10 @@ function ajuda() {
   <div class="grupo">Perguntas que funcionam</div>
   ${["Resumo dos indicadores", "SLA por RM / por supervisor", "Sem movimentação em Contagem", "Backlog acima de 10 dias", "Status do pacote JT…", "O que está tocando? · pausa · próxima", "Me lembra de revisar o backlog em 30 min"].map((t) => `<div class="lin"><div class="tx"><b>“${esc(t)}”</b></div></div>`).join("")}`;
 }
-const TELAS: Record<string, () => string> = { geral, aparencia, widgets, player, conta, sobre, ajuda };
+const TELAS: Record<string, () => string> = { geral, aparencia, dock, widgets, player, conta, sobre, ajuda };
 
 function render() {
-  const COR: Record<string, string> = { geral: "#8e8e93", aparencia: "#0a84ff", widgets: "#5e5ce6", player: "#ff375f", conta: "#30d158", sobre: "#8e8e93", ajuda: "#ff9f0a" };
+  const COR: Record<string, string> = { geral: "#8e8e93", aparencia: "#0a84ff", dock: "#64d2ff", widgets: "#5e5ce6", player: "#ff375f", conta: "#30d158", sobre: "#8e8e93", ajuda: "#ff9f0a" };
   $("#menu").innerHTML = SECOES.map(([k, n, ic]) => `<button class="${k === sec ? "on" : ""}" data-sec="${k}"><span class="ic" style="--tile:${COR[k]}">${ic}</span>${n}</button>`).join("");
   $("#titulo").textContent = SECOES.find((s) => s[0] === sec)![1];
   $("#cont").innerHTML = TELAS[sec]();
@@ -174,6 +189,8 @@ document.addEventListener("click", async (e) => {
   if (d.par) { const k = d.par; cfg.parada = cfg.parada.includes(k) ? cfg.parada.filter((x) => x !== k) : [...cfg.parada, k]; await salvar(); render(); return; }
   if (d.auto != null) { try { auto ? await disable() : await enable(); auto = await isEnabled(); } catch { /* sem permissão */ } render(); return; }
   if (d.acao === "site") openUrl(SITE).catch(() => { el.textContent = "Não abriu"; });
+  if (d.acao === "dockfixos") { const l = await invoke<DockApp[]>("dock_fixados").catch(() => [] as DockApp[]); gravarFixosDock(l); await emit("dock-fixos").catch(() => {}); el.textContent = "Pronto"; setTimeout(() => (el.textContent = "Refazer"), 2000); }
+  if (d.acao === "dockicones") { gravarIconesDock({}); await emit("dock-icones").catch(() => {}); el.textContent = "Pronto"; setTimeout(() => (el.textContent = "Voltar"), 2000); }
   if (d.acao === "naoincomodar") invoke("abrir_notif_windows").catch(() => {});
   if (d.acao === "atualizar") { await emitTo("ilha", "bandeja", "atualizar"); el.textContent = "Verificando…"; setTimeout(() => (el.textContent = "Verificar agora"), 3000); }
   if (d.acao === "extagora") { if (!cfg.extPasta) { el.textContent = "Escolha a pasta"; return; } await emitTo("ilha", "bandeja", "extensao"); el.textContent = "Conferindo…"; return; }

@@ -13,8 +13,13 @@
   !define MUI_FINISHPAGE_RUN_TEXT "Abrir o JetPeeky agora"
 !macroend
 
-; ao desinstalar, devolve os balões de notificação que a ilha escondeu
+; ao desinstalar, devolve a barra de tarefas (se o dock estava ligado) e os balões de notificação que a ilha escondeu
 !macro NSIS_HOOK_PREUNINSTALL
+  nsExec::Exec 'taskkill /F /IM ${MAINBINARYNAME}.exe'
+  Pop $R1
+  IfFileExists "$INSTDIR\${MAINBINARYNAME}.exe" 0 +2
+    ExecWait '"$INSTDIR\${MAINBINARYNAME}.exe" --restaurar-barra'
+
   StrCpy $R1 0
   ilha_baloes_loop:
     EnumRegValue $R2 HKCU "Software\IlhaRedesMG\Baloes" $R1
