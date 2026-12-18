@@ -141,10 +141,13 @@ const inds = () => CHAVES.filter((k) => foto?.inds[k]).map((k) => foto!.inds[k]!
 const ind = (k: Chave) => foto?.inds[k] as Ind | undefined;
 /* ---------- escopo dos cards: regional, uma RM, um supervisor ou uma base ----------
    Os cards (notch, painel inicial, bolinha, resumo, Início) usam indC/indsC; as páginas de indicadores e a busca continuam com tudo. */
+/** cargo "Só as franquias" (o banco já entrega só as franquias): a visão geral se chama "Franquias MG" */
+const soFranquias = () => !!perfil && !perfil.dev && !!(perfil.permissoes as Record<string, boolean> | undefined)?.["escopo.franquias"];
+const GERAL = () => (soFranquias() ? "Franquias MG" : "Regional MG");
 const escopoAtivo = () => (cfg.escopo && cfg.escopo.tipo !== "geral" && cfg.escopo.nome ? cfg.escopo : null);
 function escopoNome(curto = false) {
   const e = escopoAtivo();
-  if (!e) return "Regional MG";
+  if (!e) return GERAL();
   return e.tipo === "rm" ? `RM ${e.nome}` : e.tipo === "sup" ? `${curto ? "Sup." : "Supervisor"} ${e.nome}` : e.nome;
 }
 const naEscopo = (e: NonNullable<ReturnType<typeof escopoAtivo>>) => (l: { nome: string; rm: string; sup: string }) => (e.tipo === "base" ? l.nome === e.nome : l[e.tipo as "rm" | "sup"] === e.nome);
@@ -654,10 +657,10 @@ function indCard(k: Chave, g: "rm" | "sup" | null, base: string | null) {
     val = total(I);
     if (g) {
       rows = grupos(I, g).sort(desc).slice(0, 4).map((r) => ({ n: r.nome, v: r.v }));
-      scope = g === "rm" ? "Regional MG · por RM" : "Regional MG · por supervisor";
+      scope = g === "rm" ? `${GERAL()} · por RM` : `${GERAL()} · por supervisor`;
       label = (g === "rm" ? "Ranking por RM" : "Ranking por supervisor") + " (maior → menor)";
     } else {
-      scope = `Regional MG · ${I.periodo}`;
+      scope = `${GERAL()} · ${I.periodo}`;
       if (I.meta != null) { rows = bs.filter((b) => baixo(I, b.v)).slice(0, 3).map((b) => ({ n: b.nome, v: b.v })); label = "Abaixo da meta (maior → menor)"; }
       else { rows = bs.slice(0, 3).map((b) => ({ n: b.nome, v: b.v })); label = "Ranking por base (maior → menor)"; }
     }
@@ -775,7 +778,7 @@ function vEscopo() {
   const at = e ? valor(e.tipo, e.nome) : valor("geral", "");
   const atual = `<div class="ev-atual">
    <span class="ev-av grande ${s && baixo(s, at.v) ? "no" : ""}">${e ? esc(iniciais(e.nome)) : IC.home}</span>
-   <span class="ev-at-t"><small class="mu">Os cards estão mostrando</small><b>${esc(e ? e.nome : "Regional MG")}</b><small class="mu">${e ? `${tipoNome(e.tipo)} · ${at.n} base${at.n === 1 ? "" : "s"}` : `Todas as ${at.n} bases`}</small></span>
+   <span class="ev-at-t"><small class="mu">Os cards estão mostrando</small><b>${esc(e ? e.nome : GERAL())}</b><small class="mu">${e ? `${tipoNome(e.tipo)} · ${at.n} base${at.n === 1 ? "" : "s"}` : `Todas as ${at.n} bases`}</small></span>
    ${s ? `<span class="ev-at-v"><span class="ev-at-anel">${anel(at.v, s.meta, 64, baixo(s, at.v) ? "var(--red)" : "var(--acc)", 6)}<b>${at.v == null ? "—" : Math.round(at.v) + "%"}</b></span><small class="mu">${esc(s.nome)}</small></span>` : ""}
    ${e ? `<button class="bt2" data-act="esc-sel" data-t="geral" data-n="">${IC.home} Voltar para a regional</button>` : ""}
   </div>`;
@@ -1074,7 +1077,7 @@ function resumoDe(nome: string, filtro: (x: { nome: string; rm: string; sup: str
   }
   if (!linhas.length) return say(`Não achei dados de ${nome}.`);
   const k = (linhas.find((r) => r.X.key === "sla") ?? linhas[0]).X.key;
-  listaCard(k, `${tipo} ${nome}`, `${n} unidade${n === 1 ? "" : "s"} · Regional MG`, linhas, tipo === "RM" ? `data-frm="${esc(nome)}"` : "", `${tipo} ${nome}: ${linhas.map((r) => `${r.X.nome} ${fmt(r.X, r.v)}`).join(" · ")}.`);
+  listaCard(k, `${tipo} ${nome}`, `${n} unidade${n === 1 ? "" : "s"} · ${GERAL()}`, linhas, tipo === "RM" ? `data-frm="${esc(nome)}"` : "", `${tipo} ${nome}: ${linhas.map((r) => `${r.X.nome} ${fmt(r.X, r.v)}`).join(" · ")}.`);
 }
 const AJUDA = 'Dá pra pedir: "resumo", "SLA por RM", "piores 5 bases no SLA", "bases abaixo da meta", "meta do SLA", "backlog acima de 10 dias", "dados de BHZ 05", "SLA da RM Fulano", "comparar BHZ 05 e BTM 02", "evolução das entregas", "rastrear JMS…", "me lembra de … em 30 min", "pausar a música", "olhos pixel", "bolinha orbe", "tema neon".';
 
@@ -1133,7 +1136,7 @@ async function run(t: string) {
   if (/atualiz|recarreg/.test(l)) { go("think"); await atualizar(); return say("Indicadores atualizados."); }
 
   // escolher de quem são os dados dos cards
-  if (/(tira|tirar|limpa|limpar|remove)\w* (o )?filtro|(volta|voltar|mostra|mostrar|ver)\w* (?:(?:pra|para|pro|o|a) )*(geral|regional|tudo|todas)/.test(l)) { mudarEscopo("geral"); return say("Pronto, os cards voltaram a mostrar a Regional MG."); }
+  if (/(tira|tirar|limpa|limpar|remove)\w* (o )?filtro|(volta|voltar|mostra|mostrar|ver)\w* (?:(?:pra|para|pro|o|a) )*(geral|regional|tudo|todas)/.test(l)) { mudarEscopo("geral"); return say(`Pronto, os cards voltaram a mostrar ${soFranquias() ? "as Franquias MG" : "a Regional MG"}.`); }
   if (/^(fixa|fixar|filtra|filtrar|foca|focar|acompanha|acompanhar|so mostra|mostra so|mostrar so|ver so|ver apenas|mostrar apenas|cards? d[aoe])/.test(l) || /nos cards/.test(l)) {
     const b = acharBase(l), r = !b ? acharRm(l) : null, sp = !b && !r ? acharSup(l) : null;
     if (b) { mudarEscopo("base", b); return say(`Pronto, os cards agora mostram só ${b}.`); }
@@ -1286,7 +1289,7 @@ function homeCard() {
   }
   // atalhos: botões redondos da Central de Controle
   const cc = (ic: string, t: string, attr: string) => `<button class="cc" ${attr} title="${t}" aria-label="${t}">${IC[ic]}</button>`;
-  const chip = `<button class="ph2-chip" data-act="escopo" title="Ver dados de: ${esc(escopoNome())}">${IC.filter}${esc(e ? (e.tipo === "rm" ? "RM " : e.tipo === "sup" ? "Sup. " : "") + nomeCurto(e.nome) : "Regional MG")}</button>`;
+  const chip = `<button class="ph2-chip" data-act="escopo" title="Ver dados de: ${esc(escopoNome())}">${IC.filter}${esc(e ? (e.tipo === "rm" ? "RM " : e.tipo === "sup" ? "Sup. " : "") + nomeCurto(e.nome) : GERAL())}</button>`;
   $("#hv").innerHTML = `<div class="ph2">
   <div class="ph2-top">${rosto()}<b>${esc(dia[0].toUpperCase() + dia.slice(1))}</b><span class="ph2-h">${hm(d)}</span>${chip}${diaSel ? `<button class="ph2-chip on" data-act="dia-hoje" title="Voltar para hoje">${IC.cal}${esc(diaCurto(diaSel))} ✕</button>` : ""}<span style="flex:1"></span>${atualizacao ? `<button class="ph2-upd" data-act="mostrar-upd" title="Nova versão ${esc(atualizacao.version)}">${IC.up}Atualizar</button>` : ""}<button class="ph2-mais" data-go="panel" data-tab="inicio">Abrir painel ›</button></div>
   <div class="ph2-grid">${wSla}${meio}<div class="ph2-cc">${cc("chart", "Indicadores", 'data-go="panel" data-tab="ind"')}${cc("pkg", "Pacotes", 'data-go="panel" data-tab="pkg"')}${cc("bell", "Lembretes", 'data-go="panel" data-tab="lembretes"')}${cc("chat", "Conversa", 'data-go="panel" data-tab="conversa"')}${cc("music", "Música", 'data-go="panel" data-tab="musica"')}${cc("sliders", "Ajustes", 'data-act="setup"')}</div></div>
@@ -1445,7 +1448,7 @@ function rk() {
   }).join("") || '<div class="vazio">Nada encontrado com esses filtros.</div>';
 }
 function vInd() {
-  const L = escopoAtivo() ? indsC() : inds(); if (!L.length) return `<div class="vazio">${carregando ? "Carregando…" : escopoAtivo() && inds().length ? `Nada de ${esc(escopoNome())} nos indicadores. <button class="bt2" data-act="escopo-geral">Ver a Regional MG</button>` : !foto ? "Conectando ao Redes… os indicadores aparecem assim que a leitura chegar." : "Nenhum indicador disponível para o seu cargo."}</div>`;
+  const L = escopoAtivo() ? indsC() : inds(); if (!L.length) return `<div class="vazio">${carregando ? "Carregando…" : escopoAtivo() && inds().length ? `Nada de ${esc(escopoNome())} nos indicadores. <button class="bt2" data-act="escopo-geral">Ver ${soFranquias() ? "as Franquias MG" : "a Regional MG"}</button>` : !foto ? "Conectando ao Redes… os indicadores aparecem assim que a leitura chegar." : "Nenhum indicador disponível para o seu cargo."}</div>`;
   if (!indP(pi)) pi = L[0].key;
   const I = indP(pi)!, v = total(I);
   const rms = [...new Set(I.linhas.map((x) => x.rm).filter(Boolean))].sort();

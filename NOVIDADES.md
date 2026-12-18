@@ -1,1 +1,1 @@
-SLA corrigido: agora entram só as unidades que têm RM e supervisor cadastrados no Registro de bases. O centro de triagem CGE, que vinha com milhares de pacotes e nenhum assinado, puxava o SLA geral para baixo de todas as RMs; agora o geral bate com as RMs. Vale para o número de agora, a curva do dia e os dias anteriores.
+Cargo Franquias: quem tem o cargo que vê só as franquias passa a ter os indicadores no JetPeeky (SLA, Sem movimentação, Entregas, Backlog e Coletas) só com as franquias, e a visão geral aparece como "Franquias MG" em vez de "Regional MG".
