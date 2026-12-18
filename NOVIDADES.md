@@ -1,1 +1,1 @@
-Os números do JetPeeky agora ficam iguais aos do site: SLA com 2 casas decimais nos dois e sem a linha "Sem RM" nos rankings por RM e por supervisor (as unidades sem RM continuam no total de MG, como no site).
+SLA corrigido: agora entram só as unidades que têm RM e supervisor cadastrados no Registro de bases. O centro de triagem CGE, que vinha com milhares de pacotes e nenhum assinado, puxava o SLA geral para baixo de todas as RMs; agora o geral bate com as RMs. Vale para o número de agora, a curva do dia e os dias anteriores.

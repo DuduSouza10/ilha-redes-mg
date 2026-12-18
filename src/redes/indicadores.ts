@@ -49,11 +49,14 @@ const und = (b: Base | null | undefined, nome: string) => ({ nome: b?.nome ?? no
 const hm = (iso: string) => new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
 const dm = (dia: string) => `${dia.slice(8, 10)}/${dia.slice(5, 7)}`;
 
+/* SLA: só entram as unidades que têm RM e supervisor cadastrados no Registro de bases
+   (fica de fora o que não é base de entrega, como o centro de triagem CGE, que puxava o geral para baixo) */
+const comRmESup = <L extends { base: Base | null }>(l: L) => !!(l.base && (l.base.rm ?? "").trim() && (l.base.supervisor ?? "").trim());
+
 async function sla(bases: Base[]): Promise<Ind<SomaAT>> {
-  const [atual, cfg, curva] = await Promise.all([
+  const [atual, cfg] = await Promise.all([
     buscarAtual(supabase),
     supabase.from("sla_config").select("meta").eq("id", 1).maybeSingle(),
-    buscarCurvaAT(supabase, null).catch(() => []),
   ]);
   // Proteção: se a leitura atual veio com bem menos bases que as anteriores (ex.: alguém atualizou com um
   // acesso do JMS que só enxerga a própria base), usa a última leitura completa do histórico de hoje.
@@ -78,7 +81,9 @@ async function sla(bases: Base[]): Promise<Ind<SomaAT>> {
       aviso = `A última leitura do Redes${quem} veio com só ${atual.linhas.length} base${atual.linhas.length === 1 ? "" : "s"}. Mostrando a última completa, das ${hora}h, com ${rs.length} bases.`;
     }
   }
-  const ls = montarAT(bases, linhasJms);
+  const ls = montarAT(bases, linhasJms).filter(comRmESup);
+  // a curva do dia com as mesmas unidades do número de agora
+  const curva = await buscarCurvaAT(supabase, ls.map((l) => l.chave)).catch(() => []);
   const pts = curva.map((p) => ({ r: hm(p.em), v: slaAT(p) })).filter((p) => p.v != null) as { r: string; v: number }[];
   return {
     key: "sla", nome: "SLA atual", f: "pct", meta: cfg.data?.meta != null ? Number(cfg.data.meta) : null, up: true, u: "%",
@@ -186,8 +191,8 @@ async function slaDia(bases: Base[], dia: string): Promise<Ind<SomaAT>> {
   const [r, cfg] = await Promise.all([buscarDiasAT(supabase, somarDias(dia, -6), dia), supabase.from("sla_config").select("meta").eq("id", 1).maybeSingle()]);
   const doDia = r.linhas.filter((l) => String(l.dia) === dia);
   if (!doDia.length) throw new Error(`O SLA de ${dm(dia)} não está salvo no Redes.`);
-  const ls = montarAT(bases, juntarDiasAT(doDia));
-  const pd = porDiaAT(r.linhas).map((p) => ({ r: dm(p.dia), v: slaAT(p.s) })).filter((p) => p.v != null) as { r: string; v: number }[];
+  const ls = montarAT(bases, juntarDiasAT(doDia)).filter(comRmESup);
+  const pd = porDiaAT(r.linhas, new Set(ls.map((l) => l.chave))).map((p) => ({ r: dm(p.dia), v: slaAT(p.s) })).filter((p) => p.v != null) as { r: string; v: number }[];
   return {
     key: "sla", nome: "SLA", f: "pct", meta: cfg.data?.meta != null ? Number(cfg.data.meta) : null, up: true, u: "%",
     periodo: dataLonga(dia), atualizado: null,
