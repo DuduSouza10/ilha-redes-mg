@@ -114,7 +114,7 @@ fn vigiar_mouse(app: AppHandle) {
             std::thread::sleep(std::time::Duration::from_millis(35));
             let Ok(c) = app.cursor_position() else { continue };
             for (rotulo, w) in app.webview_windows() {
-                if rotulo != "ilha" && rotulo != "dock" && !rotulo.starts_with("ilha-") {
+                if rotulo != "ilha" && !rotulo.starts_with("dock") && !rotulo.starts_with("ilha-") {
                     continue;
                 }
                 if !w.is_visible().unwrap_or(false) {
@@ -215,92 +215,180 @@ fn salvar_print(app: tauri::AppHandle, png: String, nome: String) -> Result<Stri
 
 /* ---------- dock no estilo do Mac ---------- */
 
-/// onde a janela do dock tem que ficar (px físicos: x, y, largura, altura)
-static DOCK_LUGAR: Mutex<Option<(i32, i32, u32, u32)>> = Mutex::new(None);
+/// onde fica cada janela de dock (uma por tela): px físicos da janela, o monitor e a escala dele
+#[derive(Clone)]
+struct LugarDock {
+    rotulo: String,
+    x: i32,
+    y: i32,
+    w: u32,
+    h: u32,
+    mon: [i32; 4],
+    esc: f64,
+    hwnd: isize,
+}
+static DOCKS: Mutex<Vec<LugarDock>> = Mutex::new(Vec::new());
 static DOCK_VIGIA: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// confere sempre se o dock continua colado na borda de baixo: ao reservar o espaço, o Windows
-/// empurra a janela para dentro da área livre (ela subia e ficava por cima das outras janelas)
+/// confere sempre se cada dock continua colado na borda dele: ao reservar o espaço, o Windows
+/// empurra a janela para dentro da área livre (ela saía do lugar e ficava por cima das outras janelas)
 fn vigiar_dock(app: AppHandle) {
     if DOCK_VIGIA.swap(true, std::sync::atomic::Ordering::SeqCst) {
         return;
     }
     std::thread::spawn(move || loop {
         std::thread::sleep(std::time::Duration::from_millis(700));
-        let Some((x, y, w, h)) = DOCK_LUGAR.lock().ok().and_then(|l| *l) else { continue };
-        let Some(j) = app.get_webview_window("dock") else { continue };
-        let (Ok(p), Ok(t)) = (j.outer_position(), j.outer_size()) else { continue };
-        if p.x != x || p.y != y || t.width != w || t.height != h {
-            let _ = j.set_size(tauri::PhysicalSize::new(w, h));
-            let _ = j.set_position(tauri::PhysicalPosition::new(x, y));
+        let docks = DOCKS.lock().map(|d| d.clone()).unwrap_or_default();
+        for l in docks {
+            let Some(j) = app.get_webview_window(&l.rotulo) else { continue };
+            let (Ok(p), Ok(t)) = (j.outer_position(), j.outer_size()) else { continue };
+            if p.x != l.x || p.y != l.y || t.width != l.w || t.height != l.h {
+                let _ = j.set_size(tauri::PhysicalSize::new(l.w, l.h));
+                let _ = j.set_position(tauri::PhysicalPosition::new(l.x, l.y));
+            }
         }
     });
 }
 
-/// janela do dock (para tirar a reserva de espaço ao sair)
-static DOCK_HWND: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
-/// altura da janela do dock (px lógicos): sobra espaço em cima para o zoom, os nomes e os menus
+/// largura da faixa da janela do dock (px lógicos): sobra espaço para o zoom, os nomes e os menus
 const DOCK_JANELA: f64 = 360.0;
 
 fn hwnd_de(w: &tauri::WebviewWindow) -> isize {
     w.hwnd().map(|h| h.0 as isize).unwrap_or(0)
 }
 
-/// liga o dock (esconde a barra do Windows e reserva o espaço embaixo) ou desliga (tudo volta como era)
+fn lado_num(l: &str) -> u8 {
+    match l {
+        "esquerda" => 1,
+        "direita" => 2,
+        _ => 0,
+    }
+}
+
+#[derive(serde::Serialize)]
+struct Tela {
+    nome: String,
+    principal: bool,
+    w: u32,
+    h: u32,
+}
+
+/// telas ligadas no PC (para escolher onde fica o dock)
 #[tauri::command]
-async fn dock_ligar(app: AppHandle, ligar: bool, altura: f64) -> Result<(), String> {
+fn dock_telas(app: AppHandle) -> Vec<Tela> {
+    let p = app.primary_monitor().ok().flatten().and_then(|m| m.name().cloned());
+    app.available_monitors()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|m| Tela { nome: m.name().cloned().unwrap_or_default(), principal: m.name().cloned() == p, w: m.size().width, h: m.size().height })
+        .collect()
+}
+
+fn tirar_reservas() {
+    if let Ok(mut d) = DOCKS.lock() {
+        for l in d.drain(..) {
+            if l.hwnd != 0 {
+                dock::reservar(l.hwnd, [0; 4], 0, false, 0);
+            }
+        }
+    }
+}
+
+/// liga o dock (esconde a barra do Windows; um dock em cada tela escolhida, na borda escolhida)
+/// ou desliga (tudo volta como era)
+#[tauri::command]
+async fn dock_ligar(app: AppHandle, ligar: bool, altura: f64, lado: Option<String>, tela: Option<String>) -> Result<(), String> {
+    tirar_reservas();
     if !ligar {
-        if let Ok(mut l) = DOCK_LUGAR.lock() {
-            *l = None;
-        }
-        let h = DOCK_HWND.swap(0, std::sync::atomic::Ordering::SeqCst);
-        if h != 0 {
-            dock::reservar(h, [0; 4], 0, false);
-        }
         dock::tecla_win(false, || {});
-        for r in ["dock", "launchpad", "anim"] {
-            if let Some(j) = app.get_webview_window(r) {
+        dock::animacoes(false, |_, _, _| {});
+        for (r, j) in app.webview_windows() {
+            if r.starts_with("dock") || r.starts_with("anim") || r == "launchpad" {
                 let _ = j.destroy();
             }
         }
         dock::barra(false);
         return Ok(());
     }
-    let mon = app.primary_monitor().map_err(|e| e.to_string())?.ok_or("sem monitor")?;
-    let (pos, tam, esc) = (*mon.position(), *mon.size(), mon.scale_factor());
-    let alt_px = (DOCK_JANELA * esc).round() as i32;
-    let j = match app.get_webview_window("dock") {
-        Some(j) => j,
-        None => WebviewWindowBuilder::new(&app, "dock", WebviewUrl::App("dock.html".into()))
-            .title("JetPeeky Dock")
-            .transparent(true)
-            .decorations(false)
-            .always_on_top(true)
-            .skip_taskbar(true)
-            .resizable(false)
-            .shadow(false)
-            .focused(false)
-            .visible(false)
-            .build()
-            .map_err(|e| e.to_string())?,
+    let lado = lado.unwrap_or_default();
+    let ld = lado_num(&lado);
+    let tela = tela.unwrap_or_else(|| "principal".into());
+    let principal = app.primary_monitor().map_err(|e| e.to_string())?;
+    let todos = app.available_monitors().unwrap_or_default();
+    let p_nome = principal.as_ref().and_then(|m| m.name().cloned());
+    let mut mons: Vec<tauri::Monitor> = match tela.as_str() {
+        "todas" => {
+            let mut v: Vec<_> = todos.iter().filter(|m| m.name().cloned() == p_nome).cloned().collect();
+            v.extend(todos.iter().filter(|m| m.name().cloned() != p_nome).cloned());
+            v
+        }
+        "principal" => principal.clone().into_iter().collect(),
+        nome => todos.iter().filter(|m| m.name().map(|n| n == nome).unwrap_or(false)).cloned().collect(),
     };
-    let _ = j.set_size(tauri::PhysicalSize::new(tam.width, alt_px as u32));
-    let _ = j.set_position(tauri::PhysicalPosition::new(pos.x, pos.y + tam.height as i32 - alt_px));
-    let _ = j.set_ignore_cursor_events(true);
-    let _ = j.show();
-    let h = hwnd_de(&j);
-    DOCK_HWND.store(h, std::sync::atomic::Ordering::SeqCst);
-    dock::barra(true);
-    // com o dock se escondendo sozinho (altura 0) não há espaço reservado: as janelas usam a tela inteira
-    dock::reservar(h, [pos.x, pos.y, tam.width as i32, tam.height as i32], (altura * esc).round() as i32, altura > 0.0);
-    // depois de reservar o espaço, volta a janela para a borda de baixo e fica de olho
-    let lugar = (pos.x, pos.y + tam.height as i32 - alt_px, tam.width, alt_px as u32);
-    if let Ok(mut l) = DOCK_LUGAR.lock() {
-        *l = Some(lugar);
+    if mons.is_empty() {
+        mons = principal.into_iter().collect();
     }
-    let _ = j.set_size(tauri::PhysicalSize::new(lugar.2, lugar.3));
-    let _ = j.set_position(tauri::PhysicalPosition::new(lugar.0, lugar.1));
+    if mons.is_empty() {
+        return Err("sem monitor".into());
+    }
+    let rotulos: Vec<String> = (0..mons.len()).map(|i| if i == 0 { "dock".to_string() } else { format!("dock-{i}") }).collect();
+    // docks de telas que não estão mais na lista
+    for (r, j) in app.webview_windows() {
+        let anim_de = r.strip_prefix("anim").map(|s| format!("dock{s}"));
+        if (r.starts_with("dock") && !rotulos.contains(&r)) || anim_de.map(|d| !rotulos.contains(&d)).unwrap_or(false) {
+            let _ = j.destroy();
+        }
+    }
+    dock::barra(true);
+    let mut lugares = Vec::new();
+    for (mon, rotulo) in mons.iter().zip(rotulos.iter()) {
+        let (pos, tam, esc) = (*mon.position(), *mon.size(), mon.scale_factor());
+        let faixa = (DOCK_JANELA * esc).round() as i32;
+        let j = match app.get_webview_window(rotulo) {
+            Some(j) => j,
+            None => WebviewWindowBuilder::new(&app, rotulo, WebviewUrl::App("dock.html".into()))
+                .title("JetPeeky Dock")
+                .transparent(true)
+                .decorations(false)
+                .always_on_top(true)
+                .skip_taskbar(true)
+                .resizable(false)
+                .shadow(false)
+                .focused(false)
+                // clicar no dock não tira o foco do app que está na frente (como no Mac)
+                .focusable(false)
+                .visible(false)
+                .build()
+                .map_err(|e| e.to_string())?,
+        };
+        let (x, y, w, h) = match ld {
+            1 => (pos.x, pos.y, faixa as u32, tam.height),
+            2 => (pos.x + tam.width as i32 - faixa, pos.y, faixa as u32, tam.height),
+            _ => (pos.x, pos.y + tam.height as i32 - faixa, tam.width, faixa as u32),
+        };
+        let _ = j.set_size(tauri::PhysicalSize::new(w, h));
+        let _ = j.set_position(tauri::PhysicalPosition::new(x, y));
+        let _ = j.set_ignore_cursor_events(true);
+        let _ = j.show();
+        let hw = hwnd_de(&j);
+        // sem "ocultar automaticamente" e com a reserva ligada, as janelas maximizadas param antes do dock
+        dock::reservar(hw, [pos.x, pos.y, tam.width as i32, tam.height as i32], (altura * esc).round() as i32, altura > 0.0, ld);
+        let _ = j.set_size(tauri::PhysicalSize::new(w, h));
+        let _ = j.set_position(tauri::PhysicalPosition::new(x, y));
+        lugares.push(LugarDock { rotulo: rotulo.clone(), x, y, w, h, mon: [pos.x, pos.y, tam.width as i32, tam.height as i32], esc, hwnd: hw });
+    }
+    if let Ok(mut d) = DOCKS.lock() {
+        *d = lugares;
+    }
     vigiar_dock(app.clone());
+    // animação de minimizar em qualquer janela: avisa o dock da tela onde a janela estava
+    let a = app.clone();
+    dock::animacoes(true, move |h, img, r| {
+        let (cx, cy) = (r[0] + r[2] / 2, r[1] + r[3] / 2);
+        let docks = DOCKS.lock().map(|d| d.clone()).unwrap_or_default();
+        let Some(l) = docks.iter().find(|l| cx >= l.mon[0] && cx < l.mon[0] + l.mon[2] && cy >= l.mon[1] && cy < l.mon[1] + l.mon[3]).or(docks.first()) else { return };
+        let _ = a.emit_to(l.rotulo.as_str(), "janela-min", serde_json::json!({ "hwnd": h, "img": img, "r": r }));
+    });
     Ok(())
 }
 
@@ -365,20 +453,22 @@ fn dock_tecla_win(app: AppHandle, ligar: bool) {
 #[derive(serde::Serialize)]
 struct FotoJanela {
     img: String,
-    /// retângulo visível da janela, em px lógicos a partir do canto do monitor principal
-    x: f64,
-    y: f64,
-    w: f64,
-    h: f64,
+    /// retângulo visível da janela, em px físicos da tela
+    r: [i32; 4],
 }
 
-/// foto da janela para a animação de minimizar (some para dentro do ícone do dock)
+/// foto da janela agora, para a animação de minimizar pelo dock (some para dentro do ícone)
 #[tauri::command]
-async fn dock_foto_janela(app: AppHandle, hwnd: isize) -> Option<FotoJanela> {
-    let mon = app.primary_monitor().ok().flatten()?;
-    let (pos, esc) = (*mon.position(), mon.scale_factor());
-    let (img, r) = tauri::async_runtime::spawn_blocking(move || dock::foto_janela(hwnd, 1100)).await.ok().flatten()?;
-    Some(FotoJanela { img, x: (r[0] - pos.x) as f64 / esc, y: (r[1] - pos.y) as f64 / esc, w: r[2] as f64 / esc, h: r[3] as f64 / esc })
+async fn dock_foto_janela(hwnd: isize) -> Option<FotoJanela> {
+    let (img, r) = tauri::async_runtime::spawn_blocking(move || dock::foto_janela(hwnd, 960)).await.ok().flatten()?;
+    Some(FotoJanela { img, r })
+}
+
+/// foto guardada da janela minimizada (para ela sair do ícone ao restaurar)
+#[tauri::command]
+async fn dock_foto_guardada(hwnd: isize) -> Option<FotoJanela> {
+    let (img, r) = tauri::async_runtime::spawn_blocking(move || dock::foto_guardada(hwnd)).await.ok().flatten()?;
+    Some(FotoJanela { img, r })
 }
 
 /// minimiza ou restaura sem a animação do Windows (a do JetPeeky toca no lugar)
@@ -387,15 +477,17 @@ fn dock_sem_anim(hwnd: isize, minimizar: bool) {
     dock::sem_anim(hwnd, minimizar);
 }
 
-/// toca a animação das janelas numa camada transparente por cima de tudo (não pega cliques)
+/// toca a animação das janelas numa camada transparente por cima de tudo (não pega cliques), na tela
+/// do dock que pediu. A janela vem em px físicos da tela; o ícone, em px lógicos dentro da janela do dock.
 #[tauri::command]
-async fn dock_anim(app: AppHandle, dados: serde_json::Value) -> Result<(), String> {
-    let mon = app.primary_monitor().map_err(|e| e.to_string())?.ok_or("sem monitor")?;
-    let (pos, tam) = (*mon.position(), *mon.size());
-    let j = match app.get_webview_window("anim") {
+async fn dock_anim(app: AppHandle, window: tauri::WebviewWindow, img: String, janela: [f64; 4], icone: [f64; 4], tipo: String, lado: String) -> Result<(), String> {
+    let rotulo = window.label().to_string();
+    let l = DOCKS.lock().ok().and_then(|d| d.iter().find(|l| l.rotulo == rotulo).cloned()).ok_or("dock não encontrado")?;
+    let anim = rotulo.replacen("dock", "anim", 1);
+    let j = match app.get_webview_window(&anim) {
         Some(j) => j,
         None => {
-            let j = WebviewWindowBuilder::new(&app, "anim", WebviewUrl::App("anim.html".into()))
+            let j = WebviewWindowBuilder::new(&app, &anim, WebviewUrl::App("anim.html".into()))
                 .title("JetPeeky Animação")
                 .transparent(true)
                 .decorations(false)
@@ -404,6 +496,7 @@ async fn dock_anim(app: AppHandle, dados: serde_json::Value) -> Result<(), Strin
                 .resizable(false)
                 .shadow(false)
                 .focused(false)
+                .focusable(false)
                 .visible(false)
                 .build()
                 .map_err(|e| e.to_string())?;
@@ -413,10 +506,13 @@ async fn dock_anim(app: AppHandle, dados: serde_json::Value) -> Result<(), Strin
             j
         }
     };
-    let _ = j.set_size(tam);
-    let _ = j.set_position(pos);
+    let (m, e) = (l.mon, l.esc);
+    let jan = [(janela[0] - m[0] as f64) / e, (janela[1] - m[1] as f64) / e, janela[2] / e, janela[3] / e];
+    let ic = [(l.x - m[0]) as f64 / e + icone[0], (l.y - m[1]) as f64 / e + icone[1], icone[2], icone[3]];
+    let _ = j.set_size(tauri::PhysicalSize::new(m[2] as u32, m[3] as u32));
+    let _ = j.set_position(tauri::PhysicalPosition::new(m[0], m[1]));
     let _ = j.show();
-    let _ = app.emit_to("anim", "genie", dados);
+    let _ = app.emit_to(anim.as_str(), "genie", serde_json::json!({ "img": img, "janela": jan, "icone": ic, "tipo": tipo, "lado": lado }));
     Ok(())
 }
 
@@ -433,7 +529,13 @@ async fn dock_launchpad(app: AppHandle, abrir: bool) -> Result<(), String> {
         }
         return Ok(());
     }
-    let mon = app.primary_monitor().map_err(|e| e.to_string())?.ok_or("sem monitor")?;
+    // abre na tela onde está o mouse (o dock de cada tela abre o Launchpad nela)
+    let mon = app
+        .cursor_position()
+        .ok()
+        .and_then(|c| app.monitor_from_point(c.x, c.y).ok().flatten())
+        .or(app.primary_monitor().ok().flatten())
+        .ok_or("sem monitor")?;
     let (pos, tam) = (*mon.position(), *mon.size());
     let j = match app.get_webview_window("launchpad") {
         Some(j) => j,
@@ -512,7 +614,7 @@ pub fn run() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
-        .invoke_handler(tauri::generate_handler![sessao_ler, sessao_salvar, sessao_apagar, abrir_setup, midia_controle, ilha_area, abrir_ajustes, midia_abrir, ilha_extra, ilha_extras_fechar, abrir_notif_windows, notif_baloes, cursor_pos, midia_nivel, ext_versao, ext_procurar, ext_escolher, ext_atualizar, salvar_print, dock_ligar, dock_janelas, dock_icone, dock_fixados, dock_apps, dock_focar, dock_minimizar, dock_fechar, dock_abrir, dock_atalho, dock_launchpad, dock_tela_cheia, dock_tecla_win, dock_foto_janela, dock_sem_anim, dock_anim])
+        .invoke_handler(tauri::generate_handler![sessao_ler, sessao_salvar, sessao_apagar, abrir_setup, midia_controle, ilha_area, abrir_ajustes, midia_abrir, ilha_extra, ilha_extras_fechar, abrir_notif_windows, notif_baloes, cursor_pos, midia_nivel, ext_versao, ext_procurar, ext_escolher, ext_atualizar, salvar_print, dock_ligar, dock_janelas, dock_icone, dock_fixados, dock_apps, dock_focar, dock_minimizar, dock_fechar, dock_abrir, dock_atalho, dock_launchpad, dock_tela_cheia, dock_tecla_win, dock_foto_janela, dock_foto_guardada, dock_sem_anim, dock_anim, dock_telas])
         .setup(|app| {
             let painel = MenuItem::with_id(app, "painel", "Abrir painel", true, None::<&str>)?;
             let config = MenuItem::with_id(app, "config", "Configurações", true, None::<&str>)?;
@@ -547,10 +649,8 @@ pub fn run() {
         .run(|_app, ev| {
             // ao fechar o JetPeeky, a barra de tarefas do Windows volta
             if let tauri::RunEvent::Exit = ev {
-                let h = DOCK_HWND.swap(0, std::sync::atomic::Ordering::SeqCst);
-                if h != 0 {
-                    dock::reservar(h, [0; 4], 0, false);
-                }
+                tirar_reservas();
+                dock::animacoes(false, |_, _, _| {});
                 dock::barra(false);
             }
         });

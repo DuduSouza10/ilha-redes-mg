@@ -141,7 +141,9 @@ mod w {
 
     /* ---------- espaço reservado embaixo (como uma barra do Windows) ---------- */
 
-    pub fn reservar(hwnd: isize, mon: [i32; 4], altura: i32, ligar: bool) {
+    /// lado: 0 = embaixo, 1 = esquerda, 2 = direita
+    pub fn reservar(hwnd: isize, mon: [i32; 4], altura: i32, ligar: bool, lado: u8) {
+        use windows::Win32::UI::Shell::{ABE_LEFT, ABE_RIGHT};
         unsafe {
             let mut abd = APPBARDATA { cbSize: std::mem::size_of::<APPBARDATA>() as u32, hWnd: HWND(hwnd as *mut core::ffi::c_void), ..Default::default() };
             if !ligar {
@@ -150,15 +152,55 @@ mod w {
             }
             abd.uCallbackMessage = 0x0400 + 77;
             SHAppBarMessage(ABM_NEW, &mut abd);
-            abd.uEdge = ABE_BOTTOM;
-            abd.rc = RECT { left: mon[0], top: mon[1] + mon[3] - altura, right: mon[0] + mon[2], bottom: mon[1] + mon[3] };
-            SHAppBarMessage(ABM_QUERYPOS, &mut abd);
-            abd.rc.top = abd.rc.bottom - altura;
+            match lado {
+                1 => {
+                    abd.uEdge = ABE_LEFT;
+                    abd.rc = RECT { left: mon[0], top: mon[1], right: mon[0] + altura, bottom: mon[1] + mon[3] };
+                    SHAppBarMessage(ABM_QUERYPOS, &mut abd);
+                    abd.rc.right = abd.rc.left + altura;
+                }
+                2 => {
+                    abd.uEdge = ABE_RIGHT;
+                    abd.rc = RECT { left: mon[0] + mon[2] - altura, top: mon[1], right: mon[0] + mon[2], bottom: mon[1] + mon[3] };
+                    SHAppBarMessage(ABM_QUERYPOS, &mut abd);
+                    abd.rc.left = abd.rc.right - altura;
+                }
+                _ => {
+                    abd.uEdge = ABE_BOTTOM;
+                    abd.rc = RECT { left: mon[0], top: mon[1] + mon[3] - altura, right: mon[0] + mon[2], bottom: mon[1] + mon[3] };
+                    SHAppBarMessage(ABM_QUERYPOS, &mut abd);
+                    abd.rc.top = abd.rc.bottom - altura;
+                }
+            }
             SHAppBarMessage(ABM_SETPOS, &mut abd);
         }
     }
 
     /* ---------- janelas abertas ---------- */
+
+    /// a última janela de outro programa que esteve na frente. Clicar no dock, no Launchpad ou na ilha
+    /// não conta: assim o dock sabe qual app estava na frente antes do clique (e minimiza em vez de só focar)
+    static ULTIMA_FRENTE: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
+    static FRENTE_MUDOU: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+    fn agora_ms() -> u64 {
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+    }
+
+    fn anotar_frente(f: HWND) {
+        if f.is_invalid() || pid(f) == unsafe { GetCurrentProcessId() } {
+            return;
+        }
+        if ULTIMA_FRENTE.swap(f.0 as isize, Ordering::SeqCst) != f.0 as isize {
+            FRENTE_MUDOU.store(agora_ms(), Ordering::SeqCst);
+        }
+    }
+
+    fn frente_externa() -> HWND {
+        let f = unsafe { GetForegroundWindow() };
+        anotar_frente(f);
+        HWND(ULTIMA_FRENTE.load(Ordering::SeqCst) as *mut core::ffi::c_void)
+    }
 
     unsafe extern "system" fn junta(h: HWND, l: LPARAM) -> windows::core::BOOL {
         let v = &mut *(l.0 as *mut Vec<HWND>);
@@ -215,7 +257,7 @@ mod w {
             let _ = EnumWindows(Some(junta), LPARAM(&mut hs as *mut _ as isize));
         }
         let eu = unsafe { GetCurrentProcessId() };
-        let frente = unsafe { GetForegroundWindow() };
+        let frente = frente_externa();
         let mut out = Vec::new();
         for h in hs {
             unsafe {
@@ -479,6 +521,7 @@ mod w {
     }
     /// minimiza ou restaura sem a animação do Windows (a do JetPeeky toca no lugar dela)
     pub fn sem_anim(h: isize, minimizar: bool) {
+        suprimir(h);
         let antes = anim_windows(Some(false));
         unsafe {
             let _ = ShowWindow(hwnd(h), if minimizar { SW_MINIMIZE } else { SW_RESTORE });
@@ -494,27 +537,47 @@ mod w {
         });
     }
 
-    /// foto da janela (como ela está na tela) e o retângulo visível dela, em px físicos da tela
-    pub fn foto_janela(h: isize, larg_max: i32) -> Option<(String, [i32; 4])> {
+    /// foto de uma janela: pixels RGBA já reduzidos e o retângulo visível dela (px físicos da tela)
+    #[derive(Clone)]
+    struct Foto {
+        px: Vec<u8>,
+        w: i32,
+        h: i32,
+        r: [i32; 4],
+        em: u64,
+    }
+
+    fn fotos() -> &'static Mutex<HashMap<isize, Foto>> {
+        static F: OnceLock<Mutex<HashMap<isize, Foto>>> = OnceLock::new();
+        F.get_or_init(|| Mutex::new(HashMap::new()))
+    }
+
+    /// retângulo visível da janela (sem a sombra invisível em volta) e o retângulo inteiro dela
+    fn retangulos(hw: HWND) -> Option<(RECT, RECT)> {
         use windows::Win32::Graphics::Dwm::DWMWA_EXTENDED_FRAME_BOUNDS;
-        use windows::Win32::Graphics::Gdi::{CreateCompatibleBitmap, GetDC, ReleaseDC, SelectObject, SetStretchBltMode, StretchBlt, HALFTONE, SRCCOPY};
-        use windows::Win32::Storage::Xps::{PrintWindow, PRINT_WINDOW_FLAGS};
         use windows::Win32::UI::WindowsAndMessaging::GetWindowRect;
-        let hw = hwnd(h);
         unsafe {
-            if IsIconic(hw).as_bool() {
-                return None;
-            }
             let mut r = RECT::default();
             GetWindowRect(hw, &mut r).ok()?;
-            // a parte visível (sem a sombra invisível em volta da janela)
             let mut v = r;
             let _ = DwmGetWindowAttribute(hw, DWMWA_EXTENDED_FRAME_BOUNDS, &mut v as *mut _ as *mut core::ffi::c_void, std::mem::size_of::<RECT>() as u32);
-            let (ww, wh) = (r.right - r.left, r.bottom - r.top);
-            let (vw, vh) = (v.right - v.left, v.bottom - v.top);
-            if ww <= 0 || wh <= 0 || vw <= 0 || vh <= 0 {
+            if r.right <= r.left || r.bottom <= r.top || v.right <= v.left || v.bottom <= v.top {
                 return None;
             }
+            Some((v, r))
+        }
+    }
+
+    fn tirar_foto(hw: HWND, larg_max: i32) -> Option<Foto> {
+        use windows::Win32::Graphics::Gdi::{CreateCompatibleBitmap, GetDC, ReleaseDC, SelectObject, SetStretchBltMode, StretchBlt, HALFTONE, SRCCOPY};
+        use windows::Win32::Storage::Xps::{PrintWindow, PRINT_WINDOW_FLAGS};
+        unsafe {
+            if IsIconic(hw).as_bool() || !IsWindowVisible(hw).as_bool() {
+                return None;
+            }
+            let (v, r) = retangulos(hw)?;
+            let (ww, wh) = (r.right - r.left, r.bottom - r.top);
+            let (vw, vh) = (v.right - v.left, v.bottom - v.top);
             let k = (larg_max as f64 / vw as f64).min(1.0);
             let (tw, th) = (((vw as f64) * k).round().max(1.0) as i32, ((vh as f64) * k).round().max(1.0) as i32);
             let tela = GetDC(None);
@@ -546,36 +609,210 @@ mod w {
             if n == 0 {
                 return None;
             }
+            // foto toda preta: o programa não deixa tirar foto assim (fica sem animação)
+            if buf.chunks_exact(4).step_by(97).all(|p| p[0] < 3 && p[1] < 3 && p[2] < 3) {
+                return None;
+            }
             for px in buf.chunks_exact_mut(4) {
                 px.swap(0, 2);
                 px[3] = 255;
             }
-            let mut png_bytes = Vec::new();
-            {
-                let mut enc = png::Encoder::new(&mut png_bytes, tw as u32, th as u32);
-                enc.set_color(png::ColorType::Rgba);
-                enc.set_depth(png::BitDepth::Eight);
-                enc.set_compression(png::Compression::Fast);
-                let mut wr = enc.write_header().ok()?;
-                wr.write_image_data(&buf).ok()?;
-            }
-            use base64::Engine;
-            Some((format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png_bytes)), [v.left, v.top, vw, vh]))
+            Some(Foto { px: buf, w: tw, h: th, r: [v.left, v.top, vw, vh], em: agora_ms() })
         }
     }
 
+    fn png(f: &Foto) -> Option<String> {
+        let mut png_bytes = Vec::new();
+        {
+            let mut enc = png::Encoder::new(&mut png_bytes, f.w as u32, f.h as u32);
+            enc.set_color(png::ColorType::Rgba);
+            enc.set_depth(png::BitDepth::Eight);
+            enc.set_compression(png::Compression::Fast);
+            let mut wr = enc.write_header().ok()?;
+            wr.write_image_data(&f.px).ok()?;
+        }
+        use base64::Engine;
+        Some(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png_bytes)))
+    }
+
+    fn guardar(h: isize, f: Foto) {
+        if let Ok(mut m) = fotos().lock() {
+            m.insert(h, f);
+            while m.len() > 12 {
+                let Some(velha) = m.iter().min_by_key(|(_, f)| f.em).map(|(k, _)| *k) else { break };
+                m.remove(&velha);
+            }
+        }
+    }
+
+    const LARGURA_FOTO: i32 = 960;
+
+    /// foto da janela agora (ela vai ser minimizada pelo dock) e o retângulo visível dela em px físicos
+    pub fn foto_janela(h: isize, _larg_max: i32) -> Option<(String, [i32; 4])> {
+        let f = tirar_foto(hwnd(h), LARGURA_FOTO).or_else(|| fotos().lock().ok()?.get(&h).cloned())?;
+        guardar(h, f.clone());
+        // o dock toca a animação ele mesmo: o aviso de "minimizou" dessa janela não toca outra
+        suprimir(h);
+        Some((png(&f)?, f.r))
+    }
+
+    /// foto guardada de uma janela minimizada (para ela sair do ícone ao restaurar)
+    pub fn foto_guardada(h: isize) -> Option<(String, [i32; 4])> {
+        let f = fotos().lock().ok()?.get(&h).cloned()?;
+        Some((png(&f)?, f.r))
+    }
+
+    fn suprimidas() -> &'static Mutex<HashMap<isize, u64>> {
+        static S: OnceLock<Mutex<HashMap<isize, u64>>> = OnceLock::new();
+        S.get_or_init(|| Mutex::new(HashMap::new()))
+    }
+    fn suprimir(h: isize) {
+        if let Ok(mut s) = suprimidas().lock() {
+            s.insert(h, agora_ms());
+        }
+    }
+
+    /* ---------- animação de qualquer janela que minimiza ----------
+       Enquanto o dock está ligado, a animação do próprio Windows fica desligada e o JetPeeky toca a dele
+       (a janela escorre para dentro do ícone) quando qualquer janela minimiza: pelo botão dela, pelo dock ou
+       pelo teclado. Para isso guarda uma foto de cada janela que fica na frente (ao chegar na frente, quando o
+       mouse vai para os botões do canto dela e de tempos em tempos), porque a janela minimizada não dá foto. */
+    static ANIM_LIGADA: AtomicBool = AtomicBool::new(false);
+    static ANIM_THREADS: AtomicBool = AtomicBool::new(false);
+    static ANIM_ANTES: Mutex<Option<bool>> = Mutex::new(None);
+    static AO_MIN: OnceLock<Box<dyn Fn(isize, String, [i32; 4]) + Send + Sync>> = OnceLock::new();
+
+    unsafe extern "system" fn ao_evento(_g: windows::Win32::UI::Accessibility::HWINEVENTHOOK, ev: u32, h: HWND, obj: i32, filho: i32, _t: u32, _m: u32) {
+        if obj != 0 || filho != 0 || h.is_invalid() {
+            return;
+        }
+        match ev {
+            0x0003 => anotar_frente(h),
+            0x0016 if ANIM_LIGADA.load(Ordering::SeqCst) => {
+                let k = h.0 as isize;
+                let agora = agora_ms();
+                let pulada = suprimidas().lock().ok().map(|mut s| {
+                    s.retain(|_, em| agora.saturating_sub(*em) < 5000);
+                    s.remove(&k).is_some()
+                });
+                if pulada == Some(true) {
+                    return;
+                }
+                let Some(f) = fotos().lock().ok().and_then(|m| m.get(&k).cloned()) else { return };
+                std::thread::spawn(move || {
+                    if let (Some(img), Some(cb)) = (png(&f), AO_MIN.get()) {
+                        cb(k, img, f.r);
+                    }
+                });
+            }
+            _ => {}
+        }
+    }
+
+    /// tira as fotos das janelas da frente (só o necessário: é rápido, mas não é de graça)
+    fn fotografo() {
+        use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
+        let mut ult: (isize, RECT, u64) = (0, RECT::default(), 0);
+        let mut na_zona = false;
+        loop {
+            std::thread::sleep(std::time::Duration::from_millis(120));
+            if !ANIM_LIGADA.load(Ordering::SeqCst) {
+                continue;
+            }
+            let f = frente_externa();
+            if f.is_invalid() || unsafe { IsIconic(f).as_bool() || !IsWindowVisible(f).as_bool() } {
+                continue;
+            }
+            let cl = classe(f);
+            if matches!(cl.as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd") || tela_cheia() {
+                continue;
+            }
+            let Some((v, _)) = retangulos(f) else { continue };
+            let k = f.0 as isize;
+            let agora = agora_ms();
+            // esperando a janela parar de mexer (arrastando ou mudando de tamanho)
+            if ult.0 != k || ult.1 != v {
+                ult = (k, v, agora);
+                continue;
+            }
+            if agora.saturating_sub(ult.2) < 300 || agora.saturating_sub(FRENTE_MUDOU.load(Ordering::SeqCst)) < 350 {
+                continue;
+            }
+            let mut c = windows::Win32::Foundation::POINT::default();
+            let _ = unsafe { GetCursorPos(&mut c) };
+            // o mouse foi para os botões do canto (minimizar, maximizar, fechar)
+            let zona = c.y >= v.top && c.y <= v.top + 56 && c.x >= v.right - 260 && c.x <= v.right;
+            let entrou = zona && !na_zona;
+            na_zona = zona;
+            let guardada = fotos().lock().ok().and_then(|m| m.get(&k).map(|x| (x.r, x.em)));
+            let precisa = match guardada {
+                None => true,
+                Some((r, em)) => r != [v.left, v.top, v.right - v.left, v.bottom - v.top] || entrou || (zona && agora.saturating_sub(em) > 1500) || agora.saturating_sub(em) > 6000,
+            };
+            if precisa {
+                if let Some(foto) = tirar_foto(f, LARGURA_FOTO) {
+                    guardar(k, foto);
+                }
+            }
+        }
+    }
+
+    /// liga (ou desliga) a animação do JetPeeky em todas as janelas
+    pub fn animacoes(ligar: bool, ao_min: impl Fn(isize, String, [i32; 4]) + Send + Sync + 'static) {
+        let _ = AO_MIN.set(Box::new(ao_min));
+        if let Ok(mut a) = ANIM_ANTES.lock() {
+            if ligar && a.is_none() {
+                *a = Some(anim_windows(Some(false)));
+            } else if !ligar {
+                if let Some(antes) = a.take() {
+                    anim_windows(Some(antes));
+                }
+            }
+        }
+        ANIM_LIGADA.store(ligar, Ordering::SeqCst);
+        if !ligar || ANIM_THREADS.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        std::thread::spawn(fotografo);
+        std::thread::spawn(|| unsafe {
+            use windows::Win32::UI::Accessibility::SetWinEventHook;
+            use windows::Win32::UI::WindowsAndMessaging::{DispatchMessageW, GetMessageW, TranslateMessage, MSG, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS};
+            let fl = WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS;
+            let _ = SetWinEventHook(0x0003, 0x0003, None, Some(ao_evento), 0, 0, fl);
+            let _ = SetWinEventHook(0x0016, 0x0016, None, Some(ao_evento), 0, 0, fl);
+            let mut m = MSG::default();
+            while GetMessageW(&mut m, None, 0, 0).as_bool() {
+                let _ = TranslateMessage(&m);
+                DispatchMessageW(&m);
+            }
+        });
+    }
+
     /* ---------- tecla Windows sozinha abre o Launchpad ----------
-       Um gancho do teclado vê a tecla Windows. Se ela foi apertada e solta sem outra tecla no meio,
-       o JetPeeky segura o "soltar", manda uma tecla neutra (assim o Menu Iniciar não abre) e abre o Launchpad.
-       Atalhos como Win+E, Win+D e Win+Shift+S continuam iguais. */
+       Um gancho do teclado segura a tecla Windows desde o momento em que ela desce: o Windows nem fica sabendo.
+       Se outra tecla for apertada com ela (Win+E, Win+D, Win+Shift+S…), o JetPeeky manda a tecla Windows e
+       essa outra tecla na ordem certa, e o atalho funciona igual. Se ela for solta sozinha, abre (ou fecha) o
+       Launchpad, e o Menu Iniciar não abre nunca, nem com o Launchpad aberto. */
     static WIN_ATIVO: AtomicBool = AtomicBool::new(false);
     static WIN_BAIXO: AtomicBool = AtomicBool::new(false);
-    static WIN_OUTRA: AtomicBool = AtomicBool::new(false);
+    /// a tecla Windows já foi mandada para o Windows (virou atalho)
+    static WIN_MANDADA: AtomicBool = AtomicBool::new(false);
+    static WIN_VK: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     static GANCHO: AtomicBool = AtomicBool::new(false);
     static AO_WIN: OnceLock<Box<dyn Fn() + Send + Sync>> = OnceLock::new();
 
+    fn tecla_igual(k: &windows::Win32::UI::WindowsAndMessaging::KBDLLHOOKSTRUCT, solta: bool) -> INPUT {
+        use windows::Win32::UI::Input::KeyboardAndMouse::KEYEVENTF_EXTENDEDKEY;
+        let mut fl = if solta { KEYEVENTF_KEYUP } else { KEYBD_EVENT_FLAGS(0) };
+        if k.flags.0 & 1 != 0 {
+            fl |= KEYEVENTF_EXTENDEDKEY;
+        }
+        INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VIRTUAL_KEY(k.vkCode as u16), wScan: k.scanCode as u16, dwFlags: fl, time: 0, dwExtraInfo: MARCA } } }
+    }
+
     unsafe extern "system" fn gancho_teclado(code: i32, w: WPARAM, l: LPARAM) -> windows::Win32::Foundation::LRESULT {
-        use windows::Win32::UI::Input::KeyboardAndMouse::VK_RWIN;
+        use windows::Win32::Foundation::LRESULT;
+        use windows::Win32::UI::Input::KeyboardAndMouse::{KEYEVENTF_EXTENDEDKEY, VK_RWIN};
         use windows::Win32::UI::WindowsAndMessaging::{CallNextHookEx, KBDLLHOOKSTRUCT, WM_KEYDOWN, WM_KEYUP, WM_SYSKEYDOWN, WM_SYSKEYUP};
         if code >= 0 && WIN_ATIVO.load(Ordering::SeqCst) {
             let k = &*(l.0 as *const KBDLLHOOKSTRUCT);
@@ -586,21 +823,41 @@ mod w {
                 let eh_win = k.vkCode == VK_LWIN.0 as u32 || k.vkCode == VK_RWIN.0 as u32;
                 if eh_win && baixo {
                     if !WIN_BAIXO.swap(true, Ordering::SeqCst) {
-                        WIN_OUTRA.store(false, Ordering::SeqCst);
+                        WIN_MANDADA.store(false, Ordering::SeqCst);
+                        WIN_VK.store(k.vkCode, Ordering::SeqCst);
                     }
-                } else if eh_win && cima {
-                    WIN_BAIXO.store(false, Ordering::SeqCst);
-                    if !WIN_OUTRA.load(Ordering::SeqCst) {
-                        // tecla neutra antes de soltar: o Windows não abre o Menu Iniciar
-                        let v = [tecla(VIRTUAL_KEY(0xE8), false), tecla(VIRTUAL_KEY(0xE8), true), tecla(VIRTUAL_KEY(k.vkCode as u16), true)];
+                    // segura (o repetir da tecla também)
+                    return LRESULT(1);
+                }
+                if eh_win && cima {
+                    let estava = WIN_BAIXO.swap(false, Ordering::SeqCst);
+                    if WIN_MANDADA.swap(false, Ordering::SeqCst) {
+                        // virou atalho: solta a tecla Windows que foi mandada
+                        let v = [INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VIRTUAL_KEY(WIN_VK.load(Ordering::SeqCst) as u16), wScan: 0, dwFlags: KEYEVENTF_KEYUP | KEYEVENTF_EXTENDEDKEY, time: 0, dwExtraInfo: MARCA } } }];
                         SendInput(&v, std::mem::size_of::<INPUT>() as i32);
+                    } else if estava {
                         if let Some(f) = AO_WIN.get() {
                             f();
                         }
-                        return windows::Win32::Foundation::LRESULT(1);
                     }
-                } else if baixo && WIN_BAIXO.load(Ordering::SeqCst) {
-                    WIN_OUTRA.store(true, Ordering::SeqCst);
+                    return LRESULT(1);
+                }
+                if baixo && WIN_BAIXO.load(Ordering::SeqCst) && k.vkCode == 0x4C && !WIN_MANDADA.load(Ordering::SeqCst) {
+                    // Win+L: bloqueia o computador (o Windows não aceita esse atalho mandado por programa)
+                    WIN_MANDADA.store(false, Ordering::SeqCst);
+                    WIN_BAIXO.store(false, Ordering::SeqCst);
+                    let _ = windows::Win32::System::Shutdown::LockWorkStation();
+                    return LRESULT(1);
+                }
+                if baixo && WIN_BAIXO.load(Ordering::SeqCst) {
+                    // outra tecla com a Windows apertada: manda Windows + essa tecla, nessa ordem
+                    let mut v = Vec::with_capacity(2);
+                    if !WIN_MANDADA.swap(true, Ordering::SeqCst) {
+                        v.push(INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VIRTUAL_KEY(WIN_VK.load(Ordering::SeqCst) as u16), wScan: 0, dwFlags: KEYEVENTF_EXTENDEDKEY, time: 0, dwExtraInfo: MARCA } } });
+                    }
+                    v.push(tecla_igual(k, false));
+                    SendInput(&v, std::mem::size_of::<INPUT>() as i32);
+                    return LRESULT(1);
                 }
             }
         }
@@ -610,6 +867,8 @@ mod w {
     pub fn tecla_win(ligar: bool, ao_apertar: impl Fn() + Send + Sync + 'static) {
         let _ = AO_WIN.set(Box::new(ao_apertar));
         WIN_ATIVO.store(ligar, Ordering::SeqCst);
+        WIN_BAIXO.store(false, Ordering::SeqCst);
+        WIN_MANDADA.store(false, Ordering::SeqCst);
         if !ligar || GANCHO.swap(true, Ordering::SeqCst) {
             return;
         }
@@ -748,7 +1007,7 @@ mod w {
 }
 
 #[cfg(windows)]
-pub use w::{abrir, atalho, captura, fechar, fixados_windows, focar, foto_janela, janelas, minimizar, reservar, sem_anim, tecla_win, tela_cheia, todos_apps};
+pub use w::{abrir, animacoes, atalho, captura, fechar, fixados_windows, focar, foto_guardada, foto_janela, janelas, minimizar, reservar, sem_anim, tecla_win, tela_cheia, todos_apps};
 
 #[cfg(windows)]
 pub fn barra(esconder: bool) {
@@ -794,7 +1053,7 @@ pub fn janelas() -> Vec<Janela> {
     Vec::new()
 }
 #[cfg(not(windows))]
-pub fn reservar(_h: isize, _m: [i32; 4], _a: i32, _l: bool) {}
+pub fn reservar(_h: isize, _m: [i32; 4], _a: i32, _l: bool, _lado: u8) {}
 #[cfg(not(windows))]
 pub fn focar(_h: isize) {}
 #[cfg(not(windows))]
@@ -811,6 +1070,12 @@ pub fn fixados_windows() -> Vec<App> {
 }
 #[cfg(not(windows))]
 pub fn sem_anim(_h: isize, _m: bool) {}
+#[cfg(not(windows))]
+pub fn foto_guardada(_h: isize) -> Option<(String, [i32; 4])> {
+    None
+}
+#[cfg(not(windows))]
+pub fn animacoes(_l: bool, _f: impl Fn(isize, String, [i32; 4]) + Send + Sync + 'static) {}
 #[cfg(not(windows))]
 pub fn foto_janela(_h: isize, _l: i32) -> Option<(String, [i32; 4])> {
     None

@@ -9,7 +9,9 @@
     "ajustes",
     "dock",
     "launchpad",
-    "anim"
+    "anim",
+    "dock-*",
+    "anim-*"
   ],
   "permissions": [
     "core:default",

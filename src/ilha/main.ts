@@ -1842,11 +1842,11 @@ async function sincronizarDock() {
   if (secundaria) return;
   // tecla Windows sozinha abre o Launchpad (só com o dock ligado)
   invoke("dock_tecla_win", { ligar: !!cfg.dockOn && cfg.dockTeclaWin !== false }).catch(() => {});
-  const k = `${!!cfg.dockOn}|${dockAltura(cfg)}`;
+  const k = `${!!cfg.dockOn}|${dockAltura(cfg)}|${cfg.dockLado}|${cfg.dockTela}`;
   if (k === dockAntes) return;
   const mudouEspaco = dockAntes !== "";
   dockAntes = k;
-  await invoke("dock_ligar", { ligar: !!cfg.dockOn, altura: dockAltura(cfg) }).catch(() => {});
+  await invoke("dock_ligar", { ligar: !!cfg.dockOn, altura: dockAltura(cfg), lado: cfg.dockLado || "baixo", tela: cfg.dockTela || "principal" }).catch(() => {});
   // a área livre da tela mudou: a ilha se ajusta a ela
   if (mudouEspaco) setTimeout(() => cobrirTela().then(() => go(S)), 700);
 }

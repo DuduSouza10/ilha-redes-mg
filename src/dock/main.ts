@@ -18,6 +18,9 @@ type Item = { k: string; nome: string; id: string; app: string; tipo: Tipo; img?
 const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector(s) as T;
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** borda da tela onde fica o dock */
+const lado = () => (cfg.dockLado === "esquerda" || cfg.dockLado === "direita" ? cfg.dockLado : "baixo");
+const deLado = () => lado() !== "baixo";
 
 let cfg = lerCfg();
 let fixos: DockApp[] = lerFixosDock() ?? [];
@@ -80,10 +83,11 @@ let assinatura = "";
 function desenhar(forcar = false) {
   const { esq, dir } = itens();
   lista = [...esq, ...dir];
-  const sig = [...esq.map((i) => i.k), "|", ...dir.map((i) => i.k)].join(",") + JSON.stringify(Object.keys(meusIcones)) + cfg.dockTam;
+  const sig = [...esq.map((i) => i.k), "|", ...dir.map((i) => i.k)].join(",") + JSON.stringify(Object.keys(meusIcones)) + cfg.dockTam + lado();
   const b = $("#barra");
   document.documentElement.style.setProperty("--s", (Number(cfg.dockTam) || 50) + "px");
   document.documentElement.dataset.tema = cfg.dockTema === "claro" ? "claro" : "escuro";
+  document.documentElement.dataset.lado = lado();
   if (forcar || sig !== assinatura) {
     assinatura = sig;
     const item = (it: Item) => `<button class="it ${it.tipo}" data-k="${esc(it.k)}" ${it.tipo === "fixo" ? 'draggable="true"' : ""} aria-label="${esc(it.nome)}">${htmlIcone(it)}<i class="pt"></i></button>`;
@@ -109,13 +113,14 @@ function desenhar(forcar = false) {
 }
 
 /* ---------- zoom (como no Mac: cresce perto do mouse) ---------- */
+/** posição de cada ícone ao longo do dock (x embaixo, y nos lados) e a do mouse */
 let base: { k: string; cx: number }[] | null = null;
 let mouseX: number | null = null;
 function aplicarZoom() {
   const S = Number(cfg.dockTam) || 50;
   const max = cfg.dockZoom ? Math.min(2.2, Math.max(1.1, Number(cfg.dockZoomMax) || 1.7)) : 1;
   const els = [...document.querySelectorAll<HTMLElement>("#barra .it")];
-  if (!base) base = els.map((e) => { const r = e.getBoundingClientRect(); return { k: e.dataset.k!, cx: r.left + r.width / 2 }; });
+  if (!base) base = els.map((e) => { const r = e.getBoundingClientRect(); return { k: e.dataset.k!, cx: deLado() ? r.top + r.height / 2 : r.left + r.width / 2 }; });
   const R = S * 3;
   for (const e of els) {
     const b = base.find((x) => x.k === e.dataset.k);
@@ -126,11 +131,17 @@ function aplicarZoom() {
   area();
 }
 const barra = () => $("#barra");
+/** o mouse está no dock ou na área do zoom em volta dele */
+function noDock(x: number, y: number, folga = 20) {
+  const r = barra().getBoundingClientRect(), Z = (Number(cfg.dockTam) || 50) * 1.4;
+  if (lado() === "esquerda") return x <= r.right + Z && y >= r.top - folga && y <= r.bottom + folga;
+  if (lado() === "direita") return x >= r.left - Z && y >= r.top - folga && y <= r.bottom + folga;
+  return y >= r.top - Z && x >= r.left - folga && x <= r.right + folga;
+}
 document.addEventListener("mousemove", (e) => {
-  const r = barra().getBoundingClientRect();
-  const dentro = e.clientY >= r.top - (Number(cfg.dockTam) || 50) * 1.4 && e.clientX >= r.left - 20 && e.clientX <= r.right + 20;
+  const dentro = noDock(e.clientX, e.clientY);
   if ((!dentro && mouseX == null) || !$("#menu").hidden) return;
-  mouseX = dentro ? e.clientX : null;
+  mouseX = dentro ? (deLado() ? e.clientY : e.clientX) : null;
   aplicarZoom();
   const it = (e.target as HTMLElement).closest<HTMLElement>(".it");
   mostrarNome(it && dentro && $("#menu").hidden ? it : null);
@@ -144,11 +155,12 @@ function mostrarNome(el: HTMLElement | null) {
   if (!it) { n.hidden = true; return; }
   n.textContent = it.nome;
   n.hidden = false;
-  // acima do ícone já ampliado (o tamanho final, não o do meio da animação)
+  // ao lado do ícone já ampliado (o tamanho final, não o do meio da animação)
   const r = el.querySelector(".ic")!.getBoundingClientRect();
   const z = Number(el.style.getPropertyValue("--z")) || 1, S = Number(cfg.dockTam) || 50;
-  n.style.left = r.left + r.width / 2 + "px";
-  n.style.top = r.bottom - S * z - 12 + "px";
+  if (lado() === "esquerda") { n.style.left = r.left + S * z + 12 + "px"; n.style.top = r.top + r.height / 2 + "px"; }
+  else if (lado() === "direita") { n.style.left = r.right - S * z - 12 + "px"; n.style.top = r.top + r.height / 2 + "px"; }
+  else { n.style.left = r.left + r.width / 2 + "px"; n.style.top = r.bottom - S * z - 12 + "px"; }
 }
 
 /* ---------- área clicável (o resto da janela deixa o clique passar) ---------- */
@@ -181,11 +193,12 @@ async function lacoBorda() {
     const p = await invoke<[number, number] | null>("cursor_pos").catch(() => null);
     if (p) {
       const [x, y] = p;
+      const naTela = x >= -1 && x <= innerWidth + 1 && y >= -1 && y <= innerHeight + 1;
       if (!revelado) {
-        if (y >= innerHeight - 2 && x >= 0 && x <= innerWidth) { revelado = true; saiuEm = 0; desenhar(); }
+        const borda = lado() === "esquerda" ? x <= 2 : lado() === "direita" ? x >= innerWidth - 2 : y >= innerHeight - 2;
+        if (naTela && borda) { revelado = true; saiuEm = 0; desenhar(); }
       } else {
-        const r = barra().getBoundingClientRect(), S = Number(cfg.dockTam) || 50;
-        const perto = x >= r.left - 30 && x <= r.right + 30 && y >= r.top - S * 1.4 && y <= innerHeight + 2;
+        const perto = naTela && noDock(x, y, 30);
         if (perto || !$("#menu").hidden) saiuEm = 0;
         else if (!saiuEm) saiuEm = Date.now();
         else if (Date.now() - saiuEm > 500) { revelado = false; saiuEm = 0; mouseX = null; aplicarZoom(); mostrarNome(null); desenhar(); }
@@ -223,8 +236,8 @@ async function clicar(it: Item) {
   // já aberto: traz para a frente; se já está na frente, minimiza (ou passa para a próxima janela dele)
   const ativa = it.js.findIndex((j) => j.ativa);
   if (ativa < 0) {
-    const j = it.js[0];
-    if (j.minimizada && fotos.has(j.hwnd)) return restaurarComAnim(it, j);
+    const j = it.js.find((x) => !x.minimizada) ?? it.js[0];
+    if (j.minimizada) return restaurarComAnim(it, j);
     return invoke("dock_focar", { hwnd: j.hwnd });
   }
   if (it.js.length > 1) return invoke("dock_focar", { hwnd: it.js[(ativa + 1) % it.js.length].hwnd });
@@ -232,35 +245,42 @@ async function clicar(it: Item) {
 }
 
 /* ---------- animação das janelas (gênio, como no Mac) ----------
-   Minimizar pelo dock: a janela escorre para dentro do ícone. Restaurar: sai do ícone de volta para o lugar.
-   A foto da janela fica guardada enquanto ela está minimizada. */
-type Foto = { img: string; x: number; y: number; w: number; h: number };
-const fotos = new Map<number, Foto>();
-/** onde está o ícone na tela (px lógicos a partir do canto do monitor; o dock fica colado embaixo) */
+   Minimizar (pelo dock, pelo botão da janela ou pelo teclado): a janela escorre para dentro do ícone.
+   Restaurar pelo dock: sai do ícone de volta para o lugar. As fotos das janelas ficam guardadas no JetPeeky. */
+type Foto = { img: string; r: [number, number, number, number] };
+/** onde está o ícone (px lógicos dentro da janela do dock) */
 function retIcone(it: Item): [number, number, number, number] | null {
   const el = document.querySelector<HTMLElement>(`#barra [data-k="${CSS.escape(it.k)}"] .ic`);
   if (!el) return null;
-  const r = el.getBoundingClientRect(), topo = screen.height - innerHeight;
-  return [r.left, topo + r.top, r.width, r.height];
+  const r = el.getBoundingClientRect();
+  return [r.left, r.top, r.width, r.height];
+}
+function tocar(f: Foto, ic: [number, number, number, number], tipo: "min" | "max") {
+  return invoke("dock_anim", { img: f.img, janela: f.r, icone: ic, tipo, lado: lado() }).catch(() => {});
 }
 async function minimizarComAnim(it: Item, j: Janela) {
   const f = await invoke<Foto | null>("dock_foto_janela", { hwnd: j.hwnd }).catch(() => null);
   const ic = retIcone(it);
   if (!f || !ic) return invoke("dock_minimizar", { hwnd: j.hwnd });
-  fotos.set(j.hwnd, f);
-  if (fotos.size > 16) fotos.delete(fotos.keys().next().value!);
-  await invoke("dock_anim", { dados: { img: f.img, janela: [f.x, f.y, f.w, f.h], icone: ic, tipo: "min" } }).catch(() => {});
+  await tocar(f, ic, "min");
   await wait(30);
   invoke("dock_sem_anim", { hwnd: j.hwnd, minimizar: true }).catch(() => {});
 }
 async function restaurarComAnim(it: Item, j: Janela) {
-  const f = fotos.get(j.hwnd)!, ic = retIcone(it);
-  if (!ic) return invoke("dock_focar", { hwnd: j.hwnd });
-  await invoke("dock_anim", { dados: { img: f.img, janela: [f.x, f.y, f.w, f.h], icone: ic, tipo: "max" } }).catch(() => {});
+  const f = await invoke<Foto | null>("dock_foto_guardada", { hwnd: j.hwnd }).catch(() => null);
+  const ic = retIcone(it);
+  if (!f || !ic) return invoke("dock_focar", { hwnd: j.hwnd });
+  await tocar(f, ic, "max");
   await wait(390);
-  fotos.delete(j.hwnd);
   invoke("dock_sem_anim", { hwnd: j.hwnd, minimizar: false }).catch(() => {});
 }
+// uma janela minimizou fora do dock (botão dela, teclado): escorre para o ícone do app dela
+listen<{ hwnd: number; img: string; r: [number, number, number, number] }>("janela-min", async ({ payload: p }) => {
+  let it = lista.find((i) => i.js.some((j) => j.hwnd === p.hwnd));
+  if (!it) { janelas = await invoke<Janela[]>("dock_janelas").catch(() => janelas); desenhar(); it = lista.find((i) => i.js.some((j) => j.hwnd === p.hwnd)); }
+  const ic = it && retIcone(it);
+  if (ic) tocar({ img: p.img, r: p.r }, ic, "min");
+});
 $("#barra").addEventListener("click", (e) => {
   const el = (e.target as HTMLElement).closest<HTMLElement>(".it");
   const it = el && acha(el.dataset.k!);
@@ -277,14 +297,17 @@ $("#barra").addEventListener("auxclick", (e) => {
 /* ---------- menu do botão direito ---------- */
 type Op = { t: string; f: () => void; perigo?: boolean } | "-";
 let paraIcone: Item | null = null;
-function abrirMenu(ops: Op[], x: number) {
+/** abre o menu ao lado do dock, na altura (ou na largura) do ponto clicado */
+function abrirMenu(ops: Op[], x: number, y: number) {
   const m = $("#menu");
   m.innerHTML = ops.map((o, i) => (o === "-" ? `<hr>` : `<button data-i="${i}" class="${o.perigo ? "perigo" : ""}">${esc(o.t)}</button>`)).join("");
   m.hidden = false;
   m.onclick = (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>("[data-i]"); if (!b) return; const o = ops[+b.dataset.i!]; fecharMenu(); if (o !== "-") o.f(); };
-  const r = m.getBoundingClientRect(), top = barra().getBoundingClientRect().top;
-  m.style.left = Math.max(8, Math.min(innerWidth - r.width - 8, x - r.width / 2)) + "px";
-  m.style.top = Math.max(8, top - r.height - 12) + "px";
+  const r = m.getBoundingClientRect(), b = barra().getBoundingClientRect();
+  const vert = (v: number) => Math.max(8, Math.min(innerHeight - r.height - 8, v - r.height / 2)) + "px";
+  if (lado() === "esquerda") { m.style.left = b.right + 12 + "px"; m.style.top = vert(y); }
+  else if (lado() === "direita") { m.style.left = Math.max(8, b.left - r.width - 12) + "px"; m.style.top = vert(y); }
+  else { m.style.left = Math.max(8, Math.min(innerWidth - r.width - 8, x - r.width / 2)) + "px"; m.style.top = Math.max(8, b.top - r.height - 12) + "px"; }
   mostrarNome(null);
   // com o menu aberto os ícones voltam ao tamanho normal, como no Mac
   mouseX = null; aplicarZoom();
@@ -317,13 +340,13 @@ document.addEventListener("contextmenu", (e) => {
   const el = (e.target as HTMLElement).closest<HTMLElement>(".it");
   const it = el && acha(el.dataset.k!);
   if (!it) {
-    if ((e.target as HTMLElement).closest("#barra")) abrirMenu(menuDoDock(), e.clientX);
+    if ((e.target as HTMLElement).closest("#barra")) abrirMenu(menuDoDock(), e.clientX, e.clientY);
     return;
   }
   paraIcone = it;
   const ops: Op[] = [];
   if (it.js.length) {
-    for (const j of it.js.slice(0, 8)) ops.push({ t: (j.ativa ? "✓ " : "") + (j.titulo.length > 46 ? j.titulo.slice(0, 45) + "…" : j.titulo), f: () => (j.minimizada && fotos.has(j.hwnd) ? restaurarComAnim(it, j) : invoke("dock_focar", { hwnd: j.hwnd })) });
+    for (const j of it.js.slice(0, 8)) ops.push({ t: (j.ativa ? "✓ " : "") + (j.titulo.length > 46 ? j.titulo.slice(0, 45) + "…" : j.titulo), f: () => (j.minimizada ? restaurarComAnim(it, j) : invoke("dock_focar", { hwnd: j.hwnd })) });
     ops.push("-");
   }
   if (it.k === "lixeira") ops.push({ t: "Abrir a Lixeira", f: () => clicar(it) });
@@ -338,7 +361,7 @@ document.addEventListener("contextmenu", (e) => {
   if (meusIcones[chaveIcone(it)]) ops.push({ t: "Usar o ícone original", f: () => { delete meusIcones[chaveIcone(it)]; gravarIconesDock(meusIcones); emit("dock-icones").catch(() => {}); desenhar(true); } });
   if (it.js.length) { ops.push("-"); ops.push({ t: it.js.length > 1 ? `Fechar as ${it.js.length} janelas` : "Fechar", perigo: true, f: () => it.js.forEach((j) => invoke("dock_fechar", { hwnd: j.hwnd })) }); }
   const r = el!.getBoundingClientRect();
-  abrirMenu(ops, r.left + r.width / 2);
+  abrirMenu(ops, r.left + r.width / 2, r.top + r.height / 2);
 });
 
 /* ---------- trocar ícone: a imagem vira um quadrado de 256 px guardado no PC ---------- */
@@ -385,18 +408,20 @@ $("#barra").addEventListener("dragover", (e) => {
 });
 $("#barra").addEventListener("dragend", () => { if (!arrastando) return; arrastando = null; gravarFixosDock(fixos); emit("dock-fixos").catch(() => {}); desenhar(true); });
 
-/* ---------- arrastar a linha do meio para cima/baixo muda o tamanho do dock ---------- */
-let redim: { y: number; tam: number } | null = null;
+/* ---------- arrastar a linha do meio (para dentro ou para a borda da tela) muda o tamanho do dock ---------- */
+let redim: { x: number; y: number; tam: number } | null = null;
 $("#barra").addEventListener("mousedown", (e) => {
   if (!(e.target as HTMLElement).closest(".sep") || e.button !== 0) return;
   e.preventDefault();
-  redim = { y: e.clientY, tam: Number(cfg.dockTam) || 50 };
+  redim = { x: e.clientX, y: e.clientY, tam: Number(cfg.dockTam) || 50 };
   mouseX = null; aplicarZoom(); mostrarNome(null);
   document.body.classList.add("redim");
 });
 document.addEventListener("mousemove", (e) => {
   if (!redim) return;
-  const novo = Math.round(Math.max(36, Math.min(80, redim.tam + (redim.y - e.clientY) * 0.7)));
+  // puxar para dentro da tela aumenta; para a borda, diminui
+  const d = lado() === "esquerda" ? e.clientX - redim.x : lado() === "direita" ? redim.x - e.clientX : redim.y - e.clientY;
+  const novo = Math.round(Math.max(36, Math.min(80, redim.tam + d * 0.7)));
   if (novo === cfg.dockTam) return;
   cfg.dockTam = novo;
   base = null;

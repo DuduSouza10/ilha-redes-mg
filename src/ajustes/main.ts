@@ -102,13 +102,15 @@ function aparencia() {
 }
 function dock() {
   return `<div class="grupo">Dock</div>
-  ${sw("dockOn", "Dock no lugar da barra de tarefas", "A barra do Windows fica escondida o tempo todo e o dock fica embaixo, como no Mac. Desligando, a barra volta.")}
+  ${sw("dockOn", "Dock no lugar da barra de tarefas", "A barra do Windows fica escondida o tempo todo e o dock fica no lugar dela, como no Mac. Desligando, a barra volta.")}
+  ${seg("dockLado", "Posição na tela", "Em que borda da tela o dock fica", [["esquerda", "Esquerda"], ["baixo", "Embaixo"], ["direita", "Direita"]])}
+  ${seg("dockTela", "Mostrar o dock em", mons.length > 1 ? "Na tela principal, numa tela escolhida ou em todas as telas (um dock em cada)" : "Só uma tela conectada agora", [["principal", "Principal"], ...(mons.length > 1 ? mons.map((m, i): [string, string] => [m.name || String(i), `Monitor ${i + 1}${m.name === primNome ? " ★" : ""}`]) : []), ...(mons.length > 1 ? [["todas", "Todas as telas"] as [string, string]] : [])])}
   ${seg("dockTema", "Tema", "Do dock, dos menus dele e do Launchpad", [["escuro", "Escuro"], ["claro", "Claro"]])}
   ${sw("dockTeclaWin", "Tecla Windows abre o Launchpad", "Apertada sozinha, abre (e fecha) o Launchpad no lugar do Menu Iniciar. Atalhos como Win+E e Win+D continuam iguais")}
-  ${sw("dockReserva", "Janelas param acima do dock", "Ligado, as janelas maximizadas terminam em cima do dock (fica uma faixa livre embaixo). Desligado, elas vão até o fim da tela e o dock flutua por cima")}
-  ${sw("dockAuto", "Ocultar e mostrar o dock automaticamente", "O dock some e aparece quando o mouse encosta na borda de baixo da tela; as janelas maximizadas usam a tela inteira")}
+  ${sw("dockReserva", "Janelas param acima do dock", "Ligado, as janelas maximizadas param antes do dock (fica uma faixa livre para ele). Desligado, elas vão até o fim da tela e o dock flutua por cima")}
+  ${sw("dockAuto", "Ocultar e mostrar o dock automaticamente", "O dock some e aparece quando o mouse encosta na borda da tela onde ele fica; as janelas maximizadas usam a tela inteira")}
   <div class="grupo">Aparência</div>
-  ${sl("dockTam", "Tamanho do dock", "Também dá para arrastar a linha do meio do dock para cima ou para baixo", 36, 80, 2, FMTS.dockTam)}
+  ${sl("dockTam", "Tamanho do dock", "Também dá para arrastar a linha do meio do dock", 36, 80, 2, FMTS.dockTam)}
   ${sw("dockZoom", "Aumentar os ícones perto do mouse", "Os ícones crescem quando o mouse passa por cima")}
   ${sl("dockZoomMax", "Tamanho no zoom", "Quanto o ícone cresce", 1.2, 2.2, 0.1, FMTS.dockZoomMax)}
   <div class="grupo">Apps e ícones</div>

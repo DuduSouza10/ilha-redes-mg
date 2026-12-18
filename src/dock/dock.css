@@ -67,3 +67,34 @@ body.redim, body.redim * { cursor: ns-resize !important; }
 [data-tema=claro] .menu button { color: #1d1d1f; }
 [data-tema=claro] .menu button:hover { color: #fff; }
 [data-tema=claro] .menu hr { background: rgba(0,0,0,.1); }
+
+/* ---------- dock na esquerda ou na direita da tela ----------
+   A barra fica em pé; os ícones crescem para dentro da tela e o pontinho fica do lado da borda. */
+[data-lado=esquerda] .dock, [data-lado=direita] .dock { top: 0; bottom: 0; left: auto; right: auto; flex-direction: column; justify-content: center; }
+[data-lado=esquerda] .dock { left: 6px; align-items: flex-start; }
+[data-lado=direita] .dock { right: 6px; align-items: flex-end; }
+[data-lado=esquerda] .dock.oculto { transform: translateX(calc(-100% - 14px)); }
+[data-lado=direita] .dock.oculto { transform: translateX(calc(100% + 14px)); }
+[data-lado=esquerda] .dock.some { transform: translateX(-130%); }
+[data-lado=direita] .dock.some { transform: translateX(130%); }
+[data-lado=esquerda] .barra, [data-lado=direita] .barra { flex-direction: column; align-items: stretch; height: auto; width: calc(var(--s) + 14px); padding: 7px 0; }
+[data-lado=esquerda] .barra { align-items: flex-start; }
+[data-lado=direita] .barra { align-items: flex-end; }
+[data-lado=esquerda] .it, [data-lado=direita] .it { height: auto; width: auto; padding: calc(var(--s) * .06 * var(--z)) 0 !important; align-items: center; }
+[data-lado=esquerda] .it { flex-direction: row-reverse; justify-content: flex-end; padding-left: 3px !important; }
+[data-lado=direita] .it { flex-direction: row; justify-content: flex-end; padding-right: 3px !important; }
+[data-lado=esquerda] .ic, [data-lado=direita] .ic { margin: 0; }
+[data-lado=esquerda] .pt { margin: 0 2px 0 0; }
+[data-lado=direita] .pt { margin: 0 0 0 2px; }
+[data-lado=esquerda] .sep, [data-lado=direita] .sep { align-self: stretch; width: auto; height: 1px; margin: calc(var(--s) * .14) 8px; cursor: ew-resize; }
+[data-lado=esquerda] .sep::before, [data-lado=direita] .sep::before { inset: -9px -6px; }
+[data-lado=esquerda] body.redim, [data-lado=esquerda] body.redim *, [data-lado=direita] body.redim, [data-lado=direita] body.redim * { cursor: ew-resize !important; }
+@keyframes pula-esq { 0%, 100% { transform: translateX(0); } 45% { transform: translateX(calc(var(--s) * .45)); } }
+@keyframes pula-dir { 0%, 100% { transform: translateX(0); } 45% { transform: translateX(calc(var(--s) * -.45)); } }
+[data-lado=esquerda] .it.pula .ic { animation-name: pula-esq; }
+[data-lado=direita] .it.pula .ic { animation-name: pula-dir; }
+/* nome do app ao lado do ícone, com a setinha virada para ele */
+[data-lado=esquerda] .nome { transform: translate(0, -50%); }
+[data-lado=direita] .nome { transform: translate(-100%, -50%); }
+[data-lado=esquerda] .nome::after { left: -5px; top: 50%; bottom: auto; transform: translateY(-50%) rotate(135deg); }
+[data-lado=direita] .nome::after { left: auto; right: -5px; top: 50%; bottom: auto; transform: translateY(-50%) rotate(-45deg); }
