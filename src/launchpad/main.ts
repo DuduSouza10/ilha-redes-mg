@@ -3,7 +3,7 @@ import "./launchpad.css";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, emit } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { lerIconesDock, gravarIconesDock, lerFixosDock, gravarFixosDock, lerOcultosLp, gravarOcultosLp, type DockApp } from "../comum/config";
+import { lerCfg, lerIconesDock, gravarIconesDock, lerFixosDock, gravarFixosDock, lerOcultosLp, gravarOcultosLp, type DockApp } from "../comum/config";
 
 /* Launchpad: todos os apps do Windows numa grade de tela cheia, em páginas, com busca.
    Clique abre o app; Esc, clique fora ou trocar de janela fecha. */
@@ -79,6 +79,7 @@ function irPara(p: number, animar = true) {
 
 /* ---------- abrir e fechar ---------- */
 async function abrir(foto?: string | null) {
+  document.documentElement.dataset.tema = lerCfg().dockTema === "claro" ? "claro" : "escuro";
   meusIcones = lerIconesDock();
   ocultos = new Set(lerOcultosLp());
   sairDaEdicao();
@@ -223,5 +224,6 @@ listen("dock-icones", () => { meusIcones = lerIconesDock(); desenhar(); });
 
 /* ---------- início ---------- */
 listen<string | null>("launchpad-abrir", ({ payload }) => abrir(payload));
+listen("launchpad-fechar", () => fechar());
 medir();
 carregarApps().then(() => { desenhar(); abrir(); });

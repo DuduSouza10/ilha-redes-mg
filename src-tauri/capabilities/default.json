@@ -8,7 +8,8 @@
     "setup",
     "ajustes",
     "dock",
-    "launchpad"
+    "launchpad",
+    "anim"
   ],
   "permissions": [
     "core:default",

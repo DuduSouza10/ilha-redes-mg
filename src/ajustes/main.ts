@@ -103,17 +103,20 @@ function aparencia() {
 function dock() {
   return `<div class="grupo">Dock</div>
   ${sw("dockOn", "Dock no lugar da barra de tarefas", "A barra do Windows fica escondida o tempo todo e o dock fica embaixo, como no Mac. Desligando, a barra volta.")}
+  ${seg("dockTema", "Tema", "Do dock, dos menus dele e do Launchpad", [["escuro", "Escuro"], ["claro", "Claro"]])}
+  ${sw("dockTeclaWin", "Tecla Windows abre o Launchpad", "Apertada sozinha, abre (e fecha) o Launchpad no lugar do Menu Iniciar. Atalhos como Win+E e Win+D continuam iguais")}
   ${sw("dockReserva", "Janelas param acima do dock", "Ligado, as janelas maximizadas terminam em cima do dock (fica uma faixa livre embaixo). Desligado, elas vão até o fim da tela e o dock flutua por cima")}
   ${sw("dockAuto", "Ocultar e mostrar o dock automaticamente", "O dock some e aparece quando o mouse encosta na borda de baixo da tela; as janelas maximizadas usam a tela inteira")}
   <div class="grupo">Aparência</div>
-  ${sl("dockTam", "Tamanho dos ícones", "", 36, 80, 2, FMTS.dockTam)}
+  ${sl("dockTam", "Tamanho do dock", "Também dá para arrastar a linha do meio do dock para cima ou para baixo", 36, 80, 2, FMTS.dockTam)}
   ${sw("dockZoom", "Aumentar os ícones perto do mouse", "Os ícones crescem quando o mouse passa por cima")}
   ${sl("dockZoomMax", "Tamanho no zoom", "Quanto o ícone cresce", 1.2, 2.2, 0.1, FMTS.dockZoomMax)}
   <div class="grupo">Apps e ícones</div>
   ${lin("Apps fixos", "Voltar para os mesmos apps fixados na barra de tarefas do Windows", `<button class="bt" data-acao="dockfixos">Refazer</button>`)}
   ${lin("Ícones trocados", "Voltar todos os ícones para os originais", `<button class="bt" data-acao="dockicones">Voltar</button>`)}
   ${lin("Apps tirados do Launchpad", "Mostrar de novo todos os apps que você tirou do Launchpad", `<button class="bt" data-acao="lpocultos">Mostrar todos</button>`)}
-  <p class="nota">No dock: botão direito num ícone para manter no dock, remover, trocar o ícone ou fechar. Arraste os fixos para mudar a ordem. Botão direito no dock: Menu Iniciar, Wi-Fi e som, notificações. No Launchpad, botão direito num app para mantê-lo no dock ou tirá-lo da grade; segurando o clique, os ícones tremem e mostram o × para tirar.</p>`;
+  <p class="nota">No dock: botão direito num ícone para manter no dock, remover, trocar o ícone ou fechar. Arraste os fixos para mudar a ordem. Botão direito no dock: Menu Iniciar, Wi-Fi e som, notificações. No Launchpad, botão direito num app para mantê-lo no dock ou tirá-lo da grade; segurando o clique, os ícones tremem e mostram o × para tirar.</p>
+  <p class="nota">Os apps fixos do dock ficam salvos neste PC. Os ícones trocados, os apps tirados do Launchpad e estes ajustes do dock ficam salvos na sua conta do Redes e valem em qualquer PC em que você entrar.</p>`;
 }
 function widgets() {
   const ind = CHS.map((k) => { const ok = pode(perfil, k); return `<button class="tag ${ok && cfg.ativos.includes(k) ? "on" : ""}" data-ind="${k}" ${ok ? "" : "disabled title=\"Seu cargo não tem acesso\""}>${NOMES[k]}</button>`; }).join("");

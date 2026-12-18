@@ -257,7 +257,8 @@ async fn dock_ligar(app: AppHandle, ligar: bool, altura: f64) -> Result<(), Stri
         if h != 0 {
             dock::reservar(h, [0; 4], 0, false);
         }
-        for r in ["dock", "launchpad"] {
+        dock::tecla_win(false, || {});
+        for r in ["dock", "launchpad", "anim"] {
             if let Some(j) = app.get_webview_window(r) {
                 let _ = j.destroy();
             }
@@ -342,6 +343,85 @@ async fn dock_abrir(id: String) {
 #[tauri::command]
 fn dock_atalho(qual: String) {
     dock::atalho(&qual);
+}
+
+/// tecla Windows sozinha abre (ou fecha) o Launchpad no lugar do Menu Iniciar
+#[tauri::command]
+fn dock_tecla_win(app: AppHandle, ligar: bool) {
+    let a = app.clone();
+    dock::tecla_win(ligar, move || {
+        let a = a.clone();
+        tauri::async_runtime::spawn(async move {
+            let aberto = a.get_webview_window("launchpad").map(|j| j.is_visible().unwrap_or(false)).unwrap_or(false);
+            if aberto {
+                let _ = a.emit_to("launchpad", "launchpad-fechar", ());
+            } else {
+                let _ = dock_launchpad(a.clone(), true).await;
+            }
+        });
+    });
+}
+
+#[derive(serde::Serialize)]
+struct FotoJanela {
+    img: String,
+    /// retângulo visível da janela, em px lógicos a partir do canto do monitor principal
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+}
+
+/// foto da janela para a animação de minimizar (some para dentro do ícone do dock)
+#[tauri::command]
+async fn dock_foto_janela(app: AppHandle, hwnd: isize) -> Option<FotoJanela> {
+    let mon = app.primary_monitor().ok().flatten()?;
+    let (pos, esc) = (*mon.position(), mon.scale_factor());
+    let (img, r) = tauri::async_runtime::spawn_blocking(move || dock::foto_janela(hwnd, 1100)).await.ok().flatten()?;
+    Some(FotoJanela { img, x: (r[0] - pos.x) as f64 / esc, y: (r[1] - pos.y) as f64 / esc, w: r[2] as f64 / esc, h: r[3] as f64 / esc })
+}
+
+/// minimiza ou restaura sem a animação do Windows (a do JetPeeky toca no lugar)
+#[tauri::command]
+fn dock_sem_anim(hwnd: isize, minimizar: bool) {
+    dock::sem_anim(hwnd, minimizar);
+}
+
+/// toca a animação das janelas numa camada transparente por cima de tudo (não pega cliques)
+#[tauri::command]
+async fn dock_anim(app: AppHandle, dados: serde_json::Value) -> Result<(), String> {
+    let mon = app.primary_monitor().map_err(|e| e.to_string())?.ok_or("sem monitor")?;
+    let (pos, tam) = (*mon.position(), *mon.size());
+    let j = match app.get_webview_window("anim") {
+        Some(j) => j,
+        None => {
+            let j = WebviewWindowBuilder::new(&app, "anim", WebviewUrl::App("anim.html".into()))
+                .title("JetPeeky Animação")
+                .transparent(true)
+                .decorations(false)
+                .always_on_top(true)
+                .skip_taskbar(true)
+                .resizable(false)
+                .shadow(false)
+                .focused(false)
+                .visible(false)
+                .build()
+                .map_err(|e| e.to_string())?;
+            let _ = j.set_ignore_cursor_events(true);
+            // a página precisa de um instante para começar a ouvir
+            tokio_sleep(350).await;
+            j
+        }
+    };
+    let _ = j.set_size(tam);
+    let _ = j.set_position(pos);
+    let _ = j.show();
+    let _ = app.emit_to("anim", "genie", dados);
+    Ok(())
+}
+
+async fn tokio_sleep(ms: u64) {
+    let _ = tauri::async_runtime::spawn_blocking(move || std::thread::sleep(std::time::Duration::from_millis(ms))).await;
 }
 
 /// Launchpad: tela cheia com todos os apps (vidro fosco por cima da área de trabalho)
@@ -432,7 +512,7 @@ pub fn run() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
-        .invoke_handler(tauri::generate_handler![sessao_ler, sessao_salvar, sessao_apagar, abrir_setup, midia_controle, ilha_area, abrir_ajustes, midia_abrir, ilha_extra, ilha_extras_fechar, abrir_notif_windows, notif_baloes, cursor_pos, midia_nivel, ext_versao, ext_procurar, ext_escolher, ext_atualizar, salvar_print, dock_ligar, dock_janelas, dock_icone, dock_fixados, dock_apps, dock_focar, dock_minimizar, dock_fechar, dock_abrir, dock_atalho, dock_launchpad, dock_tela_cheia])
+        .invoke_handler(tauri::generate_handler![sessao_ler, sessao_salvar, sessao_apagar, abrir_setup, midia_controle, ilha_area, abrir_ajustes, midia_abrir, ilha_extra, ilha_extras_fechar, abrir_notif_windows, notif_baloes, cursor_pos, midia_nivel, ext_versao, ext_procurar, ext_escolher, ext_atualizar, salvar_print, dock_ligar, dock_janelas, dock_icone, dock_fixados, dock_apps, dock_focar, dock_minimizar, dock_fechar, dock_abrir, dock_atalho, dock_launchpad, dock_tela_cheia, dock_tecla_win, dock_foto_janela, dock_sem_anim, dock_anim])
         .setup(|app| {
             let painel = MenuItem::with_id(app, "painel", "Abrir painel", true, None::<&str>)?;
             let config = MenuItem::with_id(app, "config", "Configurações", true, None::<&str>)?;

@@ -68,6 +68,10 @@ export type Cfg = {
   dockOn: boolean;
   /** tamanho dos ícones do dock (px) */
   dockTam: number;
+  /** tema do dock: escuro ou claro */
+  dockTema: "escuro" | "claro";
+  /** a tecla Windows sozinha abre o Launchpad (no lugar do Menu Iniciar) */
+  dockTeclaWin: boolean;
   /** reservar a faixa do dock embaixo (as janelas maximizadas param acima dele); desligado, o dock flutua por cima */
   dockReserva: boolean;
   /** ocultar o dock automaticamente: aparece quando o mouse encosta na borda de baixo */
@@ -86,7 +90,7 @@ export const PADRAO: Cfg = {
   look: "grafite", acc: "#f5a524", size: "n", pos: "center", ease: "elastica",
   ativos: ["sla", "semmov", "entregas", "backlog", "coletas"],
   atalho: "CommandOrControl+Shift+Space", alertas: true, intervalo: 5, configurado: false, apelido: "", player: true,
-  escala: 1, vizSens: 1, barra: true, banner: true, bannerSeg: 9, fechaSeg: 3, capaGira: true, parada: ["hora", "sla", "backlog", "semmov"], forma: "notch", dormir: true, corAlbum: true, monitor: "principal", notifs: true, semBalao: true, dormirSeg: 30, olhos: "pilula", bolinha: "maomao", bolPos: "canto", olhosSeguem: true, escopo: { tipo: "geral", nome: "" }, satOn: true, satEstilo: "anel", satInd: "rodizio", satLarg: 1, largura: 1, extAuto: true, extPasta: "", dockOn: false, dockReserva: false, dockAuto: false, dockTam: 50, dockZoom: true, dockZoomMax: 1.7,
+  escala: 1, vizSens: 1, barra: true, banner: true, bannerSeg: 9, fechaSeg: 3, capaGira: true, parada: ["hora", "sla", "backlog", "semmov"], forma: "notch", dormir: true, corAlbum: true, monitor: "principal", notifs: true, semBalao: true, dormirSeg: 30, olhos: "pilula", bolinha: "maomao", bolPos: "canto", olhosSeguem: true, escopo: { tipo: "geral", nome: "" }, satOn: true, satEstilo: "anel", satInd: "rodizio", satLarg: 1, largura: 1, extAuto: true, extPasta: "", dockOn: false, dockTema: "escuro", dockTeclaWin: true, dockReserva: false, dockAuto: false, dockTam: 50, dockZoom: true, dockZoomMax: 1.7,
 };
 
 const CHAVE = "ilha-cfg";

@@ -14,6 +14,7 @@ import { relaunch } from "@tauri-apps/plugin-process";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { enable, disable, isEnabled } from "@tauri-apps/plugin-autostart";
 import { eu, sair, pode, perfilGuardado, aoVivo } from "../redes/cliente";
+import { mudouAqui, trazerDaConta, assinatura } from "../comum/conta";
 import { lerFoto, total, grupos, porBase, desc, CHAVES, type Chave, type Foto, type Ind } from "../redes/indicadores";
 import { situacaoDe, type Rastreio } from "../redes/site/rastreio";
 import type { Perfil } from "../redes/site/types";
@@ -1829,6 +1830,7 @@ async function iniciar() {
     setInterval(() => verificarExtensao(false), 30 * 60000);
     // tempo real: cada leitura nova no Redes atualiza todos os indicadores juntos, na hora
     aoVivo(aoMudarNoRedes);
+    lacoConta();
     addEventListener("online", () => { if (!perfil) buscarPerfil(); else atualizar(true); });
   }
 }
@@ -1838,6 +1840,8 @@ async function iniciar() {
 let dockAntes = "";
 async function sincronizarDock() {
   if (secundaria) return;
+  // tecla Windows sozinha abre o Launchpad (só com o dock ligado)
+  invoke("dock_tecla_win", { ligar: !!cfg.dockOn && cfg.dockTeclaWin !== false }).catch(() => {});
   const k = `${!!cfg.dockOn}|${dockAltura(cfg)}`;
   if (k === dockAntes) return;
   const mudouEspaco = dockAntes !== "";
@@ -1846,6 +1850,25 @@ async function sincronizarDock() {
   // a área livre da tela mudou: a ilha se ajusta a ela
   if (mudouEspaco) setTimeout(() => cobrirTela().then(() => go(S)), 700);
 }
+
+/* ---------- preferências na conta (valem em qualquer PC) ----------
+   Ícones trocados, apps tirados do Launchpad e ajustes do dock vão para a conta do Redes quando mudam aqui;
+   ao abrir (e a cada 5 minutos) vem da conta o que outro PC tiver mudado por último. */
+let assinConta = "";
+async function lacoConta() {
+  for (;;) {
+    if (perfil && !secundaria) {
+      await trazerDaConta().catch(() => false);
+      assinConta = assinatura();
+    }
+    await wait(5 * 60000);
+  }
+}
+setInterval(() => {
+  if (!perfil || secundaria || !assinConta) return;
+  const a = assinatura();
+  if (a !== assinConta) { assinConta = a; mudouAqui(); }
+}, 4000);
 
 /* tabelas que o banco avisa quando terminam de ser atualizadas */
 const TAB_DADOS = new Set(["sat_meta", "sla_config", "sla_coletas", "semmov_coletas", "entregas_coletas", "backlog_coletas", "coleta_coletas", "bases"]);

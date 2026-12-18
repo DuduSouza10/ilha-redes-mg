@@ -40,7 +40,10 @@ html, body { background: transparent; height: 100%; overflow: hidden; font-famil
 @keyframes pula { 0%, 100% { transform: translateY(0); } 45% { transform: translateY(calc(var(--s) * -.45)); } }
 
 .it.arrastando { opacity: .35; }
-.sep { align-self: stretch; width: 1px; margin: 4px calc(var(--s) * .14) 7px; background: rgba(255,255,255,.22); }
+.sep { position: relative; align-self: stretch; width: 1px; margin: 6px calc(var(--s) * .14) 8px; background: rgba(255,255,255,.22); cursor: ns-resize; }
+/* área maior para pegar a linha do meio e arrastar (muda o tamanho do dock) */
+.sep::before { content: ""; position: absolute; inset: -6px -9px; }
+body.redim, body.redim * { cursor: ns-resize !important; }
 
 /* nome do app acima do ícone */
 .nome { position: fixed; transform: translate(-50%, -100%); padding: 4px 10px; border-radius: 7px; font-size: 13px; font-weight: 500; color: #f5f5f7; background: rgba(36,36,40,.92); border: .5px solid rgba(255,255,255,.14); box-shadow: 0 4px 14px rgba(0,0,0,.35); white-space: nowrap; pointer-events: none; }
@@ -52,3 +55,15 @@ html, body { background: transparent; height: 100%; overflow: hidden; font-famil
 .menu button:hover { background: #0a84ff; color: #fff; }
 .menu button.perigo:hover { background: #ff453a; }
 .menu hr { border: 0; height: 1px; margin: 4px 8px; background: rgba(255,255,255,.12); }
+
+/* ---------- tema claro ---------- */
+[data-tema=claro] .barra { background: linear-gradient(180deg, rgba(255,255,255,.62), rgba(236,236,240,.7)); border-color: rgba(255,255,255,.75); box-shadow: 0 0 0 .5px rgba(0,0,0,.18), 0 10px 34px rgba(0,0,0,.22), inset 0 1px 0 rgba(255,255,255,.8); }
+[data-tema=claro] .sep { background: rgba(0,0,0,.18); }
+[data-tema=claro] .pt { background: rgba(0,0,0,.6); }
+[data-tema=claro] .it.frente .pt { background: #1d1d1f; box-shadow: none; }
+[data-tema=claro] .nome { color: #1d1d1f; background: rgba(246,246,248,.96); border-color: rgba(0,0,0,.1); box-shadow: 0 4px 14px rgba(0,0,0,.18); }
+[data-tema=claro] .nome::after { background: rgba(246,246,248,.96); border-color: rgba(0,0,0,.1); }
+[data-tema=claro] .menu { background: rgba(246,246,248,.97); border-color: rgba(0,0,0,.12); box-shadow: 0 12px 36px rgba(0,0,0,.22); }
+[data-tema=claro] .menu button { color: #1d1d1f; }
+[data-tema=claro] .menu button:hover { color: #fff; }
+[data-tema=claro] .menu hr { background: rgba(0,0,0,.1); }

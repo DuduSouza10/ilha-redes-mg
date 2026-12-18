@@ -9,6 +9,6 @@ export default defineConfig({
   build: {
     target: "es2021",
     outDir: "dist",
-    rollupOptions: { input: { ilha: resolve(__dirname, "index.html"), setup: resolve(__dirname, "setup.html"), ajustes: resolve(__dirname, "ajustes.html"), dock: resolve(__dirname, "dock.html"), launchpad: resolve(__dirname, "launchpad.html") } },
+    rollupOptions: { input: { ilha: resolve(__dirname, "index.html"), setup: resolve(__dirname, "setup.html"), ajustes: resolve(__dirname, "ajustes.html"), dock: resolve(__dirname, "dock.html"), launchpad: resolve(__dirname, "launchpad.html"), anim: resolve(__dirname, "anim.html") } },
   },
 });
