@@ -1,1 +1,1 @@
-Dock: nova opção "Ocultar e mostrar o dock automaticamente" (Ajustes › Dock). Ligada, o dock fica escondido, sobe quando o mouse encosta na borda de baixo da tela e desce quando o mouse sai; as janelas maximizadas passam a usar a tela inteira.
+Dock: agora fica sempre colado na borda de baixo (não sobe mais por cima das janelas). Launchpad: fundo com blur da tela, como no Mac; e dá para tirar apps da grade (botão direito › Remover do Launchpad, ou segure o clique num ícone para os ícones tremerem com o ×). Os apps tirados voltam em Ajustes › Dock › Mostrar todos.

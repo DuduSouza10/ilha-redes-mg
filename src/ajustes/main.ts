@@ -9,7 +9,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { eu, perfilGuardado, pode } from "../redes/cliente";
 import type { Perfil } from "../redes/site/types";
 import type { Chave } from "../redes/indicadores";
-import { lerCfg, gravarCfg, PADRAO, ACC, ATALHOS, NOMES, LOOKS, SITE, OLHOS, BOLINHAS, BOLPOS, SATS, SAT_INDS, lerExtStatus, gravarFixosDock, gravarIconesDock, type DockApp, type Cfg } from "../comum/config";
+import { lerCfg, gravarCfg, PADRAO, ACC, ATALHOS, NOMES, LOOKS, SITE, OLHOS, BOLINHAS, BOLPOS, SATS, SAT_INDS, lerExtStatus, gravarFixosDock, gravarIconesDock, gravarOcultosLp, type DockApp, type Cfg } from "../comum/config";
 
 /* Janela de configurações: cada mudança é salva na hora e avisada à ilha, que se ajusta sozinha. */
 
@@ -111,7 +111,8 @@ function dock() {
   <div class="grupo">Apps e ícones</div>
   ${lin("Apps fixos", "Voltar para os mesmos apps fixados na barra de tarefas do Windows", `<button class="bt" data-acao="dockfixos">Refazer</button>`)}
   ${lin("Ícones trocados", "Voltar todos os ícones para os originais", `<button class="bt" data-acao="dockicones">Voltar</button>`)}
-  <p class="nota">No dock: botão direito num ícone para manter no dock, remover, trocar o ícone ou fechar. Arraste os fixos para mudar a ordem. Botão direito no dock: Menu Iniciar, Wi-Fi e som, notificações. No Launchpad, botão direito num app para mantê-lo no dock.</p>`;
+  ${lin("Apps tirados do Launchpad", "Mostrar de novo todos os apps que você tirou do Launchpad", `<button class="bt" data-acao="lpocultos">Mostrar todos</button>`)}
+  <p class="nota">No dock: botão direito num ícone para manter no dock, remover, trocar o ícone ou fechar. Arraste os fixos para mudar a ordem. Botão direito no dock: Menu Iniciar, Wi-Fi e som, notificações. No Launchpad, botão direito num app para mantê-lo no dock ou tirá-lo da grade; segurando o clique, os ícones tremem e mostram o × para tirar.</p>`;
 }
 function widgets() {
   const ind = CHS.map((k) => { const ok = pode(perfil, k); return `<button class="tag ${ok && cfg.ativos.includes(k) ? "on" : ""}" data-ind="${k}" ${ok ? "" : "disabled title=\"Seu cargo não tem acesso\""}>${NOMES[k]}</button>`; }).join("");
@@ -191,6 +192,7 @@ document.addEventListener("click", async (e) => {
   if (d.auto != null) { try { auto ? await disable() : await enable(); auto = await isEnabled(); } catch { /* sem permissão */ } render(); return; }
   if (d.acao === "site") openUrl(SITE).catch(() => { el.textContent = "Não abriu"; });
   if (d.acao === "dockfixos") { const l = await invoke<DockApp[]>("dock_fixados").catch(() => [] as DockApp[]); gravarFixosDock(l); await emit("dock-fixos").catch(() => {}); el.textContent = "Pronto"; setTimeout(() => (el.textContent = "Refazer"), 2000); }
+  if (d.acao === "lpocultos") { gravarOcultosLp([]); await emit("lp-ocultos").catch(() => {}); el.textContent = "Pronto"; setTimeout(() => (el.textContent = "Mostrar todos"), 2000); }
   if (d.acao === "dockicones") { gravarIconesDock({}); await emit("dock-icones").catch(() => {}); el.textContent = "Pronto"; setTimeout(() => (el.textContent = "Voltar"), 2000); }
   if (d.acao === "naoincomodar") invoke("abrir_notif_windows").catch(() => {});
   if (d.acao === "atualizar") { await emitTo("ilha", "bandeja", "atualizar"); el.textContent = "Verificando…"; setTimeout(() => (el.textContent = "Verificar agora"), 3000); }

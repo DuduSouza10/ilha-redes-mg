@@ -127,6 +127,9 @@ export const dockAltura = (c: Cfg) => (c.dockAuto ? 0 : Math.round((Number(c.doc
 /** apps fixos no dock, na ordem (guardados à parte); null = ainda não importou os fixados da barra do Windows */
 export const lerFixosDock = (): DockApp[] | null => { try { return JSON.parse(localStorage.getItem("jp-dock-fixos") || "null"); } catch { return null; } };
 export const gravarFixosDock = (l: DockApp[]) => { try { localStorage.setItem("jp-dock-fixos", JSON.stringify(l)); } catch { /* sem espaço */ } };
+/** apps tirados do Launchpad (continuam instalados; só não aparecem na grade) */
+export const lerOcultosLp = (): string[] => { try { return JSON.parse(localStorage.getItem("jp-lp-ocultos") || "[]"); } catch { return []; } };
+export const gravarOcultosLp = (l: string[]) => { try { localStorage.setItem("jp-lp-ocultos", JSON.stringify(l)); } catch { /* sem espaço */ } };
 /** ícones trocados pela pessoa (imagem própria por app), guardados à parte para não pesar as configurações */
 export const lerIconesDock = (): Record<string, string> => { try { return JSON.parse(localStorage.getItem("jp-dock-icones") || "{}"); } catch { return {}; } };
 export const gravarIconesDock = (m: Record<string, string>) => { try { localStorage.setItem("jp-dock-icones", JSON.stringify(m)); return true; } catch { return false; } };

@@ -3,7 +3,7 @@ import "./launchpad.css";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, emit } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { lerIconesDock, gravarIconesDock, lerFixosDock, gravarFixosDock, type DockApp } from "../comum/config";
+import { lerIconesDock, gravarIconesDock, lerFixosDock, gravarFixosDock, lerOcultosLp, gravarOcultosLp, type DockApp } from "../comum/config";
 
 /* Launchpad: todos os apps do Windows numa grade de tela cheia, em páginas, com busca.
    Clique abre o app; Esc, clique fora ou trocar de janela fecha. */
@@ -18,6 +18,8 @@ let meusIcones = lerIconesDock();
 const icones = new Map<string, string | null>();
 let pagina = 0, porPagina = 35, cols = 7;
 let filtrados: DockApp[] = [];
+let ocultos = new Set(lerOcultosLp());
+let editando = false;
 
 async function carregarApps() {
   const l = await invoke<DockApp[]>("dock_apps").catch(() => [] as DockApp[]);
@@ -34,13 +36,14 @@ function medir() {
 
 function desenhar() {
   const q = norm($<HTMLInputElement>("#q").value.trim());
-  filtrados = q ? apps.filter((a) => norm(a.nome).includes(q)) : apps;
+  const visiveis = apps.filter((a) => !ocultos.has(a.app));
+  filtrados = q ? visiveis.filter((a) => norm(a.nome).includes(q)) : visiveis;
   const n = Math.max(1, Math.ceil(filtrados.length / porPagina));
   pagina = Math.min(pagina, n - 1);
   const pags: string[] = [];
   for (let p = 0; p < n; p++) {
     const fatia = filtrados.slice(p * porPagina, (p + 1) * porPagina);
-    pags.push(`<div class="pg">${fatia.map((a, i) => `<button class="app" data-i="${p * porPagina + i}" title="${esc(a.nome)}"><span class="ic">${htmlIcone(a)}</span><span class="nm">${esc(a.nome)}</span></button>`).join("")}</div>`);
+    pags.push(`<div class="pg">${fatia.map((a, i) => `<button class="app" data-i="${p * porPagina + i}" title="${esc(a.nome)}"><span class="ic">${htmlIcone(a)}<i class="tirar" data-tirar="${p * porPagina + i}" title="Remover do Launchpad">×</i></span><span class="nm">${esc(a.nome)}</span></button>`).join("")}</div>`);
   }
   $("#paginas").innerHTML = filtrados.length ? pags.join("") : `<div class="vazio">${apps.length ? "Nenhum app encontrado" : "Carregando os apps…"}</div>`;
   $("#pontos").innerHTML = n > 1 ? Array.from({ length: n }, (_, i) => `<button class="${i === pagina ? "on" : ""}" data-p="${i}" aria-label="Página ${i + 1}"></button>`).join("") : "";
@@ -75,8 +78,14 @@ function irPara(p: number, animar = true) {
 }
 
 /* ---------- abrir e fechar ---------- */
-async function abrir() {
+async function abrir(foto?: string | null) {
   meusIcones = lerIconesDock();
+  ocultos = new Set(lerOcultosLp());
+  sairDaEdicao();
+  // fundo: a foto da tela tirada na hora de abrir, desfocada (como o Launchpad do Mac)
+  const f = $("#fundo");
+  f.style.backgroundImage = foto ? `url("${foto}")` : "";
+  f.classList.toggle("sem-foto", !foto);
   $<HTMLInputElement>("#q").value = "";
   pagina = 0;
   medir();
@@ -108,7 +117,7 @@ function abrirApp(a: DockApp) {
 $("#q").addEventListener("input", () => { pagina = 0; desenhar(); });
 $("#q").addEventListener("keydown", (e) => { if (e.key === "Enter" && filtrados[0]) abrirApp(filtrados[0]); });
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") { if (!$("#menu").hidden) fecharMenu(); else if ($<HTMLInputElement>("#q").value) { $<HTMLInputElement>("#q").value = ""; desenhar(); } else fechar(); }
+  if (e.key === "Escape") { if (!$("#menu").hidden) fecharMenu(); else if (editando) sairDaEdicao(); else if ($<HTMLInputElement>("#q").value) { $<HTMLInputElement>("#q").value = ""; desenhar(); } else fechar(); }
   if (e.key === "ArrowRight" && document.activeElement !== $("#q")) irPara(pagina + 1);
   if (e.key === "ArrowLeft" && document.activeElement !== $("#q")) irPara(pagina - 1);
   if (e.key.length === 1 && document.activeElement !== $("#q") && !e.ctrlKey && !e.altKey) $<HTMLInputElement>("#q").focus();
@@ -118,7 +127,10 @@ document.addEventListener("click", (e) => {
   if (arrastou) { arrastou = false; return; }
   if (t.closest("#menu")) return;
   fecharMenu();
+  const x = t.closest<HTMLElement>("[data-tirar]");
+  if (x && editando) return tirar(filtrados[+x.dataset.tirar!]);
   const a = t.closest<HTMLElement>(".app");
+  if (editando) { if (!a) sairDaEdicao(); return; }
   if (a) return abrirApp(filtrados[+a.dataset.i!]);
   const p = t.closest<HTMLElement>("#pontos [data-p]");
   if (p) return irPara(+p.dataset.p!);
@@ -140,6 +152,25 @@ document.addEventListener("mouseup", (e) => { if (arrX == null) return; const d 
 addEventListener("resize", () => { medir(); desenhar(); });
 win.onFocusChanged(({ payload: foco }) => { if (!foco) fechar(); });
 
+/* ---------- tirar apps do Launchpad ----------
+   Botão direito › Remover do Launchpad, ou segure o clique num ícone: os ícones tremem com um × (como no Mac).
+   O app continua instalado; volta pelos Ajustes › Dock › Mostrar todos. */
+function tirar(a: DockApp) {
+  ocultos.add(a.app);
+  gravarOcultosLp([...ocultos]);
+  desenhar();
+}
+function entrarNaEdicao() { editando = true; $("#lp").classList.add("editando"); }
+function sairDaEdicao() { editando = false; $("#lp").classList.remove("editando"); }
+let segurarT = 0;
+document.addEventListener("mousedown", (e) => {
+  if (e.button !== 0 || !(e.target as HTMLElement).closest(".app")) return;
+  clearTimeout(segurarT);
+  segurarT = window.setTimeout(() => { entrarNaEdicao(); arrastou = true; }, 650);
+});
+document.addEventListener("mouseup", () => clearTimeout(segurarT));
+listen("lp-ocultos", () => { ocultos = new Set(lerOcultosLp()); desenhar(); });
+
 /* ---------- botão direito: manter no dock e trocar ícone ---------- */
 let alvo: DockApp | null = null;
 function fecharMenu() { $("#menu").hidden = true; }
@@ -158,6 +189,7 @@ document.addEventListener("contextmenu", (e) => {
       emit("dock-fixos").catch(() => {});
     }],
     ["Trocar ícone…", () => $<HTMLInputElement>("#arquivo").click()],
+    ["Remover do Launchpad", () => tirar(alvo!)],
   ];
   if (meusIcones[alvo.app]) ops.push(["Usar o ícone original", () => { delete meusIcones[alvo!.app]; gravarIconesDock(meusIcones); emit("dock-icones").catch(() => {}); desenhar(); }]);
   const m = $("#menu");
@@ -190,6 +222,6 @@ $<HTMLInputElement>("#arquivo").addEventListener("change", (e) => {
 listen("dock-icones", () => { meusIcones = lerIconesDock(); desenhar(); });
 
 /* ---------- início ---------- */
-listen("launchpad-abrir", () => abrir());
+listen<string | null>("launchpad-abrir", ({ payload }) => abrir(payload));
 medir();
 carregarApps().then(() => { desenhar(); abrir(); });

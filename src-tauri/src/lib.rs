@@ -215,6 +215,28 @@ fn salvar_print(app: tauri::AppHandle, png: String, nome: String) -> Result<Stri
 
 /* ---------- dock no estilo do Mac ---------- */
 
+/// onde a janela do dock tem que ficar (px físicos: x, y, largura, altura)
+static DOCK_LUGAR: Mutex<Option<(i32, i32, u32, u32)>> = Mutex::new(None);
+static DOCK_VIGIA: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// confere sempre se o dock continua colado na borda de baixo: ao reservar o espaço, o Windows
+/// empurra a janela para dentro da área livre (ela subia e ficava por cima das outras janelas)
+fn vigiar_dock(app: AppHandle) {
+    if DOCK_VIGIA.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
+    std::thread::spawn(move || loop {
+        std::thread::sleep(std::time::Duration::from_millis(700));
+        let Some((x, y, w, h)) = DOCK_LUGAR.lock().ok().and_then(|l| *l) else { continue };
+        let Some(j) = app.get_webview_window("dock") else { continue };
+        let (Ok(p), Ok(t)) = (j.outer_position(), j.outer_size()) else { continue };
+        if p.x != x || p.y != y || t.width != w || t.height != h {
+            let _ = j.set_size(tauri::PhysicalSize::new(w, h));
+            let _ = j.set_position(tauri::PhysicalPosition::new(x, y));
+        }
+    });
+}
+
 /// janela do dock (para tirar a reserva de espaço ao sair)
 static DOCK_HWND: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
 /// altura da janela do dock (px lógicos): sobra espaço em cima para o zoom, os nomes e os menus
@@ -228,6 +250,9 @@ fn hwnd_de(w: &tauri::WebviewWindow) -> isize {
 #[tauri::command]
 async fn dock_ligar(app: AppHandle, ligar: bool, altura: f64) -> Result<(), String> {
     if !ligar {
+        if let Ok(mut l) = DOCK_LUGAR.lock() {
+            *l = None;
+        }
         let h = DOCK_HWND.swap(0, std::sync::atomic::Ordering::SeqCst);
         if h != 0 {
             dock::reservar(h, [0; 4], 0, false);
@@ -267,6 +292,14 @@ async fn dock_ligar(app: AppHandle, ligar: bool, altura: f64) -> Result<(), Stri
     dock::barra(true);
     // com o dock se escondendo sozinho (altura 0) não há espaço reservado: as janelas usam a tela inteira
     dock::reservar(h, [pos.x, pos.y, tam.width as i32, tam.height as i32], (altura * esc).round() as i32, altura > 0.0);
+    // depois de reservar o espaço, volta a janela para a borda de baixo e fica de olho
+    let lugar = (pos.x, pos.y + tam.height as i32 - alt_px, tam.width, alt_px as u32);
+    if let Ok(mut l) = DOCK_LUGAR.lock() {
+        *l = Some(lugar);
+    }
+    let _ = j.set_size(tauri::PhysicalSize::new(lugar.2, lugar.3));
+    let _ = j.set_position(tauri::PhysicalPosition::new(lugar.0, lugar.1));
+    vigiar_dock(app.clone());
     Ok(())
 }
 
@@ -333,15 +366,16 @@ async fn dock_launchpad(app: AppHandle, abrir: bool) -> Result<(), String> {
             .resizable(false)
             .shadow(false)
             .visible(false)
-            .effects(tauri::window::EffectsBuilder::new().effect(tauri::window::Effect::Acrylic).color(tauri::window::Color(14, 14, 18, 110)).build())
             .build()
             .map_err(|e| e.to_string())?,
     };
+    // foto da tela antes de mostrar: vira o fundo desfocado (blur) do Launchpad
+    let foto = tauri::async_runtime::spawn_blocking(move || dock::captura([pos.x, pos.y, tam.width as i32, tam.height as i32])).await.ok().flatten();
+    let _ = app.emit_to("launchpad", "launchpad-abrir", foto);
     let _ = j.set_size(tam);
     let _ = j.set_position(pos);
     let _ = j.show();
     let _ = j.set_focus();
-    let _ = app.emit_to("launchpad", "launchpad-abrir", ());
     Ok(())
 }
 

@@ -341,6 +341,51 @@ mod w {
         }
     }
 
+    /// foto da tela (em 1/4 do tamanho, só para virar o fundo desfocado do Launchpad)
+    pub fn captura(mon: [i32; 4]) -> Option<String> {
+        use windows::Win32::Graphics::Gdi::{CreateCompatibleBitmap, GetDC, ReleaseDC, SelectObject, SetStretchBltMode, StretchBlt, HALFTONE, SRCCOPY};
+        let (x, y, wd, ht) = (mon[0], mon[1], mon[2], mon[3]);
+        let (tw, th) = ((wd / 4).max(1), (ht / 4).max(1));
+        unsafe {
+            let tela = GetDC(None);
+            let mdc = CreateCompatibleDC(Some(tela));
+            let bmp = CreateCompatibleBitmap(tela, tw, th);
+            let antes = SelectObject(mdc, HGDIOBJ(bmp.0));
+            SetStretchBltMode(mdc, HALFTONE);
+            let ok = StretchBlt(mdc, 0, 0, tw, th, Some(tela), x, y, wd, ht, SRCCOPY).as_bool();
+            SelectObject(mdc, antes);
+            let mut bi = BITMAPINFO::default();
+            bi.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
+            bi.bmiHeader.biWidth = tw;
+            bi.bmiHeader.biHeight = -th;
+            bi.bmiHeader.biPlanes = 1;
+            bi.bmiHeader.biBitCount = 32;
+            bi.bmiHeader.biCompression = BI_RGB.0;
+            let mut buf = vec![0u8; (tw * th * 4) as usize];
+            let n = if ok { GetDIBits(mdc, bmp, 0, th as u32, Some(buf.as_mut_ptr() as *mut core::ffi::c_void), &mut bi, DIB_RGB_COLORS) } else { 0 };
+            let _ = DeleteDC(mdc);
+            ReleaseDC(None, tela);
+            let _ = DeleteObject(HGDIOBJ(bmp.0));
+            if n == 0 {
+                return None;
+            }
+            for px in buf.chunks_exact_mut(4) {
+                px.swap(0, 2);
+                px[3] = 255;
+            }
+            let mut png_bytes = Vec::new();
+            {
+                let mut enc = png::Encoder::new(&mut png_bytes, tw as u32, th as u32);
+                enc.set_color(png::ColorType::Rgba);
+                enc.set_depth(png::BitDepth::Eight);
+                let mut wr = enc.write_header().ok()?;
+                wr.write_image_data(&buf).ok()?;
+            }
+            use base64::Engine;
+            Some(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png_bytes)))
+        }
+    }
+
     /* ---------- ícones ---------- */
 
     pub fn icone(id: &str, tam: i32) -> Option<String> {
@@ -535,7 +580,7 @@ mod w {
 }
 
 #[cfg(windows)]
-pub use w::{abrir, atalho, fechar, fixados_windows, focar, janelas, minimizar, reservar, tela_cheia, todos_apps};
+pub use w::{abrir, atalho, captura, fechar, fixados_windows, focar, janelas, minimizar, reservar, tela_cheia, todos_apps};
 
 #[cfg(windows)]
 pub fn barra(esconder: bool) {
@@ -595,6 +640,10 @@ pub fn atalho(_q: &str) {}
 #[cfg(not(windows))]
 pub fn fixados_windows() -> Vec<App> {
     Vec::new()
+}
+#[cfg(not(windows))]
+pub fn captura(_m: [i32; 4]) -> Option<String> {
+    None
 }
 #[cfg(not(windows))]
 pub fn tela_cheia() -> bool {
