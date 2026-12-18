@@ -1,1 +1,1 @@
-Dock: agora fica sempre colado na borda de baixo (não sobe mais por cima das janelas). Launchpad: fundo com blur da tela, como no Mac; e dá para tirar apps da grade (botão direito › Remover do Launchpad, ou segure o clique num ícone para os ícones tremerem com o ×). Os apps tirados voltam em Ajustes › Dock › Mostrar todos.
+Dock: a faixa transparente embaixo sumiu. As janelas agora vão até o fim da tela e o dock flutua por cima, como você pediu. Se preferir que as janelas parem acima do dock, ligue "Janelas param acima do dock" em Ajustes › Dock.
