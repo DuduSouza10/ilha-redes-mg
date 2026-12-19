@@ -111,24 +111,39 @@ fn ilha_extras_fechar(app: AppHandle, manter: Vec<String>) {
 fn vigiar_mouse(app: AppHandle) {
     std::thread::spawn(move || {
         let mut antes: HashMap<String, bool> = HashMap::new();
+        let mut volta = 0u32;
         loop {
             std::thread::sleep(std::time::Duration::from_millis(35));
             let Ok(c) = app.cursor_position() else { continue };
-            for (rotulo, w) in app.webview_windows() {
-                if rotulo != "ilha" && !rotulo.starts_with("dock") && !rotulo.starts_with("menubar") && !rotulo.starts_with("ilha-") {
-                    continue;
-                }
-                if !w.is_visible().unwrap_or(false) {
-                    continue;
-                }
-                let (Ok(p), Ok(s)) = (w.outer_position(), w.scale_factor()) else { continue };
+            let janelas: Vec<(String, tauri::WebviewWindow)> = app
+                .webview_windows()
+                .into_iter()
+                .filter(|(r, w)| (r == "ilha" || r.starts_with("ilha-") || r.starts_with("dock") || r.starts_with("menubar")) && w.is_visible().unwrap_or(false))
+                .collect();
+            let areas = app.state::<Area>().0.lock().map(|a| a.clone()).unwrap_or_default();
+            let dentro_de = |rotulo: &str, w: &tauri::WebviewWindow| -> bool {
+                let (Ok(p), Ok(s)) = (w.outer_position(), w.scale_factor()) else { return false };
                 let (x, y) = ((c.x - p.x as f64) / s, (c.y - p.y as f64) / s);
-                let a = app.state::<Area>().0.lock().ok().and_then(|a| a.get(&rotulo).copied()).unwrap_or([0.0; 4]);
-                let dentro = x >= a[0] && y >= a[1] && x <= a[0] + a[2] && y <= a[1] + a[3];
-                if antes.get(&rotulo) != Some(&dentro) {
-                    let _ = w.set_ignore_cursor_events(!dentro);
-                    antes.insert(rotulo, dentro);
+                let a = areas.get(rotulo).copied().unwrap_or([0.0; 4]);
+                x >= a[0] && y >= a[1] && x <= a[0] + a[2] && y <= a[1] + a[3]
+            };
+            // em cima do notch, ele ganha o clique mesmo que a barra de menus esteja por cima dele
+            let no_notch = janelas.iter().any(|(r, w)| (r == "ilha" || r.starts_with("ilha-")) && dentro_de(r, w));
+            for (rotulo, w) in &janelas {
+                let mut dentro = dentro_de(rotulo, w);
+                if rotulo.starts_with("menubar") && no_notch {
+                    dentro = false;
                 }
+                if antes.get(rotulo) != Some(&dentro) {
+                    let _ = w.set_ignore_cursor_events(!dentro);
+                    antes.insert(rotulo.clone(), dentro);
+                }
+            }
+            // o Windows às vezes põe a barra de menus por cima do notch: devolve o notch para cima dela
+            volta += 1;
+            if volta % 40 == 0 && janelas.iter().any(|(r, _)| r.starts_with("menubar")) {
+                let ilhas: Vec<isize> = janelas.iter().filter(|(r, _)| r == "ilha" || r.starts_with("ilha-")).map(|(_, j)| hwnd_de(j)).collect();
+                dock::por_cima(&ilhas);
             }
         }
     });

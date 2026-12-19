@@ -1,1 +1,1 @@
-Com a barra de menus ligada, o notch agora é uma peça só com ela, como no Mac: fica colado no alto da tela, da altura da barra, no meio dela, e cresce para baixo quando abre. Com a barra desligada, o notch continua como antes.
+Correções: o teclado não para mais do nada (a tecla Windows podia ficar presa depois de bloquear a tela ou de um aviso do Windows, e aí toda tecla virava um atalho dela). O notch volta a responder sempre: em cima dele, o clique é dele, mesmo quando o Windows põe a barra de menus por cima, e ele volta para cima da barra sozinho.
