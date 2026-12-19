@@ -1,3 +1,5 @@
+/* "hidden" sempre esconde, mesmo em elementos com display próprio (a pilha de Downloads aparecia vazia) */
+[hidden] { display: none !important; }
 /* Dock no estilo do Mac: vidro escuro arredondado, ícones que crescem perto do mouse, pontinho embaixo dos abertos */
 :root { --s: 50px; color-scheme: dark; }
 * { box-sizing: border-box; margin: 0; }
