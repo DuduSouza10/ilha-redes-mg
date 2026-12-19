@@ -28,6 +28,15 @@ pub struct Midia {
     pub capa: Option<String>,
 }
 
+/// o que está tocando agora (com a capa), para quem abrir depois (a central de controle da barra de menus)
+pub static ATUAL: std::sync::Mutex<Option<Midia>> = std::sync::Mutex::new(None);
+fn guardar(m: &Midia) {
+    if let Ok(mut a) = ATUAL.lock() {
+        let capa = if m.capa.is_none() { a.as_ref().filter(|x| x.titulo == m.titulo).and_then(|x| x.capa.clone()) } else { m.capa.clone() };
+        *a = if m.titulo.is_empty() { None } else { Some(Midia { capa, ..m.clone() }) };
+    }
+}
+
 #[cfg(windows)]
 mod win {
     use super::Midia;
@@ -146,12 +155,14 @@ mod win {
                                     chave = titulo;
                                 }
                                 let _ = app.emit("midia", info.clone());
+                                super::guardar(&info);
                                 ultima = info.clone();
                                 ult_envio = Instant::now();
                                 if nova {
                                     if let Ok(com_capa) = ler(s, true) {
                                         if com_capa.capa.is_some() && com_capa.titulo == info.titulo {
                                             info.capa = com_capa.capa;
+                                            super::guardar(&info);
                                             let _ = app.emit("midia", info);
                                         }
                                     }
@@ -162,6 +173,7 @@ mod win {
                             if !chave.is_empty() || ultima.tocando {
                                 chave.clear();
                                 ultima = Midia::default();
+                                super::guardar(&Midia::default());
                                 let _ = app.emit("midia", Midia::default());
                             }
                         }

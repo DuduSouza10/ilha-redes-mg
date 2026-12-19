@@ -772,7 +772,7 @@ function notifCard(n: Notif) {
   auto(2);
 }
 /** só a ilha principal mexe nos balões do Windows */
-const baloes = () => { if (!secundaria) invoke("notif_baloes", { esconder: !!(cfg.notifs && cfg.semBalao && perfil) }).catch(() => {}); };
+const baloes = () => { if (!secundaria) invoke("notif_baloes", { esconder: !!((cfg.notifs && cfg.semBalao && perfil) || cfg.naoPerturbe) }).catch(() => {}); };
 /* escolher de quem são os dados dos cards */
 let escTipo: Cfg["escopo"]["tipo"] = "rm", escTravado = false, escVisto = false;
 function repmSemEsc() { escTravado = true; repm(); escTravado = false; }
@@ -1981,8 +1981,8 @@ listen<Omit<Notif, "em">>("notificacao", ({ payload }) => {
   notifs.unshift(n); notifs = notifs.slice(0, 50);
   if (S === "panel") { if (tab === "notifs") repm(); else { naoLidas++; badgeNotifs(); } return; }
   naoLidas++;
-  // escrevendo ou com o painel inicial aberto: não atrapalha, só conta
-  if (S === "listen" || S === "home" || S === "think") return;
+  // escrevendo, com o painel inicial aberto ou no "não perturbe": não atrapalha, só conta
+  if (S === "listen" || S === "home" || S === "think" || cfg.naoPerturbe) return;
   notifCard(n);
 });
 listen("configurado", () => { iniciar(); });

@@ -5,6 +5,7 @@ import { listen } from "@tauri-apps/api/event";
 import { lerCfg } from "../comum/config";
 import MAOMAO from "../ilha/maomao.png";
 import { arquivos, abrirPastaDe } from "../comum/arquivos";
+import { abrirPainel, fecharPainel, painelAberto, configurarPaineis, type Tipo } from "./paineis";
 
 /* Barra de menus no alto da tela, como a do Mac.
    Esquerda: o menu do JetPeeky (sobre o PC, ajustes, suspender, reiniciar, desligar), o nome do app da frente
@@ -218,6 +219,7 @@ function desenhar() {
     + `<button class="st" data-st="busca" title="Buscar apps">${IC.busca}</button>`
     + `<button class="st" data-st="central" title="Central de controle">${IC.central}</button>`
     + `<button class="st hora" data-st="hora" title="Notificações e calendário">${esc(dataHora())}</button>`;
+  document.querySelectorAll<HTMLElement>("[data-st]").forEach((b) => b.classList.toggle("on", !!painelAberto() && painelDe(b.dataset.st!) === painelAberto()));
   $("#barra").classList.toggle("oculta", escondida());
   area();
 }
@@ -288,14 +290,16 @@ $("#barra").addEventListener("mousedown", (e) => {
   // o redesenho troca o botão clicado: o "clicou fora" do documento não pode ver este clique
   e.stopPropagation();
   const t = (e.target as HTMLElement).closest<HTMLElement>("[data-m]");
-  if (t) { e.preventDefault(); const i = +t.dataset.m!; if (aberto === i) fecharMenus(); else abrirMenu(i); return; }
+  if (t) { e.preventDefault(); fecharPainel(); const i = +t.dataset.m!; if (aberto === i) fecharMenus(); else abrirMenu(i); return; }
   const s = (e.target as HTMLElement).closest<HTMLElement>("[data-st]");
   fecharMenus();
-  if (!s) return;
+  if (!s) { fecharPainel(); return; }
   const st = s.dataset.st;
-  if (st === "rede" || st === "som" || st === "central" || st === "bat") invoke("dock_atalho", { qual: "a" }).catch(() => {});
-  else if (st === "hora") invoke("dock_atalho", { qual: "n" }).catch(() => {});
-  else if (st === "busca") invoke("dock_launchpad", { abrir: true }).catch(() => {});
+  // os botões da direita abrem os painéis do próprio JetPeeky (como no Mac), não os do Windows
+  const paineis: Record<string, Tipo> = { rede: "wifi", som: "som", bat: "bat", central: "central", hora: "notifs" };
+  if (paineis[st!]) { abrirPainel(paineis[st!], s.getBoundingClientRect()); return; }
+  fecharPainel();
+  if (st === "busca") invoke("dock_launchpad", { abrir: true }).catch(() => {});
 });
 // com um menu aberto, passar por cima dos outros títulos troca de menu (como no Mac)
 $("#barra").addEventListener("mouseover", (e) => {
@@ -306,8 +310,11 @@ $("#barra").addEventListener("mouseover", (e) => {
 document.addEventListener("mousedown", (e) => {
   const t = e.target as HTMLElement;
   if (!t.closest("#barra") && !t.closest(".lista") && !t.closest("#aviso")) fecharMenus();
+  if (!t.closest("#barra") && !t.closest("#painel")) fecharPainel();
 });
-addEventListener("blur", fecharMenus);
+addEventListener("blur", () => { fecharMenus(); fecharPainel(); });
+configurarPaineis(() => { area(); $("#barra").classList.toggle("oculta", escondida()); document.querySelectorAll<HTMLElement>("[data-st]").forEach((b) => b.classList.toggle("on", painelDe(b.dataset.st!) === painelAberto())); });
+const painelDe = (st: string) => ({ rede: "wifi", som: "som", bat: "bat", central: "central", hora: "notifs" } as Record<string, string>)[st] ?? null;
 
 /* ---------- área clicável (o resto da janela deixa o clique passar) ---------- */
 let areaAnt = "";
@@ -316,6 +323,8 @@ function area() {
   if (!escondida() || aberto != null) rs.push($("#barra").getBoundingClientRect());
   document.querySelectorAll<HTMLElement>(".lista").forEach((l) => rs.push(l.getBoundingClientRect()));
   if (!$("#aviso").hidden) rs.push($("#aviso").getBoundingClientRect());
+  const pn = document.getElementById("painel");
+  if (pn) rs.push(pn.getBoundingClientRect());
   const ok = rs.filter((r) => r.width > 0 && r.height > 0);
   const a = ok.length ? { x: 0, y: 0, w: innerWidth, h: Math.max(...ok.map((r) => r.bottom)) + 4 } : { x: 0, y: 0, w: 0, h: 0 };
   const k = JSON.stringify(a);
@@ -326,7 +335,7 @@ function area() {
 
 /* ---------- esconder: em tela cheia (ou se a pessoa pedir) e voltar quando o mouse encosta no alto ---------- */
 let telaCheia = false, revelada = false, saiuEm = 0;
-const escondida = () => (telaCheia || !!cfg.menuAuto) && !revelada && aberto == null && $("#aviso").hidden;
+const escondida = () => (telaCheia || !!cfg.menuAuto) && !revelada && aberto == null && $("#aviso").hidden && !painelAberto();
 async function lacoBorda() {
   for (;;) {
     if (!telaCheia && !cfg.menuAuto) { if (revelada) { revelada = false; desenhar(); } await wait(400); continue; }
@@ -335,7 +344,7 @@ async function lacoBorda() {
       const [x, y] = p;
       const naTela = x >= 0 && x <= innerWidth && y >= -1;
       if (!revelada) { if (naTela && y <= 1) { revelada = true; saiuEm = 0; desenhar(); } }
-      else if (naTela && y <= 30 || aberto != null) saiuEm = 0;
+      else if (naTela && y <= 30 || aberto != null || painelAberto()) saiuEm = 0;
       else if (!saiuEm) saiuEm = Date.now();
       else if (Date.now() - saiuEm > 450) { revelada = false; saiuEm = 0; desenhar(); }
     }

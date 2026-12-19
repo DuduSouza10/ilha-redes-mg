@@ -2,6 +2,7 @@ mod dock;
 mod ext;
 mod midia;
 mod notif;
+mod sistema;
 
 use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem},
@@ -429,6 +430,77 @@ fn dock_cobre(window: tauri::WebviewWindow, r: [f64; 4]) -> bool {
     dock::frente_cobre([l.x + (r[0] * e) as i32, l.y + (r[1] * e) as i32, (r[2] * e) as i32, (r[3] * e) as i32])
 }
 
+/* ---------- painéis da barra de menus (som, Wi-Fi, central de controle, bateria, notificações) ---------- */
+macro_rules! bloqueante {
+    ($e:expr) => {
+        tauri::async_runtime::spawn_blocking(move || $e).await.map_err(|e| e.to_string())
+    };
+}
+#[tauri::command]
+async fn painel_som() -> Result<sistema::Som, String> {
+    bloqueante!(sistema::som())
+}
+#[tauri::command]
+async fn painel_volume(v: u32) -> Result<(), String> {
+    bloqueante!(sistema::definir_volume(v))
+}
+#[tauri::command]
+async fn painel_mudo(mudo: bool) -> Result<(), String> {
+    bloqueante!(sistema::definir_mudo(mudo))
+}
+#[tauri::command]
+async fn painel_saida(id: String) -> Result<(), String> {
+    bloqueante!(sistema::definir_saida(&id))?
+}
+#[tauri::command]
+async fn painel_radios() -> Result<sistema::Radios, String> {
+    bloqueante!(sistema::radios())
+}
+#[tauri::command]
+async fn painel_radio(tipo: String, ligar: bool) -> Result<(), String> {
+    bloqueante!(sistema::definir_radio(&tipo, ligar))?
+}
+#[tauri::command]
+async fn painel_redes(procurar: bool) -> Result<Vec<sistema::Rede>, String> {
+    bloqueante!(sistema::redes(procurar))
+}
+#[tauri::command]
+async fn painel_conectar(nome: String, senha: Option<String>) -> Result<(), String> {
+    bloqueante!(sistema::conectar(&nome, senha))?
+}
+#[tauri::command]
+async fn painel_desconectar() -> Result<(), String> {
+    bloqueante!(sistema::desconectar())
+}
+#[tauri::command]
+async fn painel_brilho() -> Result<Option<u32>, String> {
+    bloqueante!(sistema::brilho())
+}
+#[tauri::command]
+async fn painel_definir_brilho(v: u32) -> Result<(), String> {
+    bloqueante!(sistema::definir_brilho(v))
+}
+#[tauri::command]
+fn painel_bateria() -> Option<sistema::Bateria> {
+    sistema::bateria()
+}
+#[tauri::command]
+async fn painel_notifs(n: u32) -> Result<Vec<notif::NotifCentro>, String> {
+    bloqueante!(notif::recentes(n))
+}
+#[tauri::command]
+fn midia_atual() -> Option<midia::Midia> {
+    midia::ATUAL.lock().ok().and_then(|a| a.clone())
+}
+/// a barra de menus pega o teclado só enquanto precisa (digitar a senha do Wi-Fi) e depois devolve
+#[tauri::command]
+fn menu_teclado(window: tauri::WebviewWindow, ligar: bool) {
+    let _ = window.set_focusable(ligar);
+    if ligar {
+        let _ = window.set_focus();
+    }
+}
+
 #[tauri::command]
 fn menu_bateria() -> Option<(u8, bool)> {
     dock::bateria()
@@ -760,7 +832,7 @@ pub fn run() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
-        .invoke_handler(tauri::generate_handler![sessao_ler, sessao_salvar, sessao_apagar, abrir_setup, midia_controle, ilha_area, abrir_ajustes, midia_abrir, ilha_extra, ilha_extras_fechar, abrir_notif_windows, notif_baloes, cursor_pos, midia_nivel, ext_versao, ext_procurar, ext_escolher, ext_atualizar, salvar_print, dock_ligar, dock_janelas, dock_icone, dock_fixados, dock_apps, dock_focar, dock_minimizar, dock_fechar, dock_abrir, dock_atalho, dock_launchpad, dock_tela_cheia, dock_tecla_win, dock_foto_janela, dock_foto_guardada, dock_sem_anim, dock_anim, dock_telas, menu_ligar, menu_frente, menu_itens, menu_comando, menu_teclas, menu_janela, menu_sistema, menu_bateria, dock_pasta, dock_recentes, dock_miniatura, dock_abrir_com, existe, dock_cobre])
+        .invoke_handler(tauri::generate_handler![sessao_ler, sessao_salvar, sessao_apagar, abrir_setup, midia_controle, ilha_area, abrir_ajustes, midia_abrir, ilha_extra, ilha_extras_fechar, abrir_notif_windows, notif_baloes, cursor_pos, midia_nivel, ext_versao, ext_procurar, ext_escolher, ext_atualizar, salvar_print, dock_ligar, dock_janelas, dock_icone, dock_fixados, dock_apps, dock_focar, dock_minimizar, dock_fechar, dock_abrir, dock_atalho, dock_launchpad, dock_tela_cheia, dock_tecla_win, dock_foto_janela, dock_foto_guardada, dock_sem_anim, dock_anim, dock_telas, menu_ligar, menu_frente, menu_itens, menu_comando, menu_teclas, menu_janela, menu_sistema, menu_bateria, dock_pasta, dock_recentes, dock_miniatura, dock_abrir_com, existe, dock_cobre, painel_som, painel_volume, painel_mudo, painel_saida, painel_radios, painel_radio, painel_redes, painel_conectar, painel_desconectar, painel_brilho, painel_definir_brilho, painel_bateria, painel_notifs, midia_atual, menu_teclado])
         .setup(|app| {
             let painel = MenuItem::with_id(app, "painel", "Abrir painel", true, None::<&str>)?;
             let config = MenuItem::with_id(app, "config", "Configurações", true, None::<&str>)?;

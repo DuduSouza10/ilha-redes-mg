@@ -88,6 +88,8 @@ export type Cfg = {
   dockIntel: boolean;
   /** quem abre pastas pelo dock e pela barra de menus: o Arquivos (se estiver instalado) ou o Explorador do Windows */
   dockExplorador: "arquivos" | "windows";
+  /** não perturbe: nenhuma notificação aparece (nem no canto do Windows, nem na ilha); elas continuam chegando */
+  naoPerturbe: boolean;
   /** barra de menus no alto da tela, como no Mac */
   menuOn: boolean;
   /** as janelas maximizadas começam abaixo da barra de menus */
@@ -106,7 +108,7 @@ export const PADRAO: Cfg = {
   look: "grafite", acc: "#f5a524", size: "n", pos: "center", ease: "elastica",
   ativos: ["sla", "semmov", "entregas", "backlog", "coletas"],
   atalho: "CommandOrControl+Shift+Space", alertas: true, intervalo: 5, configurado: false, apelido: "", player: true,
-  escala: 1, vizSens: 1, barra: true, banner: true, bannerSeg: 9, fechaSeg: 3, capaGira: true, parada: ["hora", "sla", "backlog", "semmov"], forma: "notch", dormir: true, corAlbum: true, monitor: "principal", notifs: true, semBalao: true, dormirSeg: 30, olhos: "pilula", bolinha: "maomao", bolPos: "canto", olhosSeguem: true, escopo: { tipo: "geral", nome: "" }, satOn: true, satEstilo: "anel", satInd: "rodizio", satLarg: 1, largura: 1, extAuto: true, extPasta: "", dockOn: false, dockTema: "escuro", dockTeclaWin: true, dockReserva: false, dockAuto: false, dockTam: 50, dockZoom: true, dockZoomMax: 1.7, dockLado: "baixo", dockTela: "principal", dockIntel: true, dockExplorador: "arquivos", menuOn: false, menuReserva: true, menuTela: "todas", menuAuto: false,
+  escala: 1, vizSens: 1, barra: true, banner: true, bannerSeg: 9, fechaSeg: 3, capaGira: true, parada: ["hora", "sla", "backlog", "semmov"], forma: "notch", dormir: true, corAlbum: true, monitor: "principal", notifs: true, semBalao: true, dormirSeg: 30, olhos: "pilula", bolinha: "maomao", bolPos: "canto", olhosSeguem: true, escopo: { tipo: "geral", nome: "" }, satOn: true, satEstilo: "anel", satInd: "rodizio", satLarg: 1, largura: 1, extAuto: true, extPasta: "", dockOn: false, dockTema: "escuro", dockTeclaWin: true, dockReserva: false, dockAuto: false, dockTam: 50, dockZoom: true, dockZoomMax: 1.7, dockLado: "baixo", dockTela: "principal", dockIntel: true, dockExplorador: "arquivos", naoPerturbe: false, menuOn: false, menuReserva: true, menuTela: "todas", menuAuto: false,
 };
 
 const CHAVE = "ilha-cfg";

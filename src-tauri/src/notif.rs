@@ -157,6 +157,89 @@ fn ler_novas(con: &rusqlite::Connection, desde: i64) -> rusqlite::Result<Vec<Not
     Ok(out)
 }
 
+/// notificação para a central de notificações da barra de menus (com a hora em que chegou e o nome do app)
+#[derive(Serialize, Clone)]
+pub struct NotifCentro {
+    pub id: i64,
+    pub app: String,
+    pub nome: String,
+    pub titulo: String,
+    pub texto: String,
+    pub icone: Option<String>,
+    /// milissegundos desde 1970
+    pub em: i64,
+}
+
+/// nome do app pelo Menu Iniciar ("Microsoft Teams", "WhatsApp"…)
+#[cfg(windows)]
+fn nome_do_app(aumid: &str) -> Option<String> {
+    use windows::core::HSTRING;
+    use windows::Win32::System::Com::CoTaskMemFree;
+    use windows::Win32::UI::Shell::{IShellItem, SHCreateItemFromParsingName, SIGDN_NORMALDISPLAY};
+    unsafe {
+        let item: IShellItem = SHCreateItemFromParsingName(&HSTRING::from(format!("shell:AppsFolder\\{aumid}")), None).ok()?;
+        let p = item.GetDisplayName(SIGDN_NORMALDISPLAY).ok()?;
+        let s = p.to_string().ok();
+        CoTaskMemFree(Some(p.0 as *const core::ffi::c_void));
+        s
+    }
+}
+#[cfg(not(windows))]
+fn nome_do_app(_a: &str) -> Option<String> {
+    None
+}
+
+/// as últimas notificações do Windows (só leitura: nada é apagado)
+pub fn recentes(n: u32) -> Vec<NotifCentro> {
+    #[cfg(windows)]
+    unsafe {
+        use windows::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED};
+        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+    }
+    let Some(p) = caminho() else { return vec![] };
+    let flags = rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    let Ok(con) = rusqlite::Connection::open_with_flags(&p, flags) else { return vec![] };
+    let _ = con.busy_timeout(std::time::Duration::from_millis(500));
+    let Ok(mut st) = con.prepare(
+        "SELECT n.Id, n.Payload, h.PrimaryId, IFNULL(n.ArrivalTime, 0) FROM Notification n \
+         JOIN NotificationHandler h ON n.HandlerId = h.RecordId \
+         WHERE n.Type = 'toast' ORDER BY n.Id DESC LIMIT ?1",
+    ) else {
+        return vec![];
+    };
+    let Ok(linhas) = st.query_map([n], |r| {
+        Ok((r.get::<_, i64>(0)?, r.get::<_, Option<Vec<u8>>>(1)?.unwrap_or_default(), r.get::<_, Option<String>>(2)?.unwrap_or_default(), r.get::<_, i64>(3)?))
+    }) else {
+        return vec![];
+    };
+    let mut icones: std::collections::HashMap<String, (Option<String>, String)> = std::collections::HashMap::new();
+    let mut out = Vec::new();
+    for (id, payload, app, chegou) in linhas.flatten() {
+        if app.to_lowercase().contains("ilha") || app.contains("br.redesmg") {
+            continue;
+        }
+        let xml = String::from_utf8_lossy(&payload);
+        let t = textos(&xml);
+        if t.is_empty() {
+            continue;
+        }
+        let (ic, nome) = icones
+            .entry(app.clone())
+            .or_insert_with(|| {
+                #[cfg(windows)]
+                let ic = icone_do_app(&app);
+                #[cfg(not(windows))]
+                let ic = None;
+                (ic, nome_do_app(&app).unwrap_or_else(|| app.rsplit(['!', '\\', '.']).next().unwrap_or(&app).to_string()))
+            })
+            .clone();
+        // ArrivalTime vem em FILETIME (de 100 em 100 nanossegundos desde 1601)
+        let em = if chegou > 0 { chegou / 10_000 - 11_644_473_600_000 } else { 0 };
+        out.push(NotifCentro { id, app, nome, titulo: t[0].clone(), texto: t[1..].join(" · "), icone: imagem_da_notificacao(&xml).or(ic), em });
+    }
+    out
+}
+
 fn ultimo_id(con: &rusqlite::Connection) -> i64 {
     con.query_row("SELECT IFNULL(MAX(Id), 0) FROM Notification", [], |r| r.get(0)).unwrap_or(0)
 }
