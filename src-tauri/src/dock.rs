@@ -1172,13 +1172,23 @@ mod w {
             return;
         }
         std::thread::spawn(|| unsafe {
-            use windows::Win32::UI::WindowsAndMessaging::{DispatchMessageW, GetMessageW, SetWindowsHookExW, TranslateMessage, MSG, WH_KEYBOARD_LL};
-            if SetWindowsHookExW(WH_KEYBOARD_LL, Some(gancho_teclado), None, 0).is_err() {
+            use windows::Win32::UI::WindowsAndMessaging::{DispatchMessageW, GetMessageW, SetTimer, SetWindowsHookExW, TranslateMessage, UnhookWindowsHookEx, MSG, WH_KEYBOARD_LL, WM_TIMER};
+            let Ok(mut gancho) = SetWindowsHookExW(WH_KEYBOARD_LL, Some(gancho_teclado), None, 0) else {
                 GANCHO.store(false, Ordering::SeqCst);
                 return;
-            }
+            };
+            // o Windows tira o gancho do teclado sem avisar se ele demora a responder uma vez (PC ocupado):
+            // aí a tecla Windows voltava a abrir o Iniciar. A cada 15 s o gancho é posto de novo
+            let _ = SetTimer(None, 0, 15_000, None);
             let mut m = MSG::default();
             while GetMessageW(&mut m, None, 0, 0).as_bool() {
+                if m.message == WM_TIMER && m.hwnd.is_invalid() {
+                    if let Ok(novo) = SetWindowsHookExW(WH_KEYBOARD_LL, Some(gancho_teclado), None, 0) {
+                        let _ = UnhookWindowsHookEx(gancho);
+                        gancho = novo;
+                    }
+                    continue;
+                }
                 let _ = TranslateMessage(&m);
                 DispatchMessageW(&m);
             }

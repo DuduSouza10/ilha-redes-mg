@@ -1,1 +1,1 @@
-A barra de menus fica sempre à mostra (não se esconde mais, nem com um app em tela cheia) e ficou mais alta, como a dos MacBook com notch. O notch ficou no formato dos MacBook Pro mais novos: da altura da barra, com uns 12% da largura da tela, lados retos, cantos de baixo arredondados e as curvinhas onde encosta no alto da tela.
+Correção: a tecla Windows voltava a abrir o Menu Iniciar depois de um tempo (o Windows tirava, sem avisar, o gancho do teclado do JetPeeky quando o PC ficava ocupado por um instante). Agora o JetPeeky põe o gancho de novo a cada 15 segundos.
