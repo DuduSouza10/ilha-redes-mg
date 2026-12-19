@@ -3,7 +3,7 @@ import "@fontsource-variable/inter";
 import MAOMAO from "./maomao.png";
 import MAOMAO_OLHOS from "./maomao-olhos.png";
 import { domToPng } from "modern-screenshot";
-import { getCurrentWindow, currentMonitor, availableMonitors, primaryMonitor, LogicalSize, LogicalPosition, type Monitor } from "@tauri-apps/api/window";
+import { getCurrentWindow, currentMonitor, availableMonitors, primaryMonitor, LogicalSize, LogicalPosition, PhysicalPosition, type Monitor } from "@tauri-apps/api/window";
 import { listen, emit } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
 import { getVersion } from "@tauri-apps/api/app";
@@ -238,6 +238,8 @@ async function cobrirTela() {
   const a = areaDe(mon);
   await win.setPosition(new LogicalPosition(a.x, a.y));
   await win.setSize(new LogicalSize(a.w, a.h));
+  lugarAlvo = { x: a.x, y: a.y };
+  setTimeout(conferirLugar, 400);
   if (secundaria) return;
   const outros = cfg.monitor === "todos" ? mons.filter((m) => m.name !== mon!.name || m.position.x !== mon!.position.x) : [];
   const rotulos = outros.map((_, i) => `ilha-${i + 1}`);
@@ -245,6 +247,19 @@ async function cobrirTela() {
   await invoke("ilha_extras_fechar", { manter: rotulos }).catch(() => {});
   monsChave = mons.map((m) => `${m.name}${m.position.x},${m.position.y},${m.size.width}`).join("|");
 }
+/* confere onde a janela da ilha ficou de verdade e corrige: o Windows podia deixá-la uns 8 px acima do alto
+   da tela (borda invisível da janela, ou empurrada pela faixa reservada da barra de menus), e o notch
+   aparecia cortado em cima, mais baixo que a barra */
+let lugarAlvo: { x: number; y: number } | null = null;
+async function conferirLugar() {
+  if (!lugarAlvo) return;
+  try {
+    const [o, i, sf] = await Promise.all([win.outerPosition(), win.innerPosition(), win.scaleFactor()]);
+    const dx = i.x - Math.round(lugarAlvo.x * sf), dy = i.y - Math.round(lugarAlvo.y * sf);
+    if (Math.abs(dx) > 1 || Math.abs(dy) > 1) await win.setPosition(new PhysicalPosition(o.x - dx, o.y - dy));
+  } catch { /* janela fechando */ }
+}
+setInterval(conferirLugar, 2000);
 /* monitor ligado ou desligado: refaz as ilhas */
 setInterval(async () => {
   if (secundaria || !perfil) return;

@@ -1,1 +1,1 @@
-Correção: a tecla Windows voltava a abrir o Menu Iniciar depois de um tempo (o Windows tirava, sem avisar, o gancho do teclado do JetPeeky quando o PC ficava ocupado por um instante). Agora o JetPeeky põe o gancho de novo a cada 15 segundos.
+Correção: com a barra de menus, o notch aparecia uns 8 pixels acima do alto da tela (cortado em cima e mais baixo que a barra). Agora o JetPeeky confere onde a janela do notch ficou de verdade e corrige, e continua conferindo a cada 2 segundos.
