@@ -324,25 +324,49 @@ async function pNotifs(ancora: DOMRect) {
   const g = gen;
   const el = caixa("notifs", ancora, 356);
   let lista: Notif[] = [];
+  /** apps abertos (a pilha deles mostra todas) e se a lista inteira está à mostra */
+  const abertos = new Set<string>();
+  let tudo = false;
+  const MOSTRA = 3;
+  const cartao = (n: Notif, extra = "") => `<div class="p-notif ${extra}"><span class="p-nic">${n.icone ? `<img src="${n.icone}" alt="">` : `<i>${esc((n.nome || "?").charAt(0).toUpperCase())}</i>`}</span><span class="p-nt"><span class="p-napp"><b>${esc(n.nome)}</b><small>${esc(quando(n.em))}</small></span><b class="p-ntit">${esc(n.titulo)}</b>${n.texto ? `<span class="p-ntex">${esc(n.texto)}</span>` : ""}</span></div>`;
   const desenhar = () => {
     if (g !== gen) return;
     const limpo = Number(localStorage.getItem(LIMPO) || 0);
     const vis = lista.filter((n) => n.id > limpo);
+    // como no Mac: as notificações do mesmo app ficam empilhadas (clicar abre a pilha)
+    const grupos: { app: string; itens: Notif[] }[] = [];
+    for (const n of vis) {
+      const gr = grupos.find((x) => x.app === n.app);
+      if (gr) gr.itens.push(n); else grupos.push({ app: n.app, itens: [n] });
+    }
+    const mostrar = tudo ? grupos : grupos.slice(0, MOSTRA);
+    const html = mostrar.map((gr) => {
+      const n = gr.itens[0], k = esc(gr.app);
+      if (gr.itens.length === 1) return cartao(n);
+      if (abertos.has(gr.app)) return `<div class="p-pilha aberta"><div class="p-pcab"><b>${esc(n.nome)}</b><button data-fechar="${k}">Mostrar menos</button></div>${gr.itens.slice(0, 12).map((x) => cartao(x)).join("")}</div>`;
+      return `<button class="p-pilha" data-abrir="${k}">${cartao(n)}<span class="p-mais">+${gr.itens.length - 1} de ${esc(n.nome)}</span><i class="p-sombra"></i></button>`;
+    }).join("");
     const hoje = new Date();
     el.innerHTML = `<div class="p-data">${esc(hoje.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" }))}</div>`
-      + `<div class="p-cab p-ncab"><b>Notificações</b>${vis.length ? '<button class="p-limpar" data-limpar>Limpar</button>' : ""}</div>`
-      + (vis.length ? `<div class="p-nlista">${vis.map((n) => `<div class="p-bloco p-notif"><span class="p-nic">${n.icone ? `<img src="${n.icone}" alt="">` : `<i>${esc((n.nome || "?").charAt(0).toUpperCase())}</i>`}</span><span class="p-nt"><span class="p-napp"><b>${esc(n.nome)}</b><small>${esc(quando(n.em))}</small></span><b class="p-ntit">${esc(n.titulo)}</b>${n.texto ? `<span class="p-ntex">${esc(n.texto)}</span>` : ""}</span></div>`).join("")}</div>` : '<div class="p-vazio">Sem notificações novas</div>')
-      + calendario();
+      + calendario()
+      + `<div class="p-cab p-ncab"><b>Notificações</b>${vis.length ? '<button class="p-limpar" data-limpar>Limpar tudo</button>' : ""}</div>`
+      + (vis.length ? `<div class="p-nlista">${html}</div>` : '<div class="p-vazio">Sem notificações novas</div>')
+      + (grupos.length > MOSTRA ? `<button class="p-vermais" data-tudo>${tudo ? "Ver menos" : `Ver mais (${grupos.length - MOSTRA})`}</button>` : "");
     aoMudar();
   };
   el.onclick = (e) => {
     const t = e.target as HTMLElement;
-    if (t.closest("[data-limpar]")) { localStorage.setItem(LIMPO, String(Math.max(0, ...lista.map((n) => n.id)))); return desenhar(); }
+    if (t.closest("[data-limpar]")) { localStorage.setItem(LIMPO, String(Math.max(0, ...lista.map((n) => n.id)))); abertos.clear(); tudo = false; return desenhar(); }
     const m = t.closest<HTMLElement>("[data-mes]");
     if (m) { mesVisto = m.dataset.mes === "0" ? 0 : mesVisto + Number(m.dataset.mes); return desenhar(); }
+    const ab = t.closest<HTMLElement>("[data-abrir]");
+    if (ab) { abertos.add(ab.dataset.abrir!); return desenhar(); }
+    const fe = t.closest<HTMLElement>("[data-fechar]");
+    if (fe) { abertos.delete(fe.dataset.fechar!); return desenhar(); }
+    if (t.closest("[data-tudo]")) { tudo = !tudo; return desenhar(); }
   };
   mesVisto = 0;
   desenhar();
-  lista = await invoke<Notif[]>("painel_notifs", { n: 25 }).catch(() => []);
+  lista = await invoke<Notif[]>("painel_notifs", { n: 40 }).catch(() => []);
   desenhar();
 }

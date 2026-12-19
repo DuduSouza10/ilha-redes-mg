@@ -501,6 +501,21 @@ fn menu_teclado(window: tauri::WebviewWindow, ligar: bool) {
     }
 }
 
+/// há quantos segundos ninguém mexe no mouse nem no teclado (para atualizar sem atrapalhar)
+#[tauri::command]
+fn ocioso_seg() -> u64 {
+    #[cfg(windows)]
+    unsafe {
+        use windows::Win32::System::SystemInformation::GetTickCount;
+        use windows::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
+        let mut li = LASTINPUTINFO { cbSize: std::mem::size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
+        if GetLastInputInfo(&mut li).as_bool() {
+            return (GetTickCount().wrapping_sub(li.dwTime) / 1000) as u64;
+        }
+    }
+    0
+}
+
 #[tauri::command]
 fn menu_bateria() -> Option<(u8, bool)> {
     dock::bateria()
@@ -832,7 +847,7 @@ pub fn run() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
-        .invoke_handler(tauri::generate_handler![sessao_ler, sessao_salvar, sessao_apagar, abrir_setup, midia_controle, ilha_area, abrir_ajustes, midia_abrir, ilha_extra, ilha_extras_fechar, abrir_notif_windows, notif_baloes, cursor_pos, midia_nivel, ext_versao, ext_procurar, ext_escolher, ext_atualizar, salvar_print, dock_ligar, dock_janelas, dock_icone, dock_fixados, dock_apps, dock_focar, dock_minimizar, dock_fechar, dock_abrir, dock_atalho, dock_launchpad, dock_tela_cheia, dock_tecla_win, dock_foto_janela, dock_foto_guardada, dock_sem_anim, dock_anim, dock_telas, menu_ligar, menu_frente, menu_itens, menu_comando, menu_teclas, menu_janela, menu_sistema, menu_bateria, dock_pasta, dock_recentes, dock_miniatura, dock_abrir_com, existe, dock_cobre, painel_som, painel_volume, painel_mudo, painel_saida, painel_radios, painel_radio, painel_redes, painel_conectar, painel_desconectar, painel_brilho, painel_definir_brilho, painel_bateria, painel_notifs, midia_atual, menu_teclado])
+        .invoke_handler(tauri::generate_handler![sessao_ler, sessao_salvar, sessao_apagar, abrir_setup, midia_controle, ilha_area, abrir_ajustes, midia_abrir, ilha_extra, ilha_extras_fechar, abrir_notif_windows, notif_baloes, cursor_pos, midia_nivel, ext_versao, ext_procurar, ext_escolher, ext_atualizar, salvar_print, dock_ligar, dock_janelas, dock_icone, dock_fixados, dock_apps, dock_focar, dock_minimizar, dock_fechar, dock_abrir, dock_atalho, dock_launchpad, dock_tela_cheia, dock_tecla_win, dock_foto_janela, dock_foto_guardada, dock_sem_anim, dock_anim, dock_telas, menu_ligar, menu_frente, menu_itens, menu_comando, menu_teclas, menu_janela, menu_sistema, menu_bateria, dock_pasta, dock_recentes, dock_miniatura, dock_abrir_com, existe, dock_cobre, painel_som, painel_volume, painel_mudo, painel_saida, painel_radios, painel_radio, painel_redes, painel_conectar, painel_desconectar, painel_brilho, painel_definir_brilho, painel_bateria, painel_notifs, midia_atual, menu_teclado, ocioso_seg])
         .setup(|app| {
             let painel = MenuItem::with_id(app, "painel", "Abrir painel", true, None::<&str>)?;
             let config = MenuItem::with_id(app, "config", "Configurações", true, None::<&str>)?;

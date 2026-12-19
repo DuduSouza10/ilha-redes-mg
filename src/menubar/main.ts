@@ -1,7 +1,7 @@
 import "@fontsource-variable/inter";
 import "./menubar.css";
 import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
+import { listen, emitTo } from "@tauri-apps/api/event";
 import { lerCfg } from "../comum/config";
 import MAOMAO from "../ilha/maomao.png";
 import { arquivos, abrirPastaDe } from "../comum/arquivos";
@@ -56,6 +56,7 @@ function menuLogo(): Item[] {
     { t: "Configurações do Windows…", f: abrir("ms-settings:") },
     { t: "Ajustes do JetPeeky…", f: () => invoke("abrir_ajustes", { secao: "dock" }).catch(() => {}) },
     { t: "Microsoft Store…", f: abrir("ms-windows-store:") },
+    { t: "Procurar atualização do JetPeeky", f: () => emitTo("ilha", "bandeja", "atualizar").catch(() => {}) },
     "-",
     { t: "Itens recentes", sub: [{ t: "Documentos", f: pastaDe("documentos") }, { t: "Downloads", f: pastaDe("downloads") }, { t: "Recentes", f: abrir("shell:Recent") }] },
     "-",

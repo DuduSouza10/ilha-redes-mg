@@ -1735,11 +1735,46 @@ function tituloPrint() {
 async function verificarVersao(avisar: boolean) {
   if (secundaria) return;
   try {
-    atualizacao = await check();
-    if (atualizacao) { avisarVersao(atualizacao.version); updCard(); } else if (avisar) say(`Você já está na versão mais nova (${versao}).`);
+    const achada = await check();
+    if (achada) {
+      atualizacao = achada;
+      // instala sozinha: baixa agora e instala quando o PC ficar parado um pouco (ninguém precisa clicar)
+      atualizarSozinho(achada);
+      if (avisar) updCard();
+    } else if (avisar) say(`Você já está na versão mais nova (${versao}).`);
   } catch (e) {
     // mostra o motivo (ex.: rede da empresa bloqueando o GitHub) para dar para resolver
     if (avisar) say(`Não consegui verificar atualizações agora (${String((e as Error)?.message ?? e).slice(0, 140)}). Dá para instalar direto pelo instalador do site do Redes, na página JetPeeky.`);
+  }
+}
+/* Atualização automática: a versão nova é baixada em segundo plano assim que aparece e instalada quando
+   ninguém mexe no PC por 1 minuto (ou em no máximo 2 horas, ou na hora, se a pessoa clicar em "Atualizar").
+   Antes, a versão nova só aparecia num cartão no notch esperando um clique, e passava despercebida. */
+let baixando: string | null = null, baixada: string | null = null;
+async function atualizarSozinho(u: Update) {
+  if (baixando === u.version || baixada === u.version) return;
+  baixando = u.version;
+  try {
+    await u.download();
+    baixada = u.version;
+  } catch {
+    baixando = null;
+    return; // tenta de novo na próxima conferida (5 minutos)
+  }
+  baixando = null;
+  const desde = Date.now();
+  for (;;) {
+    const parado = await invoke<number>("ocioso_seg").catch(() => 0);
+    if (parado >= 60 || Date.now() - desde > 2 * 3600_000) break;
+    await wait(15_000);
+  }
+  try {
+    say(`Atualizando o JetPeeky para a versão ${u.version}…`);
+    await wait(2500);
+    await u.install();
+    await relaunch();
+  } catch {
+    baixada = null; // na próxima conferida baixa e tenta de novo
   }
 }
 /** notificação do Windows uma vez por versão nova */
@@ -1755,6 +1790,7 @@ async function avisarVersao(v: string) {
 }
 async function instalar() {
   if (!atualizacao) return;
+  if (baixada === atualizacao.version) { try { await atualizacao.install(); await relaunch(); return; } catch { baixada = null; } }
   const btn = document.querySelector<HTMLButtonElement>("#ubtn"), bar = document.querySelector<HTMLElement>("#ubar");
   if (btn) { btn.disabled = true; btn.textContent = "Baixando…"; }
   clearTimeout(autoT);
