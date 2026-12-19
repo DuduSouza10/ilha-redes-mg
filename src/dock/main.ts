@@ -181,8 +181,12 @@ function area() {
   let rs: DOMRect[] = [];
   const escondido = escondivel() && !revelado;
   if (!escondido) {
-    rs.push(barra().getBoundingClientRect());
-    document.querySelectorAll<HTMLElement>("#barra .ic").forEach((e) => rs.push(e.getBoundingClientRect()));
+    // pelo lugar final do dock, sem contar a animação de subir/descer: antes a área era medida no começo da
+    // subida (ainda escondido) e ficava lá; o dock aparecia, mas o mouse passava direto por ele
+    const [x, y, w, h] = lugarDock();
+    const S = Number(cfg.dockTam) || 50, extra = cfg.dockZoom === false ? 6 : S * ((Number(cfg.dockZoomMax) || 1.7) - 1) + 10;
+    const l = lado();
+    rs.push(new DOMRect(l === "direita" ? x - extra : x, l === "baixo" ? y - extra : y, w + (l === "baixo" ? 0 : extra), h + (l === "baixo" ? extra : 0)));
   }
   if (!$("#menu").hidden) rs.push($("#menu").getBoundingClientRect());
   if (pilha) rs.push($("#pilha").getBoundingClientRect());
@@ -195,6 +199,7 @@ function area() {
   invoke("ilha_area", a).catch(() => {});
 }
 
+$("#dock").addEventListener("transitionend", () => { areaAnt = ""; area(); });
 /* ---------- ocultar automaticamente (como no Mac) ----------
    Escondido, o dock fica fora da tela e não pega cliques. Ele sobe quando o mouse encosta na borda de baixo
    e desce meio segundo depois que o mouse sai dele (com um menu aberto, fica). */

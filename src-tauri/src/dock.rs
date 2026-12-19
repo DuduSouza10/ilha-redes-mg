@@ -1103,7 +1103,11 @@ mod w {
         use windows::Win32::UI::WindowsAndMessaging::{CallNextHookEx, KBDLLHOOKSTRUCT, WM_KEYDOWN, WM_KEYUP, WM_SYSKEYDOWN, WM_SYSKEYUP};
         if code >= 0 && WIN_ATIVO.load(Ordering::SeqCst) {
             let k = &*(l.0 as *const KBDLLHOOKSTRUCT);
-            if k.dwExtraInfo != MARCA {
+            // teclas simuladas por outros programas passam direto e não contam como atalho: ao abrir o
+            // Launchpad, o Windows simula um Alt para dar o foco a ele, e um segundo toque na tecla Windows
+            // nessa hora virava "Windows+Alt" (o Iniciar abria e o Alt podia ficar preso)
+            let simulada = k.flags.0 & 0x10 != 0 && k.dwExtraInfo != MARCA;
+            if k.dwExtraInfo != MARCA && !simulada {
                 let msg = w.0 as u32;
                 let baixo = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;
                 let cima = msg == WM_KEYUP || msg == WM_SYSKEYUP;
