@@ -254,7 +254,7 @@ fn vigiar_dock(app: AppHandle) {
 }
 
 /// largura da faixa da janela do dock (px lógicos): sobra espaço para o zoom, os nomes e os menus
-const DOCK_JANELA: f64 = 360.0;
+const DOCK_JANELA: f64 = 440.0;
 
 fn hwnd_de(w: &tauri::WebviewWindow) -> isize {
     w.hwnd().map(|h| h.0 as isize).unwrap_or(0)
@@ -397,6 +397,38 @@ fn menu_janela(hwnd: isize, acao: String) {
 fn menu_sistema(acao: String) {
     dock::sistema(&acao);
 }
+/// pasta do usuário (downloads, documentos, desktop, imagens, musicas, videos, home)
+#[tauri::command]
+fn dock_pasta(qual: String) -> Option<String> {
+    dock::pasta(&qual)
+}
+/// os arquivos mais novos da pasta (pilha de Downloads)
+#[tauri::command]
+async fn dock_recentes(pasta: String, n: usize) -> Vec<dock::Arq> {
+    tauri::async_runtime::spawn_blocking(move || dock::recentes(&pasta, n)).await.unwrap_or_default()
+}
+#[tauri::command]
+async fn dock_miniatura(caminho: String, tam: i32) -> Option<String> {
+    tauri::async_runtime::spawn_blocking(move || dock::miniatura(&caminho, tam)).await.ok().flatten()
+}
+#[tauri::command]
+fn dock_abrir_com(exe: String, arg: String) {
+    dock::abrir_com(&exe, &arg);
+}
+/// o programa existe neste PC (ex.: o Arquivos)
+#[tauri::command]
+fn existe(caminho: String) -> bool {
+    std::path::Path::new(&caminho).exists()
+}
+/// a janela da frente encosta no dock? (o retângulo vem em px lógicos dentro da janela do dock)
+#[tauri::command]
+fn dock_cobre(window: tauri::WebviewWindow, r: [f64; 4]) -> bool {
+    let rotulo = window.label().to_string();
+    let Some(l) = DOCKS.lock().ok().and_then(|d| d.iter().find(|l| l.rotulo == rotulo).cloned()) else { return false };
+    let e = l.esc;
+    dock::frente_cobre([l.x + (r[0] * e) as i32, l.y + (r[1] * e) as i32, (r[2] * e) as i32, (r[3] * e) as i32])
+}
+
 #[tauri::command]
 fn menu_bateria() -> Option<(u8, bool)> {
     dock::bateria()
@@ -480,6 +512,7 @@ async fn dock_ligar(app: AppHandle, ligar: bool, altura: f64, lado: Option<Strin
         let _ = j.set_size(tauri::PhysicalSize::new(w, h));
         let _ = j.set_position(tauri::PhysicalPosition::new(x, y));
         lugares.push(LugarDock { rotulo: rotulo.clone(), x, y, w, h, mon: [pos.x, pos.y, tam.width as i32, tam.height as i32], esc, hwnd: hw });
+        let _ = camada_anim(&app, &rotulo.replacen("dock", "anim", 1), [pos.x, pos.y, tam.width as i32, tam.height as i32]);
     }
     if let Ok(mut d) = DOCKS.lock() {
         *d = lugares;
@@ -581,17 +614,13 @@ fn dock_sem_anim(hwnd: isize, minimizar: bool) {
     dock::sem_anim(hwnd, minimizar);
 }
 
-/// toca a animação das janelas numa camada transparente por cima de tudo (não pega cliques), na tela
-/// do dock que pediu. A janela vem em px físicos da tela; o ícone, em px lógicos dentro da janela do dock.
-#[tauri::command]
-async fn dock_anim(app: AppHandle, window: tauri::WebviewWindow, img: String, janela: [f64; 4], icone: [f64; 4], tipo: String, lado: String) -> Result<(), String> {
-    let rotulo = window.label().to_string();
-    let l = DOCKS.lock().ok().and_then(|d| d.iter().find(|l| l.rotulo == rotulo).cloned()).ok_or("dock não encontrado")?;
-    let anim = rotulo.replacen("dock", "anim", 1);
-    let j = match app.get_webview_window(&anim) {
-        Some(j) => j,
+/// camada transparente da animação (uma por dock), por cima de tudo e sem pegar cliques. Fica criada e
+/// à mostra desde que o dock liga: assim a animação começa na hora, sem esperar a janela abrir
+fn camada_anim(app: &AppHandle, rotulo: &str, m: [i32; 4]) -> Result<(tauri::WebviewWindow, bool), String> {
+    let (j, nova) = match app.get_webview_window(rotulo) {
+        Some(j) => (j, false),
         None => {
-            let j = WebviewWindowBuilder::new(&app, &anim, WebviewUrl::App("anim.html".into()))
+            let j = WebviewWindowBuilder::new(app, rotulo, WebviewUrl::App("anim.html".into()))
                 .title("JetPeeky Animação")
                 .transparent(true)
                 .decorations(false)
@@ -605,18 +634,31 @@ async fn dock_anim(app: AppHandle, window: tauri::WebviewWindow, img: String, ja
                 .build()
                 .map_err(|e| e.to_string())?;
             let _ = j.set_ignore_cursor_events(true);
-            // a página precisa de um instante para começar a ouvir
-            tokio_sleep(350).await;
-            j
+            (j, true)
         }
     };
-    let (m, e) = (l.mon, l.esc);
-    let jan = [(janela[0] - m[0] as f64) / e, (janela[1] - m[1] as f64) / e, janela[2] / e, janela[3] / e];
-    let ic = [(l.x - m[0]) as f64 / e + icone[0], (l.y - m[1]) as f64 / e + icone[1], icone[2], icone[3]];
     let _ = j.set_size(tauri::PhysicalSize::new(m[2] as u32, m[3] as u32));
     let _ = j.set_position(tauri::PhysicalPosition::new(m[0], m[1]));
     let _ = j.show();
-    let _ = app.emit_to(anim.as_str(), "genie", serde_json::json!({ "img": img, "janela": jan, "icone": ic, "tipo": tipo, "lado": lado }));
+    Ok((j, nova))
+}
+
+/// toca a animação das janelas numa camada transparente por cima de tudo (não pega cliques), na tela
+/// do dock que pediu. A janela vem em px físicos da tela; o ícone, em px lógicos dentro da janela do dock.
+#[tauri::command]
+async fn dock_anim(app: AppHandle, window: tauri::WebviewWindow, img: String, janela: [f64; 4], icone: [f64; 4], tipo: String, lado: String, id: Option<u32>) -> Result<(), String> {
+    let rotulo = window.label().to_string();
+    let l = DOCKS.lock().ok().and_then(|d| d.iter().find(|l| l.rotulo == rotulo).cloned()).ok_or("dock não encontrado")?;
+    let anim = rotulo.replacen("dock", "anim", 1);
+    let (_j, nova) = camada_anim(&app, &anim, l.mon)?;
+    if nova {
+        // a página precisa de um instante para começar a ouvir
+        tokio_sleep(350).await;
+    }
+    let (m, e) = (l.mon, l.esc);
+    let jan = [(janela[0] - m[0] as f64) / e, (janela[1] - m[1] as f64) / e, janela[2] / e, janela[3] / e];
+    let ic = [(l.x - m[0]) as f64 / e + icone[0], (l.y - m[1]) as f64 / e + icone[1], icone[2], icone[3]];
+    let _ = app.emit_to(anim.as_str(), "genie", serde_json::json!({ "img": img, "janela": jan, "icone": ic, "tipo": tipo, "lado": lado, "id": id.unwrap_or(0) }));
     Ok(())
 }
 
@@ -718,7 +760,7 @@ pub fn run() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
-        .invoke_handler(tauri::generate_handler![sessao_ler, sessao_salvar, sessao_apagar, abrir_setup, midia_controle, ilha_area, abrir_ajustes, midia_abrir, ilha_extra, ilha_extras_fechar, abrir_notif_windows, notif_baloes, cursor_pos, midia_nivel, ext_versao, ext_procurar, ext_escolher, ext_atualizar, salvar_print, dock_ligar, dock_janelas, dock_icone, dock_fixados, dock_apps, dock_focar, dock_minimizar, dock_fechar, dock_abrir, dock_atalho, dock_launchpad, dock_tela_cheia, dock_tecla_win, dock_foto_janela, dock_foto_guardada, dock_sem_anim, dock_anim, dock_telas, menu_ligar, menu_frente, menu_itens, menu_comando, menu_teclas, menu_janela, menu_sistema, menu_bateria])
+        .invoke_handler(tauri::generate_handler![sessao_ler, sessao_salvar, sessao_apagar, abrir_setup, midia_controle, ilha_area, abrir_ajustes, midia_abrir, ilha_extra, ilha_extras_fechar, abrir_notif_windows, notif_baloes, cursor_pos, midia_nivel, ext_versao, ext_procurar, ext_escolher, ext_atualizar, salvar_print, dock_ligar, dock_janelas, dock_icone, dock_fixados, dock_apps, dock_focar, dock_minimizar, dock_fechar, dock_abrir, dock_atalho, dock_launchpad, dock_tela_cheia, dock_tecla_win, dock_foto_janela, dock_foto_guardada, dock_sem_anim, dock_anim, dock_telas, menu_ligar, menu_frente, menu_itens, menu_comando, menu_teclas, menu_janela, menu_sistema, menu_bateria, dock_pasta, dock_recentes, dock_miniatura, dock_abrir_com, existe, dock_cobre])
         .setup(|app| {
             let painel = MenuItem::with_id(app, "painel", "Abrir painel", true, None::<&str>)?;
             let config = MenuItem::with_id(app, "config", "Configurações", true, None::<&str>)?;

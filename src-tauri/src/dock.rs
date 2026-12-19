@@ -465,10 +465,20 @@ mod w {
     /* ---------- ícones ---------- */
 
     pub fn icone(id: &str, tam: i32) -> Option<String> {
+        imagem(id, tam, true)
+    }
+
+    /// miniatura do arquivo (foto, vídeo, PDF…) ou o ícone dele, para a pilha de Downloads
+    pub fn miniatura(caminho: &str, tam: i32) -> Option<String> {
+        imagem(caminho, tam, false)
+    }
+
+    fn imagem(id: &str, tam: i32, so_icone: bool) -> Option<String> {
         com();
         unsafe {
             let item: IShellItemImageFactory = SHCreateItemFromParsingName(&HSTRING::from(id), None).ok()?;
-            let hbm = item.GetImage(SIZE { cx: tam, cy: tam }, SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK).ok()?;
+            let fl = if so_icone { SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK } else { SIIGBF_BIGGERSIZEOK };
+            let hbm = item.GetImage(SIZE { cx: tam, cy: tam }, fl).ok()?;
             let dc = CreateCompatibleDC(None);
             let mut bi = BITMAPINFO::default();
             bi.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
@@ -572,6 +582,8 @@ mod w {
     /// foto de uma janela: pixels RGBA já reduzidos e o retângulo visível dela (px físicos da tela)
     #[derive(Clone)]
     struct Foto {
+        /// a foto já em PNG (feita na hora em que a foto é tirada, para a animação começar sem espera)
+        url: String,
         px: Vec<u8>,
         w: i32,
         h: i32,
@@ -649,11 +661,18 @@ mod w {
                 px.swap(0, 2);
                 px[3] = 255;
             }
-            Some(Foto { px: buf, w: tw, h: th, r: [v.left, v.top, vw, vh], em: agora_ms() })
+            let mut f = Foto { url: String::new(), px: buf, w: tw, h: th, r: [v.left, v.top, vw, vh], em: agora_ms() };
+            f.url = png(&f)?;
+            // a foto em pixels não é mais necessária (só gastaria memória)
+            f.px = Vec::new();
+            Some(f)
         }
     }
 
     fn png(f: &Foto) -> Option<String> {
+        if !f.url.is_empty() {
+            return Some(f.url.clone());
+        }
         let mut png_bytes = Vec::new();
         {
             let mut enc = png::Encoder::new(&mut png_bytes, f.w as u32, f.h as u32);
@@ -677,7 +696,7 @@ mod w {
         }
     }
 
-    const LARGURA_FOTO: i32 = 960;
+    const LARGURA_FOTO: i32 = 820;
 
     /// foto da janela agora (ela vai ser minimizada pelo dock) e o retângulo visível dela em px físicos
     pub fn foto_janela(h: isize, _larg_max: i32) -> Option<(String, [i32; 4])> {
@@ -1226,6 +1245,43 @@ mod w {
         }
     }
 
+    /// pastas do usuário: downloads, documentos, desktop, imagens, musicas, videos, home
+    pub fn pasta(qual: &str) -> Option<String> {
+        let g = match qual {
+            "downloads" => "374DE290-123F-4565-9164-39C4925E467B",
+            "documentos" => "FDD39AD0-238F-46AF-ADB4-6C85480369C7",
+            "desktop" => "B4BFCC3A-DB2C-424C-B029-7FE99A87C641",
+            "imagens" => "33E28130-4E1E-4676-835A-98395C3BC3BB",
+            "musicas" => "4BD8D571-6D19-48D3-BE97-422220080E43",
+            "videos" => "18989B1D-99B5-455B-841C-AB7C74E4DDFC",
+            "home" => "5E6C858F-0E22-4760-9AFE-EA3317B67173",
+            "localappdata" => "F1B32785-6FBA-4FCF-9D55-7B8E7F157091",
+            _ => return None,
+        };
+        caminho_real(&format!("{{{g}}}"))
+    }
+
+    /// abre um caminho com um programa escolhido (ex.: a pasta Downloads no Arquivos)
+    pub fn abrir_com(exe: &str, arg: &str) {
+        com();
+        unsafe {
+            ShellExecuteW(None, w!("open"), &HSTRING::from(exe), &HSTRING::from(format!("\"{arg}\"")), PCWSTR::null(), SW_SHOWNORMAL);
+        }
+    }
+
+    /// a janela da frente encosta no retângulo do dock (px físicos da tela)?
+    pub fn frente_cobre(r: [i32; 4]) -> bool {
+        let f = frente_externa();
+        if f.is_invalid() || unsafe { IsIconic(f).as_bool() || !IsWindowVisible(f).as_bool() } {
+            return false;
+        }
+        if matches!(classe(f).as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd") {
+            return false;
+        }
+        let Some((v, _)) = retangulos(f) else { return false };
+        v.left < r[0] + r[2] && v.right > r[0] && v.top < r[1] + r[3] && v.bottom > r[1]
+    }
+
     /* ---------- todos os apps (Launchpad): a lista "Todos os aplicativos" do Iniciar ---------- */
 
     pub fn todos_apps() -> Vec<App> {
@@ -1263,7 +1319,7 @@ mod w {
 }
 
 #[cfg(windows)]
-pub use w::{bateria, frente, janela_acao, menu_comando, menu_itens, sistema, teclas, abrir, animacoes, atalho, captura, fechar, fixados_windows, focar, foto_guardada, foto_janela, janelas, minimizar, reservar, sem_anim, tecla_win, tela_cheia, todos_apps};
+pub use w::{abrir_com, frente_cobre, miniatura, pasta, bateria, frente, janela_acao, menu_comando, menu_itens, sistema, teclas, abrir, animacoes, atalho, captura, fechar, fixados_windows, focar, foto_guardada, foto_janela, janelas, minimizar, reservar, sem_anim, tecla_win, tela_cheia, todos_apps};
 
 #[cfg(windows)]
 pub fn barra(esconder: bool) {
@@ -1369,4 +1425,49 @@ pub fn sistema(_a: &str) {}
 #[cfg(not(windows))]
 pub fn bateria() -> Option<(u8, bool)> {
     None
+}
+#[cfg(not(windows))]
+pub fn abrir_com(_e: &str, _a: &str) {}
+#[cfg(not(windows))]
+pub fn frente_cobre(_r: [i32; 4]) -> bool {
+    false
+}
+#[cfg(not(windows))]
+pub fn miniatura(_c: &str, _t: i32) -> Option<String> {
+    None
+}
+#[cfg(not(windows))]
+pub fn pasta(_q: &str) -> Option<String> {
+    None
+}
+
+/// um arquivo da pilha de Downloads
+#[derive(Serialize, Clone)]
+pub struct Arq {
+    pub nome: String,
+    pub caminho: String,
+    pub pasta: bool,
+    pub em: u64,
+}
+
+/// os arquivos mais novos de uma pasta (pela data em que chegaram), como a pilha de Downloads do Mac
+pub fn recentes(pasta: &str, n: usize) -> Vec<Arq> {
+    let Ok(rd) = std::fs::read_dir(pasta) else { return vec![] };
+    let mut v: Vec<Arq> = rd
+        .filter_map(|e| e.ok())
+        .filter_map(|e| {
+            let nome = e.file_name().to_string_lossy().to_string();
+            // escondidos, temporários de download e arquivos do sistema ficam de fora
+            if nome.starts_with('.') || nome.starts_with('~') || nome.eq_ignore_ascii_case("desktop.ini") || nome.ends_with(".crdownload") || nome.ends_with(".part") || nome.ends_with(".tmp") {
+                return None;
+            }
+            let md = e.metadata().ok()?;
+            let t = md.created().or_else(|_| md.modified()).ok()?;
+            let em = t.duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
+            Some(Arq { nome, caminho: e.path().to_string_lossy().to_string(), pasta: md.is_dir(), em })
+        })
+        .collect();
+    v.sort_by(|a, b| b.em.cmp(&a.em));
+    v.truncate(n);
+    v
 }

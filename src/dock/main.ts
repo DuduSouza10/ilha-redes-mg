@@ -6,6 +6,7 @@ import { lerCfg, gravarCfg, lerIconesDock, gravarIconesDock, lerFixosDock, grava
 import { EXPLORADOR, LAUNCHPAD, DOWNLOADS, LIXEIRA } from "./icones";
 import MAOMAO from "../ilha/maomao.png";
 import MAOMAO_OLHOS from "../ilha/maomao-olhos.png";
+import { arquivos, abrirPasta } from "../comum/arquivos";
 
 /* Dock no estilo do Mac, no lugar da barra de tarefas do Windows.
    A janela cobre uma faixa embaixo da tela e é transparente: fora do dock (e do menu aberto) os cliques
@@ -28,6 +29,8 @@ let meusIcones = lerIconesDock();
 let janelas: Janela[] = [];
 let ordemAbertos: string[] = [];
 let telaCheia = false;
+/** a pilha de Downloads está aberta */
+let pilha = false;
 const icones = new Map<string, string | null>();
 const pulando = new Map<string, number>();
 
@@ -41,6 +44,15 @@ const DIR: Item[] = [
   { k: "downloads", nome: "Downloads", id: "shell:Downloads", app: "", tipo: "especial", img: DOWNLOADS, js: [] },
   { k: "lixeira", nome: "Lixeira", id: "shell:RecycleBinFolder", app: "", tipo: "especial", img: LIXEIRA, js: [] },
 ];
+/** o primeiro ícone abre o Arquivos (o explorador no estilo do Finder) quando ele está instalado */
+let arquivosExe: string | null = null;
+async function acharArquivos() {
+  const a = await arquivos(cfg);
+  if (a === arquivosExe) return;
+  arquivosExe = a;
+  Object.assign(ESQ[0], a ? { nome: "Arquivos", id: a, app: a.toLowerCase() } : { nome: "Explorador", id: "C:\\Windows\\explorer.exe", app: EXPLORER });
+  desenhar(true);
+}
 /** chave do ícone trocado pela pessoa */
 const chaveIcone = (it: Item) => (it.tipo === "especial" ? "especial:" + it.k : it.app);
 
@@ -49,7 +61,7 @@ function itens(): { esq: Item[]; dir: Item[] } {
   const porApp = new Map<string, Janela[]>();
   for (const j of janelas) porApp.set(j.app, [...(porApp.get(j.app) ?? []), j]);
   const esq = ESQ.map((e) => ({ ...e, js: e.app ? porApp.get(e.app) ?? [] : [] }));
-  const usados = new Set([EXPLORER]);
+  const usados = new Set([ESQ[0].app]);
   const fx = fixos.filter((f) => !usados.has(f.app) && (usados.add(f.app), true)).map((f) => ({ k: "f:" + f.app, nome: f.nome, id: f.id, app: f.app, tipo: "fixo" as Tipo, js: porApp.get(f.app) ?? [] }));
   // abertos que não estão fixos, na ordem em que foram abertos (não pulam de lugar)
   const abertos = [...porApp.keys()].filter((a) => !usados.has(a));
@@ -108,7 +120,7 @@ function desenhar(forcar = false) {
     el.classList.toggle("pula", (pulando.get(it.k) ?? 0) > agora);
   }
   $("#dock").classList.toggle("some", telaCheia && !revelado && !cfg.dockAuto);
-  $("#dock").classList.toggle("oculto", (!!cfg.dockAuto || telaCheia) && !revelado);
+  $("#dock").classList.toggle("oculto", escondivel() && !revelado);
   area();
 }
 
@@ -150,7 +162,7 @@ document.addEventListener("mouseleave", () => { mouseX = null; base = null; apli
 
 function mostrarNome(el: HTMLElement | null) {
   const n = $("#nome");
-  if (!el) { n.hidden = true; return; }
+  if (!el || pilha) { n.hidden = true; return; }
   const it = acha(el.dataset.k!);
   if (!it) { n.hidden = true; return; }
   n.textContent = it.nome;
@@ -167,12 +179,13 @@ function mostrarNome(el: HTMLElement | null) {
 let areaAnt = "";
 function area() {
   let rs: DOMRect[] = [];
-  const escondido = (cfg.dockAuto || telaCheia) && !revelado;
+  const escondido = escondivel() && !revelado;
   if (!escondido) {
     rs.push(barra().getBoundingClientRect());
     document.querySelectorAll<HTMLElement>("#barra .ic").forEach((e) => rs.push(e.getBoundingClientRect()));
   }
   if (!$("#menu").hidden) rs.push($("#menu").getBoundingClientRect());
+  if (pilha) rs.push($("#pilha").getBoundingClientRect());
   rs = rs.filter((r) => r.width > 0 && r.height > 0);
   const x1 = Math.min(...rs.map((r) => r.left)), y1 = Math.min(...rs.map((r) => r.top)), x2 = Math.max(...rs.map((r) => r.right)), y2 = Math.max(...rs.map((r) => r.bottom));
   const a = rs.length ? { x: x1 - 4, y: y1 - 8, w: x2 - x1 + 8, h: y2 - y1 + 12 } : { x: 0, y: 0, w: 0, h: 0 };
@@ -186,10 +199,28 @@ function area() {
    Escondido, o dock fica fora da tela e não pega cliques. Ele sobe quando o mouse encosta na borda de baixo
    e desce meio segundo depois que o mouse sai dele (com um menu aberto, fica). */
 let revelado = false, saiuEm = 0;
+/** a janela da frente encosta no dock (com "esconder quando uma janela encostar" ligado) */
+let cobre = false;
+/** o dock pode ficar escondido agora: ocultar sempre, app em tela cheia ou uma janela encostando nele */
+const escondivel = () => (!!cfg.dockAuto || telaCheia || (cfg.dockIntel !== false && cobre)) && !pilha;
+/** lugar do dock quando à mostra (sem contar a animação de esconder), em px dentro da janela do dock */
+function lugarDock(): [number, number, number, number] {
+  const d = $("#dock"), b = barra();
+  return [d.offsetLeft + b.offsetLeft, d.offsetTop + b.offsetTop, b.offsetWidth, b.offsetHeight];
+}
+async function lacoCobre() {
+  for (;;) {
+    if (cfg.dockIntel !== false && !cfg.dockAuto && !telaCheia) {
+      const c = await invoke<boolean>("dock_cobre", { r: lugarDock() }).catch(() => false);
+      if (c !== cobre) { cobre = c; if (!c) revelado = false; desenhar(); }
+    } else if (cobre) { cobre = false; desenhar(); }
+    await wait(250);
+  }
+}
 async function lacoBorda() {
   for (;;) {
     // escondido (ocultar automático ou app em tela cheia): a borda de baixo traz o dock de volta
-    if (!cfg.dockAuto && !telaCheia) { if (revelado) { revelado = false; desenhar(); } await wait(400); continue; }
+    if (!escondivel() && !pilha) { if (revelado) { revelado = false; desenhar(); } await wait(120); continue; }
     const p = await invoke<[number, number] | null>("cursor_pos").catch(() => null);
     if (p) {
       const [x, y] = p;
@@ -199,7 +230,7 @@ async function lacoBorda() {
         if (naTela && borda) { revelado = true; saiuEm = 0; desenhar(); }
       } else {
         const perto = naTela && noDock(x, y, 30);
-        if (perto || !$("#menu").hidden) saiuEm = 0;
+        if (perto || !$("#menu").hidden || pilha) saiuEm = 0;
         else if (!saiuEm) saiuEm = Date.now();
         else if (Date.now() - saiuEm > 500) { revelado = false; saiuEm = 0; mouseX = null; aplicarZoom(); mostrarNome(null); desenhar(); }
       }
@@ -231,7 +262,8 @@ async function clicar(it: Item) {
   fecharMenu();
   if (it.k === "launchpad") return invoke("dock_launchpad", { abrir: true }).catch(() => {});
   if (it.k === "jetpeeky") return emitTo("ilha", "abrir-painel", null).catch(() => {});
-  if (it.k === "downloads" || it.k === "lixeira") return invoke("dock_abrir", { id: it.id }).catch(() => {});
+  if (it.k === "downloads") return pilha ? fecharPilha() : abrirPilha(it);
+  if (it.k === "lixeira") return abrirPasta(cfg, it.id);
   if (!it.js.length) return abrirApp(it);
   // já aberto: traz para a frente; se já está na frente, minimiza (ou passa para a próxima janela dele)
   const ativa = it.js.findIndex((j) => j.ativa);
@@ -255,23 +287,39 @@ function retIcone(it: Item): [number, number, number, number] | null {
   const r = el.getBoundingClientRect();
   return [r.left, r.top, r.width, r.height];
 }
-function tocar(f: Foto, ic: [number, number, number, number], tipo: "min" | "max") {
-  return invoke("dock_anim", { img: f.img, janela: f.r, icone: ic, tipo, lado: lado() }).catch(() => {});
+function tocar(f: Foto, ic: [number, number, number, number], tipo: "min" | "max", id = 0) {
+  return invoke("dock_anim", { img: f.img, janela: f.r, icone: ic, tipo, lado: lado(), id }).catch(() => {});
+}
+let animSeq = 0;
+/** espera a animação pôr o primeiro quadro na tela (no máximo meio segundo) */
+function esperarPronto(id: number) {
+  return new Promise<void>((ok) => {
+    let feito = false, solta: (() => void) | null = null;
+    const fim = () => { if (feito) return; feito = true; solta?.(); ok(); };
+    listen<number>("genie-pronto", (e) => { if (e.payload === id) fim(); }).then((u) => { solta = u; if (feito) u(); });
+    setTimeout(fim, 500);
+  });
 }
 async function minimizarComAnim(it: Item, j: Janela) {
   const f = await invoke<Foto | null>("dock_foto_janela", { hwnd: j.hwnd }).catch(() => null);
   const ic = retIcone(it);
   if (!f || !ic) return invoke("dock_minimizar", { hwnd: j.hwnd });
-  await tocar(f, ic, "min");
-  await wait(30);
+  const id = ++animSeq;
+  const pronto = esperarPronto(id);
+  await tocar(f, ic, "min", id);
+  // a janela de verdade só some quando a animação já está na tela (sem piscar)
+  await pronto;
   invoke("dock_sem_anim", { hwnd: j.hwnd, minimizar: true }).catch(() => {});
 }
 async function restaurarComAnim(it: Item, j: Janela) {
   const f = await invoke<Foto | null>("dock_foto_guardada", { hwnd: j.hwnd }).catch(() => null);
   const ic = retIcone(it);
   if (!f || !ic) return invoke("dock_focar", { hwnd: j.hwnd });
-  await tocar(f, ic, "max");
-  await wait(390);
+  const id = ++animSeq;
+  const pronto = esperarPronto(id);
+  await tocar(f, ic, "max", id);
+  await pronto;
+  await wait(400);
   invoke("dock_sem_anim", { hwnd: j.hwnd, minimizar: false }).catch(() => {});
 }
 // uma janela minimizou fora do dock (botão dela, teclado): escorre para o ícone do app dela
@@ -350,7 +398,7 @@ document.addEventListener("contextmenu", (e) => {
     ops.push("-");
   }
   if (it.k === "lixeira") ops.push({ t: "Abrir a Lixeira", f: () => clicar(it) });
-  else if (it.k === "downloads") ops.push({ t: "Abrir Downloads", f: () => clicar(it) });
+  else if (it.k === "downloads") { ops.push({ t: "Mostrar os mais novos", f: () => abrirPilha(it) }); ops.push({ t: `Abrir no ${arquivosExe ? "Arquivos" : "Explorador"}`, f: () => abrirDownloads() }); }
   else if (it.k === "launchpad") ops.push({ t: "Abrir o Launchpad", f: () => clicar(it) });
   else if (it.k === "jetpeeky") { ops.push({ t: "Abrir o painel", f: () => clicar(it) }); ops.push({ t: "Ajustes do JetPeeky…", f: () => invoke("abrir_ajustes", { secao: null }) }); }
   else if (it.id) ops.push({ t: it.js.length ? "Nova janela" : "Abrir", f: () => abrirApp(it) });
@@ -436,7 +484,90 @@ document.addEventListener("mouseup", () => {
 });
 
 /* ---------- configurações vindas dos Ajustes ---------- */
-listen("cfg", () => { cfg = lerCfg(); base = null; desenhar(true); });
+/* ---------- pilha de Downloads (como no Mac) ----------
+   Clicar em Downloads abre uma grade com os arquivos que chegaram por último, em cima do ícone (ou ao lado,
+   com o dock num lado da tela). Clicar num arquivo abre ele; botão direito mostra ele na pasta. Fecha ao
+   clicar de novo em Downloads, ao abrir algo ou quando o mouse fica longe dela por um instante. */
+type Arq = { nome: string; caminho: string; pasta: boolean; em: number };
+let pilhaArqs: Arq[] = [], pastaDownloads = "";
+const miniaturas = new Map<string, string | null>();
+async function abrirDownloads() {
+  fecharPilha();
+  if (pastaDownloads) abrirPasta(cfg, pastaDownloads);
+  else { const p = await invoke<string | null>("dock_pasta", { qual: "downloads" }).catch(() => null); if (p) abrirPasta(cfg, p); }
+}
+async function abrirPilha(it: Item) {
+  fecharMenu();
+  pastaDownloads ||= (await invoke<string | null>("dock_pasta", { qual: "downloads" }).catch(() => null)) ?? "";
+  if (!pastaDownloads) return;
+  pilhaArqs = await invoke<Arq[]>("dock_recentes", { pasta: pastaDownloads, n: 30 }).catch(() => []);
+  pilha = true;
+  revelado = true;
+  const el = $("#pilha");
+  el.innerHTML = `<div class="pi-tit">Downloads</div>`
+    + (pilhaArqs.length ? `<div class="pi-grade">${pilhaArqs.map((a, i) => `<button class="pi-it" data-i="${i}" title="${esc(a.nome)}"><span class="pi-img">${miniaturas.get(a.caminho) ? `<img src="${miniaturas.get(a.caminho)}" alt="">` : ""}</span><span class="pi-nome">${esc(a.nome)}</span></button>`).join("")}</div>` : `<div class="pi-vazio">A pasta Downloads está vazia</div>`)
+    + `<button class="pi-pasta">Abrir no ${arquivosExe ? "Arquivos" : "Explorador"} ›</button>`;
+  el.hidden = false;
+  mostrarNome(null);
+  posicionarPilha(it);
+  desenhar();
+  // miniaturas (fotos, PDFs, vídeos) ou o ícone de cada arquivo, aos poucos
+  for (const [i, a] of pilhaArqs.entries()) {
+    if (!pilha) break;
+    if (!miniaturas.has(a.caminho)) miniaturas.set(a.caminho, await invoke<string | null>("dock_miniatura", { caminho: a.caminho, tam: 96 }).catch(() => null));
+    const m = miniaturas.get(a.caminho), alvo = el.querySelector(`[data-i="${i}"] .pi-img`);
+    if (m && alvo && !alvo.firstChild) alvo.innerHTML = `<img src="${m}" alt="">`;
+  }
+}
+function posicionarPilha(it: Item) {
+  const el = $("#pilha"), ic = document.querySelector<HTMLElement>(`#barra [data-k="${CSS.escape(it.k)}"] .ic`);
+  if (!ic) return;
+  const r = ic.getBoundingClientRect(), b = barra().getBoundingClientRect(), p = el.getBoundingClientRect();
+  const meio = (v: number, tam: number, max: number) => Math.max(8, Math.min(max - tam - 8, v - tam / 2));
+  if (lado() === "esquerda") { el.style.left = b.right + 14 + "px"; el.style.top = meio(r.top + r.height / 2, p.height, innerHeight) + "px"; }
+  else if (lado() === "direita") { el.style.left = b.left - p.width - 14 + "px"; el.style.top = meio(r.top + r.height / 2, p.height, innerHeight) + "px"; }
+  else { el.style.left = meio(r.left + r.width / 2, p.width, innerWidth) + "px"; el.style.top = Math.max(8, b.top - p.height - 14) + "px"; }
+}
+function fecharPilha() {
+  if (!pilha) return;
+  pilha = false;
+  $("#pilha").hidden = true;
+  desenhar();
+}
+$("#pilha").addEventListener("click", (e) => {
+  const t = e.target as HTMLElement;
+  if (t.closest(".pi-pasta")) return abrirDownloads();
+  const b = t.closest<HTMLElement>("[data-i]");
+  if (!b) return;
+  const a = pilhaArqs[+b.dataset.i!];
+  fecharPilha();
+  if (a.pasta) abrirPasta(cfg, a.caminho);
+  else invoke("dock_abrir", { id: a.caminho }).catch(() => {});
+});
+$("#pilha").addEventListener("contextmenu", (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+  const b = (e.target as HTMLElement).closest<HTMLElement>("[data-i]");
+  if (!b) return;
+  const a = pilhaArqs[+b.dataset.i!];
+  fecharPilha();
+  abrirPasta(cfg, a.caminho);
+});
+// longe da pilha e do dock por um instante: fecha
+let longeDesde = 0;
+setInterval(async () => {
+  if (!pilha) return;
+  const p = await invoke<[number, number] | null>("cursor_pos").catch(() => null);
+  if (!p) return;
+  const r = $("#pilha").getBoundingClientRect(), [x, y] = p;
+  const perto = (x >= r.left - 40 && x <= r.right + 40 && y >= r.top - 40 && y <= r.bottom + 40) || noDock(x, y, 20);
+  const agora = Date.now();
+  if (perto) longeDesde = 0;
+  else if (!longeDesde) longeDesde = agora;
+  else if (agora - longeDesde > 900) { longeDesde = 0; fecharPilha(); }
+}, 120);
+
+listen("cfg", () => { cfg = lerCfg(); base = null; acharArquivos(); desenhar(true); });
 listen("dock-icones", () => { meusIcones = lerIconesDock(); desenhar(true); });
 listen("dock-fixos", () => { fixos = lerFixosDock() ?? fixos; desenhar(true); });
 
@@ -448,6 +579,8 @@ listen("dock-fixos", () => { fixos = lerFixosDock() ?? fixos; desenhar(true); })
     gravarFixosDock(fixos);
   }
   desenhar(true);
+  acharArquivos();
   laco();
   lacoBorda();
+  lacoCobre();
 })();

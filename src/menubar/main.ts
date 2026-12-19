@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { lerCfg } from "../comum/config";
 import MAOMAO from "../ilha/maomao.png";
+import { arquivos, abrirPastaDe } from "../comum/arquivos";
 
 /* Barra de menus no alto da tela, como a do Mac.
    Esquerda: o menu do JetPeeky (sobre o PC, ajustes, suspender, reiniciar, desligar), o nome do app da frente
@@ -26,6 +27,9 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 let cfg = lerCfg();
 let fr: Frente = { hwnd: 0, nome: "Explorador", app: "", id: "", area: true, menus: [], max: false };
 let bateria: [number, boolean] | null = null;
+/** o Arquivos (explorador no estilo do Finder), se estiver instalado: as pastas abrem nele */
+let arquivosExe: string | null = null;
+const pastaDe = (qual: string) => () => abrirPastaDe(cfg, qual);
 
 /* ---------- ações ---------- */
 const teclas = (combo: string) => () => invoke("menu_teclas", { hwnd: fr.hwnd, combo }).catch(() => {});
@@ -52,7 +56,7 @@ function menuLogo(): Item[] {
     { t: "Ajustes do JetPeeky…", f: () => invoke("abrir_ajustes", { secao: "dock" }).catch(() => {}) },
     { t: "Microsoft Store…", f: abrir("ms-windows-store:") },
     "-",
-    { t: "Itens recentes", sub: [{ t: "Documentos", f: abrir("shell:Personal") }, { t: "Downloads", f: abrir("shell:Downloads") }, { t: "Recentes", f: abrir("shell:Recent") }] },
+    { t: "Itens recentes", sub: [{ t: "Documentos", f: pastaDe("documentos") }, { t: "Downloads", f: pastaDe("downloads") }, { t: "Recentes", f: abrir("shell:Recent") }] },
     "-",
     { t: "Forçar encerrar…", atalho: "Ctrl+Shift+Esc", f: abrir("taskmgr.exe") },
     "-",
@@ -111,16 +115,17 @@ function menusPadrao(): Menu[] {
   if (fr.area) {
     // área de trabalho na frente: o Explorador, como o Finder do Mac
     return [
-      { titulo: "Arquivo", itens: () => [{ t: "Nova janela do Explorador", atalho: "Win+E", f: teclas("win+e") }, "-", { t: "Mostrar a área de trabalho", atalho: "Win+D", f: atalhoWin("d") }] },
+      { titulo: "Arquivo", itens: () => [arquivosExe ? { t: "Nova janela do Arquivos", f: abrir(arquivosExe) } : { t: "Nova janela do Explorador", atalho: "Win+E", f: teclas("win+e") }, "-", { t: "Mostrar a área de trabalho", atalho: "Win+D", f: atalhoWin("d") }] },
       { titulo: "Editar", itens: EDITAR },
       { titulo: "Ir", itens: () => [
         { t: "Este Computador", f: abrir("shell:MyComputerFolder") },
-        { t: "Área de Trabalho", f: abrir("shell:Desktop") },
-        { t: "Documentos", f: abrir("shell:Personal") },
-        { t: "Downloads", f: abrir("shell:Downloads") },
-        { t: "Imagens", f: abrir("shell:My Pictures") },
-        { t: "Músicas", f: abrir("shell:My Music") },
-        { t: "Vídeos", f: abrir("shell:My Video") },
+        { t: "Pasta pessoal", f: pastaDe("home") },
+        { t: "Área de Trabalho", f: pastaDe("desktop") },
+        { t: "Documentos", f: pastaDe("documentos") },
+        { t: "Downloads", f: pastaDe("downloads") },
+        { t: "Imagens", f: pastaDe("imagens") },
+        { t: "Músicas", f: pastaDe("musicas") },
+        { t: "Vídeos", f: pastaDe("videos") },
         "-",
         { t: "Lixeira", f: abrir("shell:RecycleBinFolder") },
         { t: "Rede", f: abrir("shell:NetworkPlacesFolder") },
@@ -171,7 +176,7 @@ function menusDoApp(): Menu[] {
 function menus(): Menu[] {
   return [
     { titulo: "", logo: true, itens: menuLogo },
-    { titulo: fr.nome || "Explorador", negrito: true, itens: menuApp },
+    { titulo: fr.area && arquivosExe ? "Arquivos" : fr.nome || "Explorador", negrito: true, itens: menuApp },
     ...(fr.menus.length ? menusDoApp() : menusPadrao()),
   ];
 }
@@ -362,7 +367,9 @@ setInterval(() => { if (aberto == null) desenhar(); }, 15000);
 addEventListener("online", () => desenhar());
 addEventListener("offline", () => desenhar());
 
-listen("cfg", () => { cfg = lerCfg(); sigEsq = ""; desenhar(); });
+const acharArquivos = async () => { arquivosExe = await arquivos(cfg); sigEsq = ""; desenhar(); };
+listen("cfg", () => { cfg = lerCfg(); sigEsq = ""; acharArquivos(); });
+acharArquivos();
 
 desenhar();
 laco();

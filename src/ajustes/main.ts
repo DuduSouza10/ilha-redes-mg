@@ -103,6 +103,8 @@ function aparencia() {
 function dock() {
   return `<div class="grupo">Dock</div>
   ${sw("dockOn", "Dock no lugar da barra de tarefas", "A barra do Windows fica escondida o tempo todo e o dock fica no lugar dela, como no Mac. Desligando, a barra volta.")}
+  ${sw("dockIntel", "Esconder quando uma janela encostar", "Uma janela maximizada (ou que chega no dock) faz ele sair do caminho; ele volta quando o mouse encosta na borda da tela ou quando a janela sai de perto")}
+  ${seg("dockExplorador", "Abrir pastas no", "O primeiro ícone do dock, a pilha de Downloads, a Lixeira e as pastas da barra de menus. O Arquivos só vale se estiver instalado neste PC", [["arquivos", "Arquivos"], ["windows", "Explorador do Windows"]])}
   ${seg("dockLado", "Posição na tela", "Em que borda da tela o dock fica", [["esquerda", "Esquerda"], ["baixo", "Embaixo"], ["direita", "Direita"]])}
   ${seg("dockTela", "Mostrar o dock em", mons.length > 1 ? "Na tela principal, numa tela escolhida ou em todas as telas (um dock em cada)" : "Só uma tela conectada agora", [["principal", "Principal"], ...(mons.length > 1 ? mons.map((m, i): [string, string] => [m.name || String(i), `Monitor ${i + 1}${m.name === primNome ? " ★" : ""}`]) : []), ...(mons.length > 1 ? [["todas", "Todas as telas"] as [string, string]] : [])])}
   ${seg("dockTema", "Tema", "Do dock, dos menus dele e do Launchpad", [["escuro", "Escuro"], ["claro", "Claro"]])}
