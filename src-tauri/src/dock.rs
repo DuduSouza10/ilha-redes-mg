@@ -928,16 +928,6 @@ mod w {
         Some((s.BatteryLifePercent, s.ACLineStatus == 1))
     }
 
-    /// põe as janelas da ilha por cima de tudo de novo (a barra de menus nova fica atrás do notch)
-    pub fn por_cima(hs: &[isize]) {
-        use windows::Win32::UI::WindowsAndMessaging::{SetWindowPos, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE};
-        for h in hs {
-            unsafe {
-                let _ = SetWindowPos(hwnd(*h), Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE);
-            }
-        }
-    }
-
     /* ---------- animação de qualquer janela que minimiza ----------
        Enquanto o dock está ligado, a animação do próprio Windows fica desligada e o JetPeeky toca a dele
        (a janela escorre para dentro do ícone) quando qualquer janela minimiza: pelo botão dela, pelo dock ou
@@ -1273,7 +1263,7 @@ mod w {
 }
 
 #[cfg(windows)]
-pub use w::{bateria, frente, janela_acao, menu_comando, menu_itens, por_cima, sistema, teclas, abrir, animacoes, atalho, captura, fechar, fixados_windows, focar, foto_guardada, foto_janela, janelas, minimizar, reservar, sem_anim, tecla_win, tela_cheia, todos_apps};
+pub use w::{bateria, frente, janela_acao, menu_comando, menu_itens, sistema, teclas, abrir, animacoes, atalho, captura, fechar, fixados_windows, focar, foto_guardada, foto_janela, janelas, minimizar, reservar, sem_anim, tecla_win, tela_cheia, todos_apps};
 
 #[cfg(windows)]
 pub fn barra(esconder: bool) {
@@ -1380,5 +1370,3 @@ pub fn sistema(_a: &str) {}
 pub fn bateria() -> Option<(u8, bool)> {
     None
 }
-#[cfg(not(windows))]
-pub fn por_cima(_h: &[isize]) {}

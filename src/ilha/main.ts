@@ -200,20 +200,27 @@ function applyCfg() {
 }
 
 /** área de trabalho (sem a barra de tarefas) de um monitor, em px lógicos */
+let primNome: string | null = null;
+/** a barra de menus fica sempre à mostra nessa tela */
+function temBarra(mon: Monitor) {
+  if (!cfg.menuOn || cfg.menuAuto) return false;
+  const t = cfg.menuTela || "todas";
+  return t === "todas" || (t === "principal" ? mon.name === primNome : mon.name === t);
+}
 function areaDe(mon: Monitor) {
   const s = mon.scaleFactor, wa = (mon as any).workArea ?? { position: mon.position, size: mon.size };
-  // com a barra de menus no alto, a ilha continua colada no topo da tela (fica por cima da barra, como o notch do Mac)
-  if (cfg.menuOn && wa.position.y > mon.position.y) {
-    const fim = wa.position.y + wa.size.height;
-    return { x: wa.position.x / s, y: mon.position.y / s, w: wa.size.width / s, h: (fim - mon.position.y) / s };
-  }
-  return { x: wa.position.x / s, y: wa.position.y / s, w: wa.size.width / s, h: wa.size.height / s };
+  let y = wa.position.y, h = wa.size.height;
+  // o notch fica logo abaixo da barra de menus. Com a barra reservando espaço, a área livre já começa
+  // abaixo dela; sem reservar, a barra fica por cima das janelas e a ilha desce a altura dela (28 px)
+  if (temBarra(mon) && y <= mon.position.y) { const d = Math.round(28 * s); y += d; h -= d; }
+  return { x: wa.position.x / s, y: y / s, w: wa.size.width / s, h: h / s };
 }
 let monsChave = "";
 /** põe a janela no monitor escolhido e, no modo "todos", abre uma ilha extra em cada outro monitor */
 async function cobrirTela() {
   let mon: Monitor | null;
   const mons = await availableMonitors().catch(() => [] as Monitor[]);
+  primNome = (await primaryMonitor().catch(() => null))?.name ?? null;
   if (secundaria) mon = await currentMonitor();
   else {
     const prim = (await primaryMonitor().catch(() => null)) ?? mons[0] ?? null;
@@ -1847,12 +1854,12 @@ async function sincronizarDock() {
   if (secundaria) return;
   // tecla Windows sozinha abre o Launchpad (só com o dock ligado)
   invoke("dock_tecla_win", { ligar: !!cfg.dockOn && cfg.dockTeclaWin !== false }).catch(() => {});
-  const km = `${!!cfg.menuOn}|${cfg.menuReserva !== false && !cfg.menuAuto}|${cfg.menuTela || "todas"}`;
+  const km = `${!!cfg.menuOn}|${cfg.menuReserva !== false}|${!!cfg.menuAuto}|${cfg.menuTela || "todas"}`;
   if (km !== menuAntes) {
-    const mudou = menuAntes !== "";
     menuAntes = km;
     await invoke("menu_ligar", { ligar: !!cfg.menuOn, reservar: cfg.menuReserva !== false && !cfg.menuAuto, tela: cfg.menuTela || "todas" }).catch(() => {});
-    if (mudou) setTimeout(() => cobrirTela().then(() => go(S)), 700);
+    // a área livre da tela muda com a barra: o notch vai para logo abaixo dela
+    setTimeout(() => cobrirTela().then(() => go(S)), 700);
   }
   const k = `${!!cfg.dockOn}|${dockAltura(cfg)}|${cfg.dockLado}|${cfg.dockTela}`;
   if (k === dockAntes) return;
