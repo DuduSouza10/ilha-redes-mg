@@ -303,6 +303,7 @@ function go(s: string, view?: string) {
   isl.classList.toggle("notch", t.notch);
   isl.style.borderRadius = t.notch ? `0 0 ${t.r}px ${t.r}px` : t.r + "px";
   isl.style.setProperty("--orelha", s === "panel" ? "22px" : t.h > 60 ? "18px" : "12px");
+  isl.style.setProperty("--barra", ALT_BARRA / k + "px");
   isl.classList.toggle("com-musica", temMusica() && !!mid?.tocando);
   sat();
   area(t);

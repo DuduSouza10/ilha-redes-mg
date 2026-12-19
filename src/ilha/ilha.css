@@ -683,3 +683,11 @@ button.cd:hover::after{opacity:1}button.cd:hover{border-color:color-mix(in srgb,
 #isl.unida[data-s=idle] .casca{box-shadow:none}
 #isl.unida[data-s=idle] .casca>.v[data-v=idle]{zoom:.78}
 #isl.unida[data-s=idle][data-look=neon]{filter:none}
+/* com a barra de menus: a bolinha do indicador (com música tocando) vira um pedaço do notch, colado à direita
+   dele, da altura da barra e numa linha só; os dois juntos parecem uma peça só, presa na barra */
+#isl.unida #sat,#isl.unida[data-sat] #sat{top:0!important;margin:0!important;height:var(--barra,28px)!important;min-width:0;width:auto;left:calc(100% - 12px);padding:0 12px 0 16px;border-radius:0 0 12px 0;box-shadow:none!important;filter:none;transform:translateX(-14px);opacity:0}
+#isl.unida.com-sat #sat{opacity:1;transform:none}
+#isl.unida.com-sat{border-bottom-right-radius:0!important}
+#isl.unida #sat>*{zoom:.74}
+#isl.unida #sat .sat-tx small{display:none}
+#isl.unida #sat:hover{transform:none;filter:brightness(1.25)}

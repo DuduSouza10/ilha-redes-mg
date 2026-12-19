@@ -1,1 +1,1 @@
-Correções: o teclado não para mais do nada (a tecla Windows podia ficar presa depois de bloquear a tela ou de um aviso do Windows, e aí toda tecla virava um atalho dela). O notch volta a responder sempre: em cima dele, o clique é dele, mesmo quando o Windows põe a barra de menus por cima, e ele volta para cima da barra sozinho.
+Com a barra de menus ligada, a bolinha do indicador que aparece com música tocando agora faz parte do notch: fica colada nele, da altura da barra e numa linha só, formando uma peça só presa na barra.
