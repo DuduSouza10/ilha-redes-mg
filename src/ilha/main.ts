@@ -209,12 +209,17 @@ function temBarra(mon: Monitor) {
 }
 function areaDe(mon: Monitor) {
   const s = mon.scaleFactor, wa = (mon as any).workArea ?? { position: mon.position, size: mon.size };
-  let y = wa.position.y, h = wa.size.height;
-  // o notch fica logo abaixo da barra de menus. Com a barra reservando espaço, a área livre já começa
-  // abaixo dela; sem reservar, a barra fica por cima das janelas e a ilha desce a altura dela (28 px)
-  if (temBarra(mon) && y <= mon.position.y) { const d = Math.round(28 * s); y += d; h -= d; }
-  return { x: wa.position.x / s, y: y / s, w: wa.size.width / s, h: h / s };
+  // com a barra de menus nesta tela, o notch vira parte dela (como no Mac): a ilha começa no alto da tela,
+  // por cima da barra, mesmo com a área livre das janelas começando abaixo dela
+  if (temBarra(mon)) {
+    const fim = wa.position.y + wa.size.height;
+    return { x: wa.position.x / s, y: mon.position.y / s, w: wa.size.width / s, h: (fim - mon.position.y) / s };
+  }
+  return { x: wa.position.x / s, y: wa.position.y / s, w: wa.size.width / s, h: wa.size.height / s };
 }
+/** a barra de menus está ligada na tela desta ilha: o notch fica unido a ela */
+let barraUnida = false;
+const ALT_BARRA = 28;
 let monsChave = "";
 /** põe a janela no monitor escolhido e, no modo "todos", abre uma ilha extra em cada outro monitor */
 async function cobrirTela() {
@@ -227,6 +232,8 @@ async function cobrirTela() {
     mon = /^\d+$/.test(cfg.monitor) ? mons[+cfg.monitor] ?? prim : prim;
   }
   if (!mon) return;
+  barraUnida = temBarra(mon);
+  isl.classList.toggle("unida", barraUnida);
   const a = areaDe(mon);
   await win.setPosition(new LogicalPosition(a.x, a.y));
   await win.setSize(new LogicalSize(a.w, a.h));
@@ -254,7 +261,9 @@ function dims(s: string): [number, number, number] {
     pkg: [480, 252, 32], mini: [340, temMusica() ? 214 : 116, 26], alert: [470, 100, 30], notif: [480, notifAlt, 30], upd: [470, 114, 30], music: [470, 192, 34],
     panel: [Math.min(1280, Math.max(1040, Math.round(sw * 0.82))), Math.min(780, Math.max(560, Math.round(sh * 0.8))), 26], home: [660, 322, 30],
   };
-  const v = m[s] ?? m.idle;
+  const v = [...(m[s] ?? m.idle)] as [number, number, number];
+  // notch unido à barra de menus: fechado, tem a altura da barra (vira um pedaço dela)
+  if (barraUnida && s === "idle") { v[1] = ALT_BARRA / k_(); v[2] = 12; }
   // largura escolhida nos ajustes: só o notch fechado (com ou sem música) fica mais estreito; painel e cards não mudam
   const f = Math.min(1, Math.max(0.6, Number(cfg.largura) || 1));
   const w = s === "idle" && f < 1 ? Math.max(130, Math.round(v[0] * f)) : v[0];
@@ -263,11 +272,12 @@ function dims(s: string): [number, number, number] {
 function alvo(s: string) {
   const k = k_(), [w, h, r] = dims(s), ww = w * k, hh = h * k, W = innerWidth, H = innerHeight;
   const canto = modoBolha || s === "bolha";
-  const notch = !canto && cfg.forma !== "pilula" && cfg.pos !== "bottom";
+  const notch = !canto && (barraUnida || (cfg.forma !== "pilula" && cfg.pos !== "bottom"));
   // recolhido (bolinha e os cards que abrem dela): canto inferior direito ou esquerdo, centro da direita, centro da esquerda ou topo
   const bp = cfg.bolPos || "canto";
-  const x = canto ? (bp === "esq" || bp === "cantoEsq" ? 22 : bp === "topo" ? (W - ww) / 2 : W - ww - 22) : cfg.pos === "left" ? 16 : cfg.pos === "right" ? W - ww - 16 : (W - ww) / 2;
-  const y = canto ? (bp === "topo" ? 14 : bp === "canto" || bp === "cantoEsq" ? H - hh - 22 : (H - hh) / 2) : cfg.pos === "bottom" ? H - hh - 16 : notch ? 0 : 10;
+  const pos = barraUnida ? "center" : cfg.pos;
+  const x = canto ? (bp === "esq" || bp === "cantoEsq" ? 22 : bp === "topo" ? (W - ww) / 2 : W - ww - 22) : pos === "left" ? 16 : pos === "right" ? W - ww - 16 : (W - ww) / 2;
+  const y = canto ? (bp === "topo" ? (barraUnida ? ALT_BARRA + 8 : 14) : bp === "canto" || bp === "cantoEsq" ? H - hh - 22 : (H - hh) / 2) : pos === "bottom" ? H - hh - 16 : notch ? 0 : 10;
   return { x, y, w, h, r, ww, hh, notch };
 }
 /* área clicável enviada ao Rust: durante a animação vale a união do tamanho atual com o final */

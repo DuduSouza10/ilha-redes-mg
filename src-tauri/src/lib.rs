@@ -368,6 +368,9 @@ async fn menu_ligar(app: AppHandle, ligar: bool, reservar: bool, tela: String) -
     if let Ok(mut d) = MENUS.lock() {
         *d = lugares;
     }
+    // o notch (a ilha) fica por cima da barra de menus: os dois viram uma peça só, como no Mac
+    let ilhas: Vec<isize> = app.webview_windows().iter().filter(|(r, _)| r.starts_with("ilha")).map(|(_, j)| hwnd_de(j)).collect();
+    dock::por_cima(&ilhas);
     if ligar {
         vigiar_dock(app.clone());
     }
