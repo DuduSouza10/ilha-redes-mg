@@ -1083,6 +1083,8 @@ mod w {
     /// a tecla Windows já foi mandada para o Windows (virou atalho)
     static WIN_MANDADA: AtomicBool = AtomicBool::new(false);
     static WIN_VK: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    /// hora (do teclado) em que a tecla Windows desceu ou repetiu por último: segurada, ela repete sozinha
+    static WIN_ULTIMO: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     static GANCHO: AtomicBool = AtomicBool::new(false);
     static AO_WIN: OnceLock<Box<dyn Fn() + Send + Sync>> = OnceLock::new();
 
@@ -1106,7 +1108,19 @@ mod w {
                 let baixo = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;
                 let cima = msg == WM_KEYUP || msg == WM_SYSKEYUP;
                 let eh_win = k.vkCode == VK_LWIN.0 as u32 || k.vkCode == VK_RWIN.0 as u32;
+                // trava de segurança: se a tecla Windows "segurada" não repete há mais de 1,2 s, ela não está
+                // segurada de verdade (a soltura se perdeu: bloqueio da tela, Ctrl+Alt+Del, aviso do Windows…).
+                // Sem isso, toda tecla virava um atalho com a tecla Windows e o teclado parecia parar
+                if !eh_win && baixo && WIN_BAIXO.load(Ordering::SeqCst) && k.time.wrapping_sub(WIN_ULTIMO.load(Ordering::SeqCst)) > 1200 {
+                    WIN_BAIXO.store(false, Ordering::SeqCst);
+                    if WIN_MANDADA.swap(false, Ordering::SeqCst) {
+                        let v = [INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VIRTUAL_KEY(WIN_VK.load(Ordering::SeqCst) as u16), wScan: 0, dwFlags: KEYEVENTF_KEYUP | KEYEVENTF_EXTENDEDKEY, time: 0, dwExtraInfo: MARCA } } }];
+                        SendInput(&v, std::mem::size_of::<INPUT>() as i32);
+                    }
+                    return CallNextHookEx(None, code, w, l);
+                }
                 if eh_win && baixo {
+                    WIN_ULTIMO.store(k.time, Ordering::SeqCst);
                     if !WIN_BAIXO.swap(true, Ordering::SeqCst) {
                         WIN_MANDADA.store(false, Ordering::SeqCst);
                         WIN_VK.store(k.vkCode, Ordering::SeqCst);
