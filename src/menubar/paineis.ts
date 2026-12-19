@@ -61,7 +61,7 @@ function caixa(tipo: Tipo, ancora: DOMRect, largura: number) {
   // embaixo do botão, alinhado pela direita dele (como no Mac); a central de notificações fica no canto
   const dir = tipo === "notifs" ? 8 : Math.max(8, innerWidth - ancora.right - 6);
   el.style.right = Math.min(dir, innerWidth - largura - 8) + "px";
-  el.style.top = "33px";
+  el.style.top = "37px";
   return el;
 }
 export async function abrirPainel(tipo: Tipo, ancora: DOMRect) {

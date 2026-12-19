@@ -203,7 +203,7 @@ function applyCfg() {
 let primNome: string | null = null;
 /** a barra de menus fica sempre à mostra nessa tela */
 function temBarra(mon: Monitor) {
-  if (!cfg.menuOn || cfg.menuAuto) return false;
+  if (!cfg.menuOn) return false;
   const t = cfg.menuTela || "todas";
   return t === "todas" || (t === "principal" ? mon.name === primNome : mon.name === t);
 }
@@ -219,7 +219,8 @@ function areaDe(mon: Monitor) {
 }
 /** a barra de menus está ligada na tela desta ilha: o notch fica unido a ela */
 let barraUnida = false;
-const ALT_BARRA = 28;
+/** altura da barra de menus: nos MacBook com notch a barra tem a altura do notch */
+const ALT_BARRA = 32;
 let monsChave = "";
 /** põe a janela no monitor escolhido e, no modo "todos", abre uma ilha extra em cada outro monitor */
 async function cobrirTela() {
@@ -263,7 +264,12 @@ function dims(s: string): [number, number, number] {
   };
   const v = [...(m[s] ?? m.idle)] as [number, number, number];
   // notch unido à barra de menus: fechado, tem a altura da barra (vira um pedaço dela)
-  if (barraUnida && s === "idle") { v[1] = ALT_BARRA / k_(); v[2] = 12; }
+  // largura e cantos do notch dos MacBook Pro mais novos: cerca de 12% da largura da tela, lados retos,
+  // cantos de baixo arredondados e curvinhas onde ele encosta no alto da tela
+  if (barraUnida && s === "idle") {
+    if (!(temMusica() && mid!.tocando) && !isl.classList.contains("dorme")) v[0] = Math.max(200, Math.min(270, innerWidth * 0.12)) / k_();
+    v[1] = ALT_BARRA / k_(); v[2] = 11;
+  }
   // largura escolhida nos ajustes: só o notch fechado (com ou sem música) fica mais estreito; painel e cards não mudam
   const f = Math.min(1, Math.max(0.6, Number(cfg.largura) || 1));
   const w = s === "idle" && f < 1 ? Math.max(130, Math.round(v[0] * f)) : v[0];
@@ -304,6 +310,7 @@ function go(s: string, view?: string) {
   isl.style.borderRadius = t.notch ? `0 0 ${t.r}px ${t.r}px` : t.r + "px";
   isl.style.setProperty("--orelha", s === "panel" ? "22px" : t.h > 60 ? "18px" : "12px");
   isl.style.setProperty("--barra", ALT_BARRA / k + "px");
+  if (barraUnida && s === "idle") isl.style.setProperty("--orelha", 7 / k + "px");
   isl.classList.toggle("com-musica", temMusica() && !!mid?.tocando);
   sat();
   area(t);
@@ -1901,10 +1908,10 @@ async function sincronizarDock() {
   if (secundaria) return;
   // tecla Windows sozinha abre o Launchpad (só com o dock ligado)
   invoke("dock_tecla_win", { ligar: !!cfg.dockOn && cfg.dockTeclaWin !== false }).catch(() => {});
-  const km = `${!!cfg.menuOn}|${cfg.menuReserva !== false}|${!!cfg.menuAuto}|${cfg.menuTela || "todas"}`;
+  const km = `${!!cfg.menuOn}|${cfg.menuReserva !== false}|${cfg.menuTela || "todas"}`;
   if (km !== menuAntes) {
     menuAntes = km;
-    await invoke("menu_ligar", { ligar: !!cfg.menuOn, reservar: cfg.menuReserva !== false && !cfg.menuAuto, tela: cfg.menuTela || "todas" }).catch(() => {});
+    await invoke("menu_ligar", { ligar: !!cfg.menuOn, reservar: cfg.menuReserva !== false, tela: cfg.menuTela || "todas" }).catch(() => {});
     // a área livre da tela muda com a barra: o notch vai para logo abaixo dela
     setTimeout(() => cobrirTela().then(() => go(S)), 700);
   }

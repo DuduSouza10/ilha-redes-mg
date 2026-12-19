@@ -335,7 +335,7 @@ fn tirar_reservas_menus() {
 }
 
 /// altura da barra de menus e da janela dela (px lógicos; sobra espaço embaixo para os menus abertos)
-const MENU_BARRA: f64 = 28.0;
+const MENU_BARRA: f64 = 32.0;
 const MENU_JANELA: f64 = 640.0;
 
 /// liga a barra de menus no alto da tela (uma em cada tela escolhida) ou desliga

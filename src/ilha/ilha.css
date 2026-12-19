@@ -679,7 +679,6 @@ button.cd:hover::after{opacity:1}button.cd:hover{border-color:color-mix(in srgb,
 
 /* notch unido à barra de menus (só com a barra ligada): fechado, é um pedaço preto da barra, da altura dela,
    sem as "orelhas" nem sombra; ao abrir, cresce para baixo a partir dela, como no Mac */
-#isl.unida[data-s=idle]::before,#isl.unida[data-s=idle]::after{opacity:0}
 #isl.unida[data-s=idle] .casca{box-shadow:none}
 #isl.unida[data-s=idle] .casca>.v[data-v=idle]{zoom:.78}
 #isl.unida[data-s=idle][data-look=neon]{filter:none}
@@ -691,3 +690,8 @@ button.cd:hover::after{opacity:1}button.cd:hover{border-color:color-mix(in srgb,
 #isl.unida #sat>*{zoom:.74}
 #isl.unida #sat .sat-tx small{display:none}
 #isl.unida #sat:hover{transform:none;filter:brightness(1.25)}
+/* curvinhas do notch (como as dos MacBook): pequenas, onde ele encosta no alto da tela. Com o indicador colado,
+   a curva da direita fica no fim do indicador */
+#isl.unida.com-sat::after{opacity:0}
+#isl.unida #sat::after{content:"";position:absolute;top:0;right:calc(-1 * var(--orelha,7px));width:var(--orelha,7px);height:var(--orelha,7px);background:radial-gradient(circle at 100% 100%,transparent calc(var(--orelha,7px) - .5px),var(--ibg) var(--orelha,7px));pointer-events:none}
+#isl.unida #sat{border-radius:0 0 11px 0}

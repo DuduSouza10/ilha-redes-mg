@@ -336,10 +336,11 @@ function area() {
 
 /* ---------- esconder: em tela cheia (ou se a pessoa pedir) e voltar quando o mouse encosta no alto ---------- */
 let telaCheia = false, revelada = false, saiuEm = 0;
-const escondida = () => (telaCheia || !!cfg.menuAuto) && !revelada && aberto == null && $("#aviso").hidden && !painelAberto();
+/** a barra de menus fica sempre à mostra (até com um app em tela cheia), como foi pedido */
+const escondida = () => false;
 async function lacoBorda() {
   for (;;) {
-    if (!telaCheia && !cfg.menuAuto) { if (revelada) { revelada = false; desenhar(); } await wait(400); continue; }
+    if (!escondida()) { if (revelada) { revelada = false; desenhar(); } await wait(1000); continue; }
     const p = await invoke<[number, number] | null>("cursor_pos").catch(() => null);
     if (p) {
       const [x, y] = p;

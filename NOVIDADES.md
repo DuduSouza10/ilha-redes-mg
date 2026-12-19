@@ -1,1 +1,1 @@
-Com a barra de menus ligada, a bolinha do indicador que aparece com música tocando agora faz parte do notch: fica colada nele, da altura da barra e numa linha só, formando uma peça só presa na barra.
+A barra de menus fica sempre à mostra (não se esconde mais, nem com um app em tela cheia) e ficou mais alta, como a dos MacBook com notch. O notch ficou no formato dos MacBook Pro mais novos: da altura da barra, com uns 12% da largura da tela, lados retos, cantos de baixo arredondados e as curvinhas onde encosta no alto da tela.
