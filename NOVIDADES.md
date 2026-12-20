@@ -1,1 +1,1 @@
-A barra de menus e o notch somem quando tem algo em tela cheia (vídeo em tela cheia ou F11) e voltam quando o mouse encosta no alto da tela, como no Mac. No resto do tempo a barra continua sempre à mostra.
+Com a barra de menus, o notch com o indicador colado agora fica no meio da tela (antes só o notch ficava centralizado e o conjunto pendia para a direita). Em tela cheia, o notch some sozinho junto com a barra e volta com o mouse no alto da tela.

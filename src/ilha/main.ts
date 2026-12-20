@@ -219,11 +219,35 @@ function areaDe(mon: Monitor) {
 }
 /** a barra de menus está ligada na tela desta ilha: o notch fica unido a ela */
 let barraUnida = false;
-// com algo em tela cheia a barra de menus some, e o notch some junto (volta com ela, pelo alto da tela)
-listen<boolean>("barra-oculta", ({ payload }) => {
-  isl.classList.toggle("sob-tela-cheia", !!payload && barraUnida);
-  setTimeout(() => area(), 320);
-});
+/* com algo em tela cheia (vídeo, F11) a barra de menus some e o notch some junto; os dois voltam quando o
+   mouse encosta no alto da tela. A ilha confere sozinha (não depende do aviso da barra) */
+let tcOculto = false, tcRevelado = false, tcSaiu = 0;
+setInterval(async () => {
+  if (!barraUnida) { if (tcOculto) { tcOculto = false; isl.classList.remove("sob-tela-cheia"); area(); } return; }
+  const tc = await invoke<boolean>("dock_tela_cheia").catch(() => false);
+  let oculto = false;
+  if (tc) {
+    const p = await invoke<[number, number] | null>("cursor_pos").catch(() => null);
+    const y = p ? p[1] : 999, x = p ? p[0] : -1;
+    const naTela = x >= 0 && x <= innerWidth;
+    if (!tcRevelado && naTela && y <= 1) { tcRevelado = true; tcSaiu = 0; }
+    else if (tcRevelado) {
+      if (naTela && y <= ALT_BARRA + 10 || S !== "idle") tcSaiu = 0;
+      else if (!tcSaiu) tcSaiu = Date.now();
+      else if (Date.now() - tcSaiu > 450) tcRevelado = false;
+    }
+    oculto = !tcRevelado && S === "idle";
+  } else tcRevelado = false;
+  if (oculto !== tcOculto) { tcOculto = oculto; isl.classList.toggle("sob-tela-cheia", oculto); setTimeout(() => area(), 320); }
+}, 250);
+
+/** notch com o indicador colado: a peça inteira (notch + indicador) fica no meio da tela, não só o notch */
+function centralizarUnida() {
+  if (!barraUnida || S !== "idle") return;
+  const k = k_(), t = alvo("idle");
+  const sat = isl.classList.contains("com-sat") ? $("#sat").getBoundingClientRect().width - 12 * k : 0;
+  isl.style.left = Math.max(0, (innerWidth - t.ww - Math.max(0, sat)) / 2) / k + "px";
+}
 /** altura da barra de menus: nos MacBook com notch a barra tem a altura do notch */
 const ALT_BARRA = 32;
 let monsChave = "";
@@ -325,6 +349,7 @@ function go(s: string, view?: string) {
   if (s !== "alert") isl.classList.remove("bad");
   const k = k_(), t = alvo(s);
   isl.style.left = t.x / k + "px"; isl.style.top = t.y / k + "px";
+  if (barraUnida && s === "idle") requestAnimationFrame(centralizarUnida);
   isl.style.width = t.w + "px"; isl.style.height = t.h + "px";
   isl.classList.toggle("notch", t.notch);
   isl.style.borderRadius = t.notch ? `0 0 ${t.r}px ${t.r}px` : t.r + "px";
@@ -563,7 +588,7 @@ function sat() {
   const chaves: Chave[] = cfg.satInd && cfg.satInd !== "rodizio" ? [cfg.satInd as Chave] : est === "ponto" ? ["sla"] : quer.length ? quer : ["sla", "backlog", "semmov"];
   const L = chaves.map((k) => indC(k)).filter((I) => I && total(I) != null) as Ind[];
   const mostra = cfg.satOn !== false && S === "idle" && !modoBolha && temMusica() && !!mid!.tocando && L.length > 0;
-  isl.classList.toggle("com-sat", mostra);
+  if (isl.classList.contains("com-sat") !== mostra) { isl.classList.toggle("com-sat", mostra); requestAnimationFrame(centralizarUnida); }
   isl.dataset.sat = est;
   if (!mostra) return;
   const I = L[satI % L.length], v = total(I), lo = baixo(I, v), cor = lo ? "var(--red)" : I.f === "pct" ? "var(--acc)" : CORES[I.key];
@@ -587,6 +612,7 @@ function sat() {
     h = `<span class="sat-rico">${ico}<span class="sat-tx"><b>${nivelInfo >= 2 ? `<em>${esc(nomeC)}</em> ` : ""}<span style="color:${lo ? "#ff6961" : "inherit"}">${nivelInfo >= 2 ? esc(fmt(I, v)) : valor}</span></b>${l2 ? `<small>${esc(l2)}</small>` : ""}</span></span>`;
   }
   if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; el.title = `${I.nome}: ${fmt(I, v)}`; }
+  requestAnimationFrame(centralizarUnida);
 }
 setInterval(() => { if (isl.classList.contains("com-sat")) { satI++; sat(); } }, 4500);
 function idle(reset?: boolean) {
