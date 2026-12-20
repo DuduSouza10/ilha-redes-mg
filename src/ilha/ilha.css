@@ -695,3 +695,6 @@ button.cd:hover::after{opacity:1}button.cd:hover{border-color:color-mix(in srgb,
 #isl.unida.com-sat::after{opacity:0}
 #isl.unida #sat::after{content:"";position:absolute;top:0;right:calc(-1 * var(--orelha,7px));width:var(--orelha,7px);height:var(--orelha,7px);background:radial-gradient(circle at 100% 100%,transparent calc(var(--orelha,7px) - .5px),var(--ibg) var(--orelha,7px));pointer-events:none}
 #isl.unida #sat{border-radius:0 0 11px 0}
+/* vídeo em tela cheia ou F11: o notch sobe para fora da tela junto com a barra de menus */
+#isl.unida{transition:left var(--dur) var(--ez),top var(--dur) var(--ez),width var(--dur) var(--ez),height var(--dur) var(--ez),border-radius var(--dur) var(--ez),color .5s,scale .25s,translate .25s cubic-bezier(.3,.9,.3,1)}
+#isl.unida.sob-tela-cheia{translate:0 calc(-100% - 12px);pointer-events:none}

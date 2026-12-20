@@ -1,1 +1,1 @@
-Correções: o dock voltava a aparecer depois de se esconder, mas não aceitava clique nem passar o mouse (a área de clique ficava onde ele estava escondido). Agora a área acompanha o dock. A tecla Windows apertada duas vezes não abre mais o Menu Iniciar: o JetPeeky confundia o Alt que o Windows simula ao abrir o Launchpad com um atalho, e o Alt podia até ficar preso.
+A barra de menus e o notch somem quando tem algo em tela cheia (vídeo em tela cheia ou F11) e voltam quando o mouse encosta no alto da tela, como no Mac. No resto do tempo a barra continua sempre à mostra.

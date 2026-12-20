@@ -222,6 +222,7 @@ function desenhar() {
     + `<button class="st hora" data-st="hora" title="Notificações e calendário">${esc(dataHora())}</button>`;
   document.querySelectorAll<HTMLElement>("[data-st]").forEach((b) => b.classList.toggle("on", !!painelAberto() && painelDe(b.dataset.st!) === painelAberto()));
   $("#barra").classList.toggle("oculta", escondida());
+  avisarNotch();
   area();
 }
 
@@ -336,11 +337,20 @@ function area() {
 
 /* ---------- esconder: em tela cheia (ou se a pessoa pedir) e voltar quando o mouse encosta no alto ---------- */
 let telaCheia = false, revelada = false, saiuEm = 0;
-/** a barra de menus fica sempre à mostra (até com um app em tela cheia), como foi pedido */
-const escondida = () => false;
+/** a barra de menus fica sempre à mostra, menos com algo em tela cheia (vídeo em tela cheia, F11): aí ela
+    some, junto com o notch, e volta quando o mouse encosta no alto da tela (como no Mac) */
+const escondida = () => telaCheia && !revelada && aberto == null && $("#aviso").hidden && !painelAberto();
+let avisouOculta: boolean | null = null;
+function avisarNotch() {
+  const o = escondida();
+  if (o === avisouOculta) return;
+  avisouOculta = o;
+  emitTo("ilha", "barra-oculta", o).catch(() => {});
+}
 async function lacoBorda() {
   for (;;) {
-    if (!escondida()) { if (revelada) { revelada = false; desenhar(); } await wait(1000); continue; }
+    // sem nada em tela cheia não há o que esconder (a barra fica à mostra)
+    if (!telaCheia) { if (revelada) { revelada = false; desenhar(); } await wait(400); continue; }
     const p = await invoke<[number, number] | null>("cursor_pos").catch(() => null);
     if (p) {
       const [x, y] = p;

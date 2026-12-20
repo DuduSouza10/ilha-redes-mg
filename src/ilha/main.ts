@@ -219,6 +219,11 @@ function areaDe(mon: Monitor) {
 }
 /** a barra de menus está ligada na tela desta ilha: o notch fica unido a ela */
 let barraUnida = false;
+// com algo em tela cheia a barra de menus some, e o notch some junto (volta com ela, pelo alto da tela)
+listen<boolean>("barra-oculta", ({ payload }) => {
+  isl.classList.toggle("sob-tela-cheia", !!payload && barraUnida);
+  setTimeout(() => area(), 320);
+});
 /** altura da barra de menus: nos MacBook com notch a barra tem a altura do notch */
 const ALT_BARRA = 32;
 let monsChave = "";
