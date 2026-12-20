@@ -76,7 +76,7 @@ mod w {
     use windows::Win32::Storage::Packaging::Appx::GetApplicationUserModelId;
     use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoTaskMemFree, IPersistFile, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, STGM_READ};
     use windows::Win32::System::Threading::{GetCurrentProcessId, OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION};
-    use windows::Win32::UI::Input::KeyboardAndMouse::{SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VIRTUAL_KEY, VK_A, VK_D, VK_LWIN, VK_MENU, VK_N};
+    use windows::Win32::UI::Input::KeyboardAndMouse::{SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VIRTUAL_KEY, VK_A, VK_D, VK_ESCAPE, VK_LWIN, VK_MENU, VK_N};
     use windows::Win32::UI::Shell::{
         IEnumShellItems, IShellItem, IShellItemImageFactory, IShellLinkW, SHAppBarMessage, SHCreateItemFromParsingName, ShellExecuteW, ShellLink, ABE_BOTTOM, ABM_GETSTATE,
         ABM_NEW, ABM_QUERYPOS, ABM_REMOVE, ABM_SETPOS, ABM_SETSTATE, ABS_AUTOHIDE, APPBARDATA, BHID_EnumItems, SIGDN_NORMALDISPLAY, SIGDN_PARENTRELATIVEPARSING,
@@ -972,7 +972,10 @@ mod w {
             return;
         }
         match ev {
-            0x0003 => anotar_frente(h),
+            0x0003 => {
+                anotar_frente(h);
+                barrar_iniciar(h);
+            }
             0x0016 if ANIM_LIGADA.load(Ordering::SeqCst) => {
                 let k = h.0 as isize;
                 let agora = agora_ms();
@@ -991,6 +994,30 @@ mod w {
                 });
             }
             _ => {}
+        }
+    }
+
+    /// a pessoa pediu o Menu Iniciar de propósito (menu do dock): nessa hora ele pode abrir
+    static INICIAR_PERMITIDO: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+    /// segunda proteção da tecla Windows: com a barra do Windows escondida, o Menu Iniciar só abre pelo teclado.
+    /// Se ele abrir mesmo assim (o gancho do teclado perdeu a tecla: o Windows o tirou por um instante, ou um
+    /// app de administrador estava na frente), o JetPeeky fecha o Iniciar na hora e abre o Launchpad no lugar
+    fn barrar_iniciar(h: HWND) {
+        if !WIN_ATIVO.load(Ordering::SeqCst) || agora_ms().saturating_sub(INICIAR_PERMITIDO.load(Ordering::SeqCst)) < 3000 {
+            return;
+        }
+        let (exe, _) = processo(pid(h));
+        let exe = exe.to_lowercase();
+        if !(exe.ends_with("\\startmenuexperiencehost.exe") || exe.ends_with("\\searchhost.exe") || exe.ends_with("\\searchapp.exe")) {
+            return;
+        }
+        let esc = [tecla(VK_ESCAPE, false), tecla(VK_ESCAPE, true)];
+        unsafe {
+            SendInput(&esc, std::mem::size_of::<INPUT>() as i32);
+        }
+        if let Some(f) = AO_WIN.get() {
+            f();
         }
     }
 
@@ -1155,6 +1182,8 @@ mod w {
                 if baixo && WIN_BAIXO.load(Ordering::SeqCst) {
                     // outra tecla com a Windows apertada: manda Windows + essa tecla, nessa ordem
                     let mut v = Vec::with_capacity(2);
+                    // atalho de verdade (Win+S, Win+E…): o que ele abrir pode ficar aberto
+                    INICIAR_PERMITIDO.store(agora_ms(), Ordering::SeqCst);
                     if !WIN_MANDADA.swap(true, Ordering::SeqCst) {
                         v.push(INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VIRTUAL_KEY(WIN_VK.load(Ordering::SeqCst) as u16), wScan: 0, dwFlags: KEYEVENTF_EXTENDEDKEY, time: 0, dwExtraInfo: MARCA } } });
                     }
@@ -1177,6 +1206,8 @@ mod w {
         }
         std::thread::spawn(|| unsafe {
             use windows::Win32::UI::WindowsAndMessaging::{DispatchMessageW, GetMessageW, SetTimer, SetWindowsHookExW, TranslateMessage, UnhookWindowsHookEx, MSG, WH_KEYBOARD_LL, WM_TIMER};
+            // prioridade máxima: o gancho responde rápido mesmo com o PC ocupado (o Windows tira ganchos lentos)
+            let _ = windows::Win32::System::Threading::SetThreadPriority(windows::Win32::System::Threading::GetCurrentThread(), windows::Win32::System::Threading::THREAD_PRIORITY_TIME_CRITICAL);
             let Ok(mut gancho) = SetWindowsHookExW(WH_KEYBOARD_LL, Some(gancho_teclado), None, 0) else {
                 GANCHO.store(false, Ordering::SeqCst);
                 return;
@@ -1214,6 +1245,9 @@ mod w {
 
     /// atalhos do Windows: Iniciar, Wi-Fi e volume (Win+A), notificações (Win+N), área de trabalho (Win+D)
     pub fn atalho(qual: &str) {
+        if qual.is_empty() {
+            INICIAR_PERMITIDO.store(agora_ms(), Ordering::SeqCst);
+        }
         let k = match qual {
             "a" => Some(VK_A),
             "n" => Some(VK_N),
