@@ -93,7 +93,9 @@ async fn ilha_extra(app: AppHandle, rotulo: String, x: f64, y: f64, w: f64, h: f
         .position(x, y)
         .inner_size(w, h)
         .build()
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| e.to_string())
+        // nasce deixando o clique passar: sem isso ela cobria a outra tela inteira até o mouse passar no notch
+        .map(|j| { let _ = j.set_ignore_cursor_events(true); })?;
     Ok(())
 }
 
@@ -160,14 +162,20 @@ fn vigiar_mouse(app: AppHandle) {
             };
             // em cima do notch, ele ganha o clique mesmo que a barra de menus esteja por cima dele
             let no_notch = janelas.iter().any(|(r, w)| (r == "ilha" || r.starts_with("ilha-")) && dentro_de(r, w));
+            if antes.len() > 200 {
+                antes.clear();
+            }
             for (rotulo, w) in &janelas {
                 let mut dentro = dentro_de(rotulo, w);
                 if rotulo.starts_with("menubar") && no_notch {
                     dentro = false;
                 }
-                if antes.get(rotulo) != Some(&dentro) {
+                // a chave leva o HWND: uma janela fechada e criada de novo com o mesmo nome (a ilha de outra
+                // tela, a barra de menus) não herda o estado da antiga e não fica pegando o clique da tela toda
+                let chave = format!("{rotulo}#{}", hwnd_de(w));
+                if antes.get(&chave) != Some(&dentro) {
                     let _ = w.set_ignore_cursor_events(!dentro);
-                    antes.insert(rotulo.clone(), dentro);
+                    antes.insert(chave, dentro);
                 }
             }
             // o Windows às vezes põe a barra de menus por cima do notch: devolve o notch para cima dela

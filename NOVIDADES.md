@@ -1,3 +1,3 @@
-Barra de menus: nenhuma janela fica mais por baixo dela (como no Mac). Uma janela encostada no alto da tela desce sozinha para logo abaixo da barra, e as abas do navegador voltam a aceitar o clique. Se o Windows perder o espaço reservado da barra, o JetPeeky reserva de novo.
+Com mais de uma tela, a outra tela voltou a aceitar cliques nas janelas. Uma camada invisível do notch podia ficar cobrindo a tela inteira e segurando o clique, como se você continuasse mexendo na primeira tela.
 
-Com mais de uma tela, a animação de minimizar acontece só na tela onde a janela estava (antes tocava em todas).
+Também não aparecem mais dois notches empilhados na mesma tela.

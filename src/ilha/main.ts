@@ -254,7 +254,9 @@ let monsChave = "";
 /** põe a janela no monitor escolhido e, no modo "todos", abre uma ilha extra em cada outro monitor */
 async function cobrirTela() {
   let mon: Monitor | null;
-  const mons = await availableMonitors().catch(() => [] as Monitor[]);
+  // a mesma tela pode aparecer duas vezes (tela espelhada ou virtual): uma ilha só por lugar
+  const mons = (await availableMonitors().catch(() => [] as Monitor[]))
+    .filter((m, i, t) => t.findIndex((o) => o.position.x === m.position.x && o.position.y === m.position.y) === i);
   primNome = (await primaryMonitor().catch(() => null))?.name ?? null;
   if (secundaria) {
     // a ilha de outra tela: logo que abre, o Windows ainda pode não dizer em que tela ela está. Antes ela
