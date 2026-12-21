@@ -107,6 +107,37 @@ fn ilha_extras_fechar(app: AppHandle, manter: Vec<String>) {
     }
 }
 
+static MENU_RESERVA: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// com a barra de menus ligada (e reservando o espaço dela), nenhuma janela fica por baixo dela: as soltas
+/// descem para logo abaixo, e se uma maximizada aparece por baixo, o espaço é reservado de novo
+fn vigiar_barra() {
+    static LIGADO: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if LIGADO.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
+    std::thread::spawn(|| {
+        let mut refez = std::time::Instant::now() - std::time::Duration::from_secs(60);
+        loop {
+            std::thread::sleep(std::time::Duration::from_millis(700));
+            if !MENU_RESERVA.load(std::sync::atomic::Ordering::SeqCst) {
+                continue;
+            }
+            let menus = MENUS.lock().map(|m| m.clone()).unwrap_or_default();
+            if menus.is_empty() {
+                continue;
+            }
+            let barras: Vec<[i32; 5]> = menus.iter().map(|l| [l.mon[0], l.mon[1], l.mon[2], (MENU_BARRA * l.esc).round() as i32, l.mon[3]]).collect();
+            if dock::afastar_da_barra(&barras) && refez.elapsed() > std::time::Duration::from_secs(10) {
+                refez = std::time::Instant::now();
+                for l in &menus {
+                    dock::reservar(l.hwnd, l.mon, (MENU_BARRA * l.esc).round() as i32, true, 3);
+                }
+            }
+        }
+    });
+}
+
 /// liga e desliga a passagem de cliques conforme o mouse entra e sai da ilha
 fn vigiar_mouse(app: AppHandle) {
     std::thread::spawn(move || {
@@ -342,6 +373,8 @@ const MENU_JANELA: f64 = 640.0;
 #[tauri::command]
 async fn menu_ligar(app: AppHandle, ligar: bool, reservar: bool, tela: String) -> Result<(), String> {
     tirar_reservas_menus();
+    MENU_RESERVA.store(ligar && reservar, std::sync::atomic::Ordering::SeqCst);
+    vigiar_barra();
     let mons = if ligar { telas_escolhidas(&app, &tela) } else { vec![] };
     let rotulos: Vec<String> = (0..mons.len()).map(|i| if i == 0 { "menubar".to_string() } else { format!("menubar-{i}") }).collect();
     for (r, j) in app.webview_windows() {
@@ -629,7 +662,7 @@ async fn dock_ligar(app: AppHandle, ligar: bool, altura: f64, lado: Option<Strin
         let (cx, cy) = (r[0] + r[2] / 2, r[1] + r[3] / 2);
         let docks = DOCKS.lock().map(|d| d.clone()).unwrap_or_default();
         let Some(l) = docks.iter().find(|l| cx >= l.mon[0] && cx < l.mon[0] + l.mon[2] && cy >= l.mon[1] && cy < l.mon[1] + l.mon[3]).or(docks.first()) else { return };
-        let _ = a.emit_to(l.rotulo.as_str(), "janela-min", serde_json::json!({ "hwnd": h, "img": img, "r": r }));
+        let _ = a.emit_to(l.rotulo.as_str(), "janela-min", serde_json::json!({ "hwnd": h, "img": img, "r": r, "para": l.rotulo.clone() }));
     });
     Ok(())
 }
@@ -763,7 +796,7 @@ async fn dock_anim(app: AppHandle, window: tauri::WebviewWindow, img: String, ja
     let (m, e) = (l.mon, l.esc);
     let jan = [(janela[0] - m[0] as f64) / e, (janela[1] - m[1] as f64) / e, janela[2] / e, janela[3] / e];
     let ic = [(l.x - m[0]) as f64 / e + icone[0], (l.y - m[1]) as f64 / e + icone[1], icone[2], icone[3]];
-    let _ = app.emit_to(anim.as_str(), "genie", serde_json::json!({ "img": img, "janela": jan, "icone": ic, "tipo": tipo, "lado": lado, "id": id.unwrap_or(0) }));
+    let _ = app.emit_to(anim.as_str(), "genie", serde_json::json!({ "img": img, "janela": jan, "icone": ic, "tipo": tipo, "lado": lado, "id": id.unwrap_or(0), "para": anim.clone() }));
     Ok(())
 }
 

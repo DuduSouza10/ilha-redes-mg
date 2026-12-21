@@ -2065,6 +2065,7 @@ setTimeout(async function lacoNivel() {
   }
 }, 0);
 listen<string>("bandeja", ({ payload }) => {
+  if (secundaria) return; // é para a ilha principal; as das outras telas só recebiam junto
   win.show();
   if (payload === "painel") { rid++; tab = "inicio"; go("panel"); }
   if (payload === "config") invoke(perfil ? "abrir_ajustes" : "abrir_setup");
@@ -2096,5 +2097,6 @@ listen<Omit<Notif, "em">>("notificacao", ({ payload }) => {
   if (S === "listen" || S === "home" || S === "think" || cfg.naoPerturbe) return;
   notifCard(n);
 });
-listen("configurado", () => { iniciar(); });
+listen("configurado", () => {
+  if (secundaria) return; iniciar(); });
 iniciar();

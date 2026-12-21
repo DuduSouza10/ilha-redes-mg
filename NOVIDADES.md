@@ -1,1 +1,3 @@
-Com mais de uma tela, o notch das outras telas agora também fica unido à barra de menus (antes, ao abrir, ele podia não saber em que tela estava e ficava no formato solto). Ligar, desligar ou trocar a tela da barra de menus também atualiza o notch de todas as telas.
+Barra de menus: nenhuma janela fica mais por baixo dela (como no Mac). Uma janela encostada no alto da tela desce sozinha para logo abaixo da barra, e as abas do navegador voltam a aceitar o clique. Se o Windows perder o espaço reservado da barra, o JetPeeky reserva de novo.
+
+Com mais de uma tela, a animação de minimizar acontece só na tela onde a janela estava (antes tocava em todas).

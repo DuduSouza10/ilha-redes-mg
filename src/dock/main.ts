@@ -2,6 +2,8 @@ import "@fontsource-variable/inter";
 import "./dock.css";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, emit, emitTo } from "@tauri-apps/api/event";
+import { getCurrentWindow as janelaAtual } from "@tauri-apps/api/window";
+const EU = janelaAtual().label;
 import { lerCfg, gravarCfg, lerIconesDock, gravarIconesDock, lerFixosDock, gravarFixosDock, type DockApp } from "../comum/config";
 import { EXPLORADOR, LAUNCHPAD, DOWNLOADS, LIXEIRA } from "./icones";
 import MAOMAO from "../ilha/maomao.png";
@@ -328,7 +330,9 @@ async function restaurarComAnim(it: Item, j: Janela) {
   invoke("dock_sem_anim", { hwnd: j.hwnd, minimizar: false }).catch(() => {});
 }
 // uma janela minimizou fora do dock (botão dela, teclado): escorre para o ícone do app dela
-listen<{ hwnd: number; img: string; r: [number, number, number, number] }>("janela-min", async ({ payload: p }) => {
+listen<{ hwnd: number; img: string; r: [number, number, number, number]; para?: string }>("janela-min", async ({ payload: p }) => {
+  // o aviso é só para o dock da tela onde a janela estava (os outros docks também o recebem)
+  if (p.para && p.para !== EU) return;
   let it = lista.find((i) => i.js.some((j) => j.hwnd === p.hwnd));
   if (!it) { janelas = await invoke<Janela[]>("dock_janelas").catch(() => janelas); desenhar(); it = lista.find((i) => i.js.some((j) => j.hwnd === p.hwnd)); }
   const ic = it && retIcone(it);

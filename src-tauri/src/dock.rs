@@ -208,6 +208,100 @@ mod w {
         }
     }
 
+    /// como no Mac, nenhuma janela fica por baixo da barra de menus: uma janela solta (não maximizada) cujo alto
+    /// entrou na faixa da barra desce para logo abaixo dela (antes, a aba do navegador ficava embaixo da barra
+    /// e não dava para clicar). `barras`: [x, y, largura, altura da barra, altura da tela], em pixels físicos.
+    /// Devolve true se alguma janela maximizada está por baixo da barra (o Windows perdeu a reserva do espaço)
+    pub fn afastar_da_barra(barras: &[[i32; 5]]) -> bool {
+        use windows::Win32::Graphics::Dwm::DWMWA_EXTENDED_FRAME_BOUNDS;
+        use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
+        use windows::Win32::UI::WindowsAndMessaging::{GetWindowRect, IsZoomed, SetWindowPos, GWL_STYLE, SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOZORDER, WS_CAPTION, WS_THICKFRAME};
+        static MEXIDAS: Mutex<Vec<(isize, u64)>> = Mutex::new(Vec::new());
+        // com o botão do mouse apertado a pessoa pode estar arrastando a janela: espera ela soltar
+        if unsafe { GetAsyncKeyState(VK_LBUTTON.0 as i32) } as u16 & 0x8000 != 0 {
+            return false;
+        }
+        let mut hs: Vec<HWND> = Vec::new();
+        unsafe {
+            let _ = EnumWindows(Some(junta), LPARAM(&mut hs as *mut _ as isize));
+        }
+        let eu = unsafe { GetCurrentProcessId() };
+        let agora = agora_ms();
+        let mut perdeu = false;
+        for h in hs {
+            unsafe {
+                if !IsWindowVisible(h).as_bool() || IsIconic(h).as_bool() {
+                    continue;
+                }
+                if GetWindow(h, GW_OWNER).map(|o| !o.is_invalid()).unwrap_or(false) {
+                    continue;
+                }
+                if GetWindowLongW(h, GWL_EXSTYLE) as u32 & WS_EX_TOOLWINDOW.0 != 0 {
+                    continue;
+                }
+                if GetWindowLongW(h, GWL_STYLE) as u32 & (WS_CAPTION.0 | WS_THICKFRAME.0) == 0 {
+                    continue;
+                }
+                let mut oculta = 0u32;
+                let _ = DwmGetWindowAttribute(h, DWMWA_CLOAKED, &mut oculta as *mut _ as *mut core::ffi::c_void, 4);
+                if oculta != 0 {
+                    continue;
+                }
+            }
+            if pid(h) == eu || matches!(classe(h).as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd") {
+                continue;
+            }
+            let mut v = RECT::default();
+            let mut o = RECT::default();
+            unsafe {
+                if DwmGetWindowAttribute(h, DWMWA_EXTENDED_FRAME_BOUNDS, &mut v as *mut _ as *mut core::ffi::c_void, std::mem::size_of::<RECT>() as u32).is_err() {
+                    continue;
+                }
+                if GetWindowRect(h, &mut o).is_err() {
+                    continue;
+                }
+            }
+            let (lv, av) = (v.right - v.left, v.bottom - v.top);
+            if lv < 120 || av < 80 {
+                continue;
+            }
+            for b in barras {
+                let (bx, by, bl, ba, th) = (b[0], b[1], b[2], b[3], b[4]);
+                // a janela começa nesta tela, na faixa da barra
+                if v.right <= bx || v.left >= bx + bl || v.top < by - 12 || v.top >= by + ba {
+                    continue;
+                }
+                // tela cheia (vídeo, F11, jogo): fica como está
+                if lv >= bl - 2 && av >= th - 2 {
+                    continue;
+                }
+                if unsafe { IsZoomed(h).as_bool() } {
+                    perdeu = true;
+                    continue;
+                }
+                // um app que insiste em voltar para o alto: depois de 3 vezes em 30 s, deixa ele em paz
+                let mut m = MEXIDAS.lock().unwrap_or_else(|e| e.into_inner());
+                m.retain(|(_, t)| agora.saturating_sub(*t) < 30_000);
+                if m.iter().filter(|(x, _)| *x == h.0 as isize).count() >= 3 {
+                    continue;
+                }
+                m.push((h.0 as isize, agora));
+                drop(m);
+                let desce = by + ba - v.top;
+                let mut alt = o.bottom - o.top;
+                let sobra = o.bottom + desce - (by + th);
+                if sobra > 0 {
+                    alt = (alt - sobra).max(80);
+                }
+                unsafe {
+                    let _ = SetWindowPos(h, None, o.left, o.top + desce, o.right - o.left, alt, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+                }
+                break;
+            }
+        }
+        perdeu
+    }
+
     /* ---------- janelas abertas ---------- */
 
     /// a última janela de outro programa que esteve na frente. Clicar no dock, no Launchpad ou na ilha
@@ -1391,7 +1485,7 @@ mod w {
 }
 
 #[cfg(windows)]
-pub use w::{por_cima, abrir_com, frente_cobre, miniatura, pasta, bateria, frente, janela_acao, menu_comando, menu_itens, sistema, teclas, abrir, animacoes, atalho, captura, fechar, fixados_windows, focar, foto_guardada, foto_janela, janelas, minimizar, reservar, sem_anim, tecla_win, tela_cheia, todos_apps};
+pub use w::{afastar_da_barra, por_cima, abrir_com, frente_cobre, miniatura, pasta, bateria, frente, janela_acao, menu_comando, menu_itens, sistema, teclas, abrir, animacoes, atalho, captura, fechar, fixados_windows, focar, foto_guardada, foto_janela, janelas, minimizar, reservar, sem_anim, tecla_win, tela_cheia, todos_apps};
 
 #[cfg(windows)]
 pub fn barra(esconder: bool) {
@@ -1435,6 +1529,10 @@ pub fn icone(_id: &str, _tam: i32) -> Option<String> {
 #[cfg(not(windows))]
 pub fn janelas() -> Vec<Janela> {
     Vec::new()
+}
+#[cfg(not(windows))]
+pub fn afastar_da_barra(_b: &[[i32; 5]]) -> bool {
+    false
 }
 #[cfg(not(windows))]
 pub fn reservar(_h: isize, _m: [i32; 4], _a: i32, _l: bool, _lado: u8) {}

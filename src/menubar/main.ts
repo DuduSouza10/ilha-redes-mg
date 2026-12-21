@@ -322,13 +322,16 @@ const painelDe = (st: string) => ({ rede: "wifi", som: "som", bat: "bat", centra
 let areaAnt = "";
 function area() {
   const rs: DOMRect[] = [];
-  if (!escondida() || aberto != null) rs.push($("#barra").getBoundingClientRect());
+  // a barra pega o clique só na altura dela (antes iam 4 px a mais, por cima do alto das janelas)
+  let fundoBarra = 0;
+  if (!escondida() || aberto != null) fundoBarra = $("#barra").getBoundingClientRect().bottom;
   document.querySelectorAll<HTMLElement>(".lista").forEach((l) => rs.push(l.getBoundingClientRect()));
   if (!$("#aviso").hidden) rs.push($("#aviso").getBoundingClientRect());
   const pn = document.getElementById("painel");
   if (pn) rs.push(pn.getBoundingClientRect());
   const ok = rs.filter((r) => r.width > 0 && r.height > 0);
-  const a = ok.length ? { x: 0, y: 0, w: innerWidth, h: Math.max(...ok.map((r) => r.bottom)) + 4 } : { x: 0, y: 0, w: 0, h: 0 };
+  const h = Math.max(fundoBarra, ...ok.map((r) => r.bottom + 4));
+  const a = h > 0 ? { x: 0, y: 0, w: innerWidth, h } : { x: 0, y: 0, w: 0, h: 0 };
   const k = JSON.stringify(a);
   if (k === areaAnt) return;
   areaAnt = k;

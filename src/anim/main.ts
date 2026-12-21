@@ -1,4 +1,6 @@
 import { listen, emit } from "@tauri-apps/api/event";
+import { getCurrentWindow as janelaAtual } from "@tauri-apps/api/window";
+const EU = janelaAtual().label;
 
 /* Animação das janelas no estilo do Mac (efeito "gênio"): a janela escorre para dentro do ícone do dock ao
    minimizar e sai dele ao restaurar. Desenhada em fatias numa camada transparente por cima de tudo; o lado da
@@ -109,6 +111,8 @@ async function tocar(d: Dados) {
   apagar();
   img.close();
 }
-listen<Dados>("genie", ({ payload }) => { fila = fila.then(() => tocar(payload)); });
+listen<Dados & { para?: string }>("genie", ({ payload }) => {
+  // só a camada da tela certa anima (as das outras telas também recebem o aviso)
+  if (payload.para && payload.para !== EU) return; fila = fila.then(() => tocar(payload)); });
 addEventListener("resize", medir);
 medir();
