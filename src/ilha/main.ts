@@ -3,7 +3,7 @@ import "@fontsource-variable/inter";
 import MAOMAO from "./maomao.png";
 import MAOMAO_OLHOS from "./maomao-olhos.png";
 import { domToPng } from "modern-screenshot";
-import { getCurrentWindow, currentMonitor, availableMonitors, primaryMonitor, LogicalSize, LogicalPosition, PhysicalPosition, type Monitor } from "@tauri-apps/api/window";
+import { getCurrentWindow, currentMonitor, monitorFromPoint, availableMonitors, primaryMonitor, LogicalSize, LogicalPosition, PhysicalPosition, type Monitor } from "@tauri-apps/api/window";
 import { listen, emit } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
 import { getVersion } from "@tauri-apps/api/app";
@@ -256,8 +256,16 @@ async function cobrirTela() {
   let mon: Monitor | null;
   const mons = await availableMonitors().catch(() => [] as Monitor[]);
   primNome = (await primaryMonitor().catch(() => null))?.name ?? null;
-  if (secundaria) mon = await currentMonitor();
-  else {
+  if (secundaria) {
+    // a ilha de outra tela: logo que abre, o Windows ainda pode não dizer em que tela ela está. Antes ela
+    // desistia e ficava no formato solto (sem se unir à barra de menus); agora acha a tela pela posição
+    mon = await currentMonitor().catch(() => null);
+    if (!mon) {
+      const p = await win.outerPosition().catch(() => null);
+      if (p) mon = await monitorFromPoint(p.x + 60, p.y + 60).catch(() => null);
+    }
+    if (!mon) { setTimeout(() => cobrirTela().then(() => go(S)), 1000); return; }
+  } else {
     const prim = (await primaryMonitor().catch(() => null)) ?? mons[0] ?? null;
     mon = /^\d+$/.test(cfg.monitor) ? mons[+cfg.monitor] ?? prim : prim;
   }
@@ -2067,9 +2075,12 @@ listen<string>("bandeja", ({ payload }) => {
 listen("abrir-painel", () => { win.show(); rid++; go("panel"); });
 listen<{ recarregar?: boolean }>("cfg", ({ payload }) => {
   const atalhoAntes = cfg.atalho, intervaloAntes = cfg.intervalo, monitorAntes = cfg.monitor;
+  const barraAntes = `${!!cfg.menuOn}|${cfg.menuTela}|${cfg.menuReserva}`;
   cfg = lerCfg(); applyCfg();
   sincronizarDock();
-  if (cfg.monitor !== monitorAntes) cobrirTela().then(() => go(S)); else go(S);
+  // barra de menus ligada/desligada ou trocada de tela: a ilha de cada tela confere se fica unida a ela
+  const barraMudou = barraAntes !== `${!!cfg.menuOn}|${cfg.menuTela}|${cfg.menuReserva}`;
+  if (cfg.monitor !== monitorAntes || (secundaria && barraMudou)) cobrirTela().then(() => go(S)); else go(S);
   if (cfg.atalho !== atalhoAntes) atalho();
   baloes();
   if (cfg.intervalo !== intervaloAntes) agendar();
