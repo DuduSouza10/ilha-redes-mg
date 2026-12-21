@@ -322,6 +322,40 @@ mod w {
         }
     }
 
+    /// posição do mouse dentro da janela, em px lógicos, sem passar pela linha principal do app (que pode
+    /// estar ocupada, por exemplo numa animação): o dock perguntava e esperava, e às vezes não subia
+    pub fn cursor_na_janela(h: isize) -> Option<[f64; 2]> {
+        use windows::Win32::Foundation::POINT;
+        use windows::Win32::UI::HiDpi::GetDpiForWindow;
+        use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetWindowRect};
+        let h = hwnd(h);
+        let mut c = POINT::default();
+        let mut r = RECT::default();
+        unsafe {
+            GetCursorPos(&mut c).ok()?;
+            GetWindowRect(h, &mut r).ok()?;
+        }
+        let s = (unsafe { GetDpiForWindow(h) } as f64 / 96.0).max(1.0);
+        Some([(c.x - r.left) as f64 / s, (c.y - r.top) as f64 / s])
+    }
+
+    /// posição do mouse na tela, em pixels físicos
+    pub fn cursor_tela() -> Option<[i32; 2]> {
+        use windows::Win32::Foundation::POINT;
+        use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
+        let mut c = POINT::default();
+        unsafe { GetCursorPos(&mut c).ok()? };
+        Some([c.x, c.y])
+    }
+
+    /// põe a janela por cima de tudo sem esperar por ela (não trava se o app estiver ocupado)
+    pub fn por_cima_ja(h: isize) {
+        use windows::Win32::UI::WindowsAndMessaging::{SetWindowPos, HWND_TOPMOST, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE};
+        unsafe {
+            let _ = SetWindowPos(hwnd(h), Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_ASYNCWINDOWPOS);
+        }
+    }
+
     /* ---------- janelas abertas ---------- */
 
     /// a última janela de outro programa que esteve na frente. Clicar no dock, no Launchpad ou na ilha
@@ -1505,7 +1539,7 @@ mod w {
 }
 
 #[cfg(windows)]
-pub use w::{esconder_orfas, afastar_da_barra, por_cima, abrir_com, frente_cobre, miniatura, pasta, bateria, frente, janela_acao, menu_comando, menu_itens, sistema, teclas, abrir, animacoes, atalho, captura, fechar, fixados_windows, focar, foto_guardada, foto_janela, janelas, minimizar, reservar, sem_anim, tecla_win, tela_cheia, todos_apps};
+pub use w::{cursor_tela, cursor_na_janela, por_cima_ja, esconder_orfas, afastar_da_barra, por_cima, abrir_com, frente_cobre, miniatura, pasta, bateria, frente, janela_acao, menu_comando, menu_itens, sistema, teclas, abrir, animacoes, atalho, captura, fechar, fixados_windows, focar, foto_guardada, foto_janela, janelas, minimizar, reservar, sem_anim, tecla_win, tela_cheia, todos_apps};
 
 #[cfg(windows)]
 pub fn barra(esconder: bool) {
@@ -1550,6 +1584,16 @@ pub fn icone(_id: &str, _tam: i32) -> Option<String> {
 pub fn janelas() -> Vec<Janela> {
     Vec::new()
 }
+#[cfg(not(windows))]
+pub fn cursor_tela() -> Option<[i32; 2]> {
+    None
+}
+#[cfg(not(windows))]
+pub fn cursor_na_janela(_h: isize) -> Option<[f64; 2]> {
+    None
+}
+#[cfg(not(windows))]
+pub fn por_cima_ja(_h: isize) {}
 #[cfg(not(windows))]
 pub fn esconder_orfas(_c: &[isize]) {}
 #[cfg(not(windows))]

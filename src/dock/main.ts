@@ -224,6 +224,12 @@ async function lacoCobre() {
     await wait(250);
   }
 }
+/** o JetPeeky avisa quando o mouse encosta na borda da tela deste dock (chega mesmo com o app ocupado) */
+listen<{ para?: string }>("dock-borda", ({ payload }) => {
+  if (payload?.para && payload.para !== EU) return;
+  if (!escondivel() || revelado) return;
+  revelado = true; saiuEm = 0; desenhar(); invoke("dock_frente").catch(() => {});
+});
 async function lacoBorda() {
   for (;;) {
     // escondido (ocultar automático ou app em tela cheia): a borda de baixo traz o dock de volta
@@ -233,8 +239,9 @@ async function lacoBorda() {
       const [x, y] = p;
       const naTela = x >= -1 && x <= innerWidth + 1 && y >= -1 && y <= innerHeight + 1;
       if (!revelado) {
-        const borda = lado() === "esquerda" ? x <= 2 : lado() === "direita" ? x >= innerWidth - 2 : y >= innerHeight - 2;
-        if (naTela && borda) { revelado = true; saiuEm = 0; desenhar(); }
+        const borda = lado() === "esquerda" ? x <= 3 : lado() === "direita" ? x >= innerWidth - 3 : y >= innerHeight - 3;
+        // subiu: vem para cima de tudo (uma janela "sempre por cima" podia ficar na frente dele)
+        if (naTela && borda) { revelado = true; saiuEm = 0; desenhar(); invoke("dock_frente").catch(() => {}); }
       } else {
         const perto = naTela && noDock(x, y, 30);
         if (perto || !$("#menu").hidden || pilha) saiuEm = 0;

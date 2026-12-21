@@ -1,1 +1,1 @@
-Notch duplicado na segunda tela (de novo): achei a causa. Na abertura o JetPeeky criava o notch da outra tela duas vezes ao mesmo tempo, e uma das janelas ficava perdida, parada por cima do notch certo. Agora ele cria um de cada vez, e uma janela perdida que já exista é escondida sozinha.
+Dock: encostar o mouse na borda da tela agora traz o dock sempre. Antes, a conferência do mouse esperava o app ficar livre e, com ele ocupado, o dock não subia. Agora o aviso da borda chega na hora, e o dock vem para cima de qualquer janela que esteja na frente.

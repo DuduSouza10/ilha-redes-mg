@@ -150,8 +150,28 @@ fn vigiar_mouse(app: AppHandle) {
         let mut antes: HashMap<String, bool> = HashMap::new();
         let mut volta = 0u32;
         let mut juntas: HashMap<String, u32> = HashMap::new();
+        let mut borda_em: HashMap<String, std::time::Instant> = HashMap::new();
         loop {
             std::thread::sleep(std::time::Duration::from_millis(35));
+            // mouse na borda da tela onde fica o dock: avisa o dock para subir. Daqui o aviso sai mesmo com o
+            // app ocupado (a conferência do próprio dock às vezes atrasava e ele não subia)
+            if let Some([cx, cy]) = dock::cursor_tela() {
+                let docks = DOCKS.lock().map(|d| d.clone()).unwrap_or_default();
+                for l in &docks {
+                    let [mx, my, mw, mh] = l.mon;
+                    if cx < mx || cx >= mx + mw || cy < my || cy >= my + mh {
+                        continue;
+                    }
+                    let (dx, dy, dw, dh) = (l.x, l.y, l.w as i32, l.h as i32);
+                    let baixo = dy + dh >= my + mh - 1 && dw >= mw - 2 && cy >= my + mh - 3;
+                    let esq = dx <= mx + 1 && dh >= mh - 2 && dw < mw - 2 && cx <= mx + 2;
+                    let dir = dx + dw >= mx + mw - 1 && dh >= mh - 2 && dw < mw - 2 && cx >= mx + mw - 3;
+                    if (baixo || esq || dir) && borda_em.get(&l.rotulo).map(|t| t.elapsed().as_millis() > 250).unwrap_or(true) {
+                        borda_em.insert(l.rotulo.clone(), std::time::Instant::now());
+                        let _ = app.emit_to(l.rotulo.as_str(), "dock-borda", serde_json::json!({ "para": l.rotulo }));
+                    }
+                }
+            }
             let Ok(c) = app.cursor_position() else { continue };
             let janelas: Vec<(String, tauri::WebviewWindow)> = app
                 .webview_windows()
@@ -284,7 +304,15 @@ fn midia_nivel() -> f32 {
 /// posição do mouse em relação à janela que pergunta (os olhinhos seguem o mouse).
 /// A ilha pergunta quando vai desenhar, em vez de receber eventos o tempo todo: assim não forma fila e os olhos não atrasam.
 #[tauri::command]
-fn cursor_pos(janela: tauri::WebviewWindow) -> Option<[f64; 2]> {
+async fn cursor_pos(janela: tauri::WebviewWindow) -> Option<[f64; 2]> {
+    // pelo Windows direto, fora da linha principal do app: assim responde na hora mesmo com o app ocupado
+    if cfg!(windows) {
+        if let Some(h) = hwnd_guardado(&janela) {
+            if let Some(p) = dock::cursor_na_janela(h) {
+                return Some(p);
+            }
+        }
+    }
     let c = janela.cursor_position().ok()?;
     let p = janela.outer_position().ok()?;
     let s = janela.scale_factor().ok()?;
@@ -361,6 +389,30 @@ fn vigiar_dock(app: AppHandle) {
 
 /// largura da faixa da janela do dock (px lógicos): sobra espaço para o zoom, os nomes e os menus
 const DOCK_JANELA: f64 = 440.0;
+
+/// o HWND de cada janela, guardado na primeira vez (perguntar de novo passa pela linha principal do app)
+fn hwnd_guardado(w: &tauri::WebviewWindow) -> Option<isize> {
+    static GUARDADOS: Mutex<Vec<(String, isize)>> = Mutex::new(Vec::new());
+    let r = w.label().to_string();
+    let mut g = GUARDADOS.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((_, h)) = g.iter().find(|(x, _)| *x == r) {
+        return Some(*h);
+    }
+    let h = hwnd_de(w);
+    if h == 0 {
+        return None;
+    }
+    g.push((r, h));
+    Some(h)
+}
+
+/// o dock subiu: garante que ele está por cima das outras janelas
+#[tauri::command]
+async fn dock_frente(window: tauri::WebviewWindow) {
+    if let Some(h) = hwnd_guardado(&window) {
+        dock::por_cima_ja(h);
+    }
+}
 
 fn hwnd_de(w: &tauri::WebviewWindow) -> isize {
     w.hwnd().map(|h| h.0 as isize).unwrap_or(0)
@@ -533,7 +585,7 @@ fn existe(caminho: String) -> bool {
 }
 /// a janela da frente encosta no dock? (o retângulo vem em px lógicos dentro da janela do dock)
 #[tauri::command]
-fn dock_cobre(window: tauri::WebviewWindow, r: [f64; 4]) -> bool {
+async fn dock_cobre(window: tauri::WebviewWindow, r: [f64; 4]) -> bool {
     let rotulo = window.label().to_string();
     let Some(l) = DOCKS.lock().ok().and_then(|d| d.iter().find(|l| l.rotulo == rotulo).cloned()) else { return false };
     let e = l.esc;
@@ -747,7 +799,7 @@ async fn dock_apps() -> Vec<dock::App> {
     tauri::async_runtime::spawn_blocking(dock::todos_apps).await.unwrap_or_default()
 }
 #[tauri::command]
-fn dock_tela_cheia() -> bool {
+async fn dock_tela_cheia() -> bool {
     dock::tela_cheia()
 }
 #[tauri::command]
@@ -961,7 +1013,7 @@ pub fn run() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
-        .invoke_handler(tauri::generate_handler![sessao_ler, sessao_salvar, sessao_apagar, abrir_setup, midia_controle, ilha_area, abrir_ajustes, midia_abrir, ilha_extra, ilha_extras_fechar, abrir_notif_windows, notif_baloes, cursor_pos, midia_nivel, ext_versao, ext_procurar, ext_escolher, ext_atualizar, salvar_print, dock_ligar, dock_janelas, dock_icone, dock_fixados, dock_apps, dock_focar, dock_minimizar, dock_fechar, dock_abrir, dock_atalho, dock_launchpad, dock_tela_cheia, dock_tecla_win, dock_foto_janela, dock_foto_guardada, dock_sem_anim, dock_anim, dock_telas, menu_ligar, menu_frente, menu_itens, menu_comando, menu_teclas, menu_janela, menu_sistema, menu_bateria, dock_pasta, dock_recentes, dock_miniatura, dock_abrir_com, existe, dock_cobre, painel_som, painel_volume, painel_mudo, painel_saida, painel_radios, painel_radio, painel_redes, painel_conectar, painel_desconectar, painel_brilho, painel_definir_brilho, painel_bateria, painel_notifs, midia_atual, menu_teclado, ocioso_seg, menu_conexao])
+        .invoke_handler(tauri::generate_handler![sessao_ler, sessao_salvar, sessao_apagar, abrir_setup, midia_controle, ilha_area, abrir_ajustes, midia_abrir, ilha_extra, ilha_extras_fechar, abrir_notif_windows, notif_baloes, cursor_pos, dock_frente, midia_nivel, ext_versao, ext_procurar, ext_escolher, ext_atualizar, salvar_print, dock_ligar, dock_janelas, dock_icone, dock_fixados, dock_apps, dock_focar, dock_minimizar, dock_fechar, dock_abrir, dock_atalho, dock_launchpad, dock_tela_cheia, dock_tecla_win, dock_foto_janela, dock_foto_guardada, dock_sem_anim, dock_anim, dock_telas, menu_ligar, menu_frente, menu_itens, menu_comando, menu_teclas, menu_janela, menu_sistema, menu_bateria, dock_pasta, dock_recentes, dock_miniatura, dock_abrir_com, existe, dock_cobre, painel_som, painel_volume, painel_mudo, painel_saida, painel_radios, painel_radio, painel_redes, painel_conectar, painel_desconectar, painel_brilho, painel_definir_brilho, painel_bateria, painel_notifs, midia_atual, menu_teclado, ocioso_seg, menu_conexao])
         .setup(|app| {
             let painel = MenuItem::with_id(app, "painel", "Abrir painel", true, None::<&str>)?;
             let config = MenuItem::with_id(app, "config", "Configurações", true, None::<&str>)?;
