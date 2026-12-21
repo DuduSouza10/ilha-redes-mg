@@ -1,3 +1,1 @@
-Barra de menus: ligado no cabo de rede, aparece o ícone do cabo no lugar do Wi-Fi.
-
-Letra no notch: linha que não cabe inteira vai em pedaços, um depois do outro, dentro do tempo da própria linha (continua sincronizada).
+Some de vez a linha fina que ficava na borda da tela: quando o dock, a barra de menus ou o notch se escondem, a sombra e a borda deles não ficam mais aparecendo.

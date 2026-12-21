@@ -7,7 +7,9 @@
 html, body { background: transparent; height: 100%; overflow: hidden; font-family: "Inter Variable", system-ui, sans-serif; -webkit-font-smoothing: antialiased; user-select: none; cursor: default; }
 
 .barra { position: fixed; left: 0; right: 0; top: 0; height: 32px; display: flex; align-items: center; justify-content: space-between; padding: 0 8px; color: var(--fg); background: var(--fundo); border-bottom: .5px solid var(--borda); font-size: 13px; transition: transform .25s cubic-bezier(.3,.9,.3,1); }
-.barra.oculta { transform: translateY(-100%); }
+/* escondida (tela cheia): sobe inteira e some de vez depois da animação; antes a borda de baixo
+   (meio pixel, que com escala de tela vira 1 px) ficava aparecendo como uma linha no alto */
+.barra.oculta { transform: translateY(calc(-100% - 6px)); visibility: hidden; transition: transform .25s cubic-bezier(.3,.9,.3,1), visibility 0s .25s; }
 .esq, .dir { display: flex; align-items: center; height: 100%; min-width: 0; }
 .esq { overflow: hidden; }
 .barra button { height: 24px; display: inline-flex; align-items: center; gap: 5px; padding: 0 9px; border: 0; border-radius: 5px; background: none; color: inherit; font: inherit; font-size: 13px; white-space: nowrap; }

@@ -223,7 +223,7 @@ let barraUnida = false;
    mouse encosta no alto da tela. A ilha confere sozinha (não depende do aviso da barra) */
 let tcOculto = false, tcRevelado = false, tcSaiu = 0;
 setInterval(async () => {
-  if (!barraUnida) { if (tcOculto) { tcOculto = false; isl.classList.remove("sob-tela-cheia"); area(); } return; }
+  if (!barraUnida) { if (tcOculto) { tcOculto = false; isl.classList.remove("sob-tela-cheia", "sumiu"); area(); } return; }
   const tc = await invoke<boolean>("dock_tela_cheia").catch(() => false);
   let oculto = false;
   if (tc) {
@@ -238,7 +238,11 @@ setInterval(async () => {
     }
     oculto = !tcRevelado && S === "idle";
   } else tcRevelado = false;
-  if (oculto !== tcOculto) { tcOculto = oculto; isl.classList.toggle("sob-tela-cheia", oculto); setTimeout(() => area(), 320); }
+  if (oculto !== tcOculto) {
+    tcOculto = oculto; isl.classList.toggle("sob-tela-cheia", oculto);
+    if (!oculto) isl.classList.remove("sumiu");
+    setTimeout(() => { area(); if (tcOculto) isl.classList.add("sumiu"); }, 320);
+  }
 }, 250);
 
 /** notch com o indicador colado: a peça inteira (notch + indicador) fica no meio da tela, não só o notch */

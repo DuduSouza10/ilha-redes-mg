@@ -9,6 +9,8 @@ html, body { background: transparent; height: 100%; overflow: hidden; font-famil
 .dock.some { transform: translateY(130%); opacity: 0; }
 /* escondido automaticamente: desce para fora da tela e sobe quando o mouse encosta na borda */
 .dock.oculto { transform: translateY(calc(100% + 14px)); }
+/* depois de descer, some de vez: a sombra e a borda do dock ficavam aparecendo como uma linha na borda da tela */
+.dock.oculto, .dock.some { visibility: hidden; transition: transform .35s cubic-bezier(.3,.9,.3,1), opacity .25s, visibility 0s .35s; }
 .barra {
   pointer-events: auto; display: flex; align-items: flex-end; gap: 0; padding: 0 7px;
   height: calc(var(--s) + 14px); overflow: visible; border-radius: calc(var(--s) * .38 + 6px);

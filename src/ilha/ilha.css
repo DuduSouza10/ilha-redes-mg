@@ -738,3 +738,5 @@ button.cd:hover::after{opacity:1}button.cd:hover{border-color:color-mix(in srgb,
 /* vídeo em tela cheia ou F11: o notch sobe para fora da tela junto com a barra de menus */
 #isl.unida{transition:left var(--dur) var(--ez),top var(--dur) var(--ez),width var(--dur) var(--ez),height var(--dur) var(--ez),border-radius var(--dur) var(--ez),color .5s,scale .25s,translate .25s cubic-bezier(.3,.9,.3,1)}
 #isl.unida.sob-tela-cheia{translate:0 calc(-100% - 12px);pointer-events:none}
+/* depois de subir, some de vez: a sombra do notch (e o card que estivesse aberto) não fica aparecendo no alto */
+#isl.unida.sob-tela-cheia.sumiu{visibility:hidden}
