@@ -183,19 +183,30 @@ fn vigiar_mouse(app: AppHandle) {
             // programa de acesso remoto, faz a ilha dela cair na tela de verdade): a de sobra mostrava cards
             // cortados e segurava cliques. Se continuam juntas por uns segundos, fecha a de sobra
             if volta % 40 == 20 {
-                let mut por_tela: HashMap<(i32, i32), Vec<String>> = HashMap::new();
-                for (r, w) in &janelas {
-                    if r == "ilha" || r.starts_with("ilha-") {
-                        if let Some(m) = w.current_monitor().ok().flatten() {
-                            por_tela.entry((m.position().x, m.position().y)).or_default().push(r.clone());
-                        }
-                    }
-                }
+                // compara o retângulo de verdade das janelas (o Windows pode dizer que estão em telas
+                // diferentes e mesmo assim elas estarem uma em cima da outra)
+                let mut ilhas: Vec<(String, [i64; 4])> = janelas
+                    .iter()
+                    .filter(|(r, _)| r == "ilha" || r.starts_with("ilha-"))
+                    .filter_map(|(r, w)| {
+                        let (p, t) = (w.outer_position().ok()?, w.outer_size().ok()?);
+                        Some((r.clone(), [p.x as i64, p.y as i64, t.width as i64, t.height as i64]))
+                    })
+                    .collect();
+                ilhas.sort_by_key(|(r, _)| (r != "ilha", r.len(), r.clone()));
                 let mut sobrando: Vec<String> = Vec::new();
-                for mut rs in por_tela.into_values() {
-                    if rs.len() > 1 {
-                        rs.sort_by_key(|r| (r != "ilha", r.len(), r.clone()));
-                        sobrando.extend(rs.into_iter().skip(1));
+                for i in 0..ilhas.len() {
+                    if sobrando.contains(&ilhas[i].0) {
+                        continue;
+                    }
+                    for j in (i + 1)..ilhas.len() {
+                        let (a, b) = (ilhas[i].1, ilhas[j].1);
+                        let lx = (a[0] + a[2]).min(b[0] + b[2]) - a[0].max(b[0]);
+                        let ly = (a[1] + a[3]).min(b[1] + b[3]) - a[1].max(b[1]);
+                        let menor = (a[2] * a[3]).min(b[2] * b[3]).max(1);
+                        if lx > 0 && ly > 0 && lx * ly * 2 > menor && !sobrando.contains(&ilhas[j].0) {
+                            sobrando.push(ilhas[j].0.clone());
+                        }
                     }
                 }
                 juntas.retain(|r, _| sobrando.contains(r));
@@ -204,6 +215,8 @@ fn vigiar_mouse(app: AppHandle) {
                     *n += 1;
                     if *n >= 3 {
                         if let Some((_, w)) = janelas.iter().find(|(x, _)| *x == r) {
+                            // esconde já (o fechar pode demorar a valer) e fecha
+                            let _ = w.hide();
                             let _ = w.destroy();
                         }
                         juntas.remove(&r);

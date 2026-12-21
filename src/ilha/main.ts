@@ -256,6 +256,7 @@ function centralizarUnida() {
 const ALT_BARRA = 32;
 let monsChave = "";
 /** põe a janela no monitor escolhido e, no modo "todos", abre uma ilha extra em cada outro monitor */
+let semTela = 0;
 async function cobrirTela() {
   let mon: Monitor | null;
   // a mesma tela pode aparecer duas vezes (tela espelhada ou virtual): uma ilha só por lugar
@@ -270,7 +271,9 @@ async function cobrirTela() {
       const p = await win.outerPosition().catch(() => null);
       if (p) mon = await monitorFromPoint(p.x + 60, p.y + 60).catch(() => null);
     }
-    if (!mon) { setTimeout(() => cobrirTela().then(() => go(S)), 1000); return; }
+    // sem tela de verdade (uma "tela fantasma" da lista do Windows): depois de algumas tentativas, some
+    if (!mon) { if (++semTela >= 4) { win.hide().catch(() => {}); return; } setTimeout(() => cobrirTela().then(() => go(S)), 1000); return; }
+    semTela = 0;
   } else {
     const prim = (await primaryMonitor().catch(() => null)) ?? mons[0] ?? null;
     mon = /^\d+$/.test(cfg.monitor) ? mons[+cfg.monitor] ?? prim : prim;
