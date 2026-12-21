@@ -17,6 +17,7 @@ html, body { background: transparent; height: 100%; overflow: hidden; font-famil
 .tit.logo img { width: 17px; height: 17px; object-fit: contain; filter: drop-shadow(0 .5px .5px rgba(0,0,0,.3)); }
 .st { padding: 0 7px !important; }
 .st .pct { font-size: 12px; font-variant-numeric: tabular-nums; }
+.st.rede { gap: 7px; }
 .hora { font-variant-numeric: tabular-nums; padding: 0 9px !important; white-space: pre !important; }
 
 /* menus abertos */

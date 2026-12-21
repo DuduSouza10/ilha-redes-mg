@@ -653,6 +653,29 @@ function corpoLetra() {
   if (!l.sync) return `<div class="msg">Letra sem sincronia</div>${l.linhas.map((x) => `<p>${esc(x.s) || "&nbsp;"}</p>`).join("")}`;
   return l.linhas.map((x) => `<p data-lt="${x.t}">${esc(x.s) || "♪"}</p>`).join("");
 }
+/** quebra a linha em pedaços que cabem na largura do notch (por palavras) */
+const medidor = document.createElement("canvas").getContext("2d")!;
+let pedCache = { k: "", v: [] as string[] };
+function pedacosLinha(txt: string, ly: HTMLElement) {
+  const larg = ly.clientWidth - 10;
+  const fonte = `650 ${isl.classList.contains("unida") ? 15 : 13}px ${getComputedStyle(ly).fontFamily}`;
+  const k = `${txt}|${larg}|${fonte}`;
+  if (pedCache.k === k) return pedCache.v;
+  medidor.font = fonte;
+  const out: string[] = [];
+  if (larg < 120) out.push(txt); // notch ainda abrindo: espera ele ter a largura certa
+  else {
+    let atual = "";
+    for (const w of txt.split(/\s+/)) {
+      const tenta = atual ? atual + " " + w : w;
+      if (!atual || medidor.measureText(tenta).width <= larg) atual = tenta;
+      else { out.push(atual); atual = w; }
+    }
+    if (atual) out.push(atual);
+  }
+  pedCache = { k, v: out };
+  return out;
+}
 const htmlLetra = () => { const l = letraAtual(); return `<div class="letra ${l?.st === "ok" && !l.sync ? "simples" : ""}">${corpoLetra()}</div>`; };
 /** acende a linha que está sendo cantada e rola a letra até ela */
 function tickLetra() {
@@ -666,11 +689,23 @@ function tickLetra() {
   const nm = document.querySelector<HTMLElement>("#nmm"), ly = nm?.querySelector<HTMLElement>(".nm-ly");
   if (nm && ly) {
     const comLetra = letraNoNotch();
-    const s = comLetra && i >= 0 ? linhas![i].s.replace(/^[♪♫\s]+$/, "") : "";
-    nm.classList.toggle("ly-on", comLetra && !!s);
-    nm.classList.toggle("ly-som", comLetra && !s);
-    if (comLetra && s && ly.dataset.i !== String(i)) {
-      ly.dataset.i = String(i);
+    const cheia = comLetra && i >= 0 ? linhas![i].s.replace(/^[♪♫\s]+$/, "") : "";
+    nm.classList.toggle("ly-on", comLetra && !!cheia);
+    nm.classList.toggle("ly-som", comLetra && !cheia);
+    // linha que não cabe no notch: vai em pedaços, um depois do outro, dentro do tempo da própria linha
+    let s = cheia, chave = String(i);
+    if (cheia) {
+      const ps = pedacosLinha(cheia, ly);
+      if (ps.length > 1) {
+        const ini = linhas![i].t, prox = linhas![i + 1]?.t ?? ini + 6, dur = Math.max(1, Math.min(prox - ini, 12));
+        const total = ps.reduce((n, x) => n + x.length, 0), p = posAgora() + 0.2;
+        let k = 0, ant = 0;
+        for (let j = 0; j < ps.length; j++) { if (ini + (dur * ant) / total <= p) k = j; ant += ps[j].length; }
+        s = ps[k]; chave = `${i}.${k}`;
+      }
+    }
+    if (comLetra && s && ly.dataset.i !== chave) {
+      ly.dataset.i = chave;
       ly.querySelectorAll(".nm-linha").forEach((o) => { o.classList.add("sai"); setTimeout(() => o.remove(), 300); });
       const novo = document.createElement("span");
       novo.className = "nm-linha";

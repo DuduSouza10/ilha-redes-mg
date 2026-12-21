@@ -35,6 +35,13 @@ pub struct Radios {
     pub bluetooth: Option<bool>,
 }
 
+/// como o PC está ligado na rede agora: pelo cabo, pelo Wi-Fi (ou pelos dois)
+#[derive(Serialize, Clone, Default)]
+pub struct Conexao {
+    pub cabo: bool,
+    pub wifi: bool,
+}
+
 #[derive(Serialize, Clone)]
 pub struct Bateria {
     pub pct: u8,
@@ -378,6 +385,29 @@ mod w {
         }
     }
 
+    /* ---------- conexão: cabo e Wi-Fi ---------- */
+    pub fn conexao() -> Conexao {
+        use windows::Networking::Connectivity::NetworkInformation;
+        let mut c = Conexao::default();
+        let Ok(perfis) = NetworkInformation::GetConnectionProfiles() else { return c };
+        for p in perfis {
+            // 0 nenhuma, 1 só a rede local, 2 internet limitada, 3 internet
+            let nivel = p.GetNetworkConnectivityLevel().map(|n| n.0).unwrap_or(0);
+            if nivel == 0 {
+                continue;
+            }
+            if p.IsWlanConnectionProfile().unwrap_or(false) {
+                c.wifi = true;
+            } else if p.IsWwanConnectionProfile().unwrap_or(false) {
+                continue;
+            } else if nivel >= 2 && p.NetworkAdapter().and_then(|a| a.IanaInterfaceType()).unwrap_or(0) == 6 {
+                // cabo de rede (as placas virtuais costumam ficar só na rede local, sem internet)
+                c.cabo = true;
+            }
+        }
+        c
+    }
+
     /* ---------- bateria ---------- */
     pub fn bateria() -> Option<Bateria> {
         use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
@@ -392,7 +422,7 @@ mod w {
 }
 
 #[cfg(windows)]
-pub use w::{bateria, brilho, conectar, definir_brilho, definir_mudo, definir_radio, definir_saida, definir_volume, desconectar, radios, redes, som};
+pub use w::{bateria, conexao, brilho, conectar, definir_brilho, definir_mudo, definir_radio, definir_saida, definir_volume, desconectar, radios, redes, som};
 
 #[cfg(not(windows))]
 mod fora {
@@ -424,6 +454,9 @@ mod fora {
     pub fn definir_brilho(_v: u32) {}
     pub fn bateria() -> Option<Bateria> {
         None
+    }
+    pub fn conexao() -> Conexao {
+        Conexao::default()
     }
 }
 #[cfg(not(windows))]

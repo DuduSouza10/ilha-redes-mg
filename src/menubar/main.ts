@@ -28,6 +28,16 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 let cfg = lerCfg();
 let fr: Frente = { hwnd: 0, nome: "Explorador", app: "", id: "", area: true, menus: [], max: false };
 let bateria: [number, boolean] | null = null;
+/** ligado pelo cabo e/ou pelo Wi-Fi (null: ainda não perguntou ao Windows) */
+let conexao: { cabo: boolean; wifi: boolean } | null = null;
+function htmlRede() {
+  const c = conexao;
+  const cabo = !!c?.cabo, wifi = c ? c.wifi : navigator.onLine;
+  const tit = cabo && wifi ? "Rede: cabo (Wi-Fi também ligado)" : cabo ? "Rede: cabo" : wifi ? "Wi-Fi" : "Sem rede";
+  // no cabo, o ícone do cabo toma o lugar do Wi-Fi (um só, como no Mac)
+  const ic = cabo ? IC.cabo : wifi ? IC.wifi : IC.semRede;
+  return `<button class="st rede" data-st="rede" title="${tit}">${ic}</button>`;
+}
 /** o Arquivos (explorador no estilo do Finder), se estiver instalado: as pastas abrem nele */
 let arquivosExe: string | null = null;
 const pastaDe = (qual: string) => () => abrirPastaDe(cfg, qual);
@@ -187,6 +197,8 @@ function menus(): Menu[] {
 const SVG = (d: string, w = 16) => `<svg viewBox="0 0 16 16" width="${w}" height="${w}" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const IC = {
   wifi: SVG('<path d="M1.8 6.2a9 9 0 0 1 12.4 0"/><path d="M4 8.5a5.8 5.8 0 0 1 8 0"/><path d="M6.2 10.8a2.6 2.6 0 0 1 3.6 0"/><circle cx="8" cy="13" r=".7" fill="currentColor"/>'),
+  // cabo de rede: a tomada do cabo (conector RJ45), vista de frente
+  cabo: SVG('<path d="M2.5 3.5h11v7.2h-2.6v2h-5.8v-2H2.5z"/><path d="M5.5 5.6v1.6M7.2 5.6v1.6M8.8 5.6v1.6M10.5 5.6v1.6"/>'),
   semRede: SVG('<path d="M1.8 6.2a9 9 0 0 1 12.4 0" opacity=".35"/><path d="M4 8.5a5.8 5.8 0 0 1 8 0" opacity=".35"/><circle cx="8" cy="13" r=".7" fill="currentColor"/><path d="M3 2.5l10 11"/>'),
   som: SVG('<path d="M2.5 6h2.3L8 3.3v9.4L4.8 10H2.5z" fill="currentColor" stroke="none"/><path d="M10.6 5.6a3.4 3.4 0 0 1 0 4.8"/><path d="M12.4 3.8a6 6 0 0 1 0 8.4"/>'),
   busca: SVG('<circle cx="7" cy="7" r="4.3"/><path d="M10.2 10.2l3.6 3.6"/>'),
@@ -215,7 +227,7 @@ function desenhar() {
     $("#esq").innerHTML = lista.map((m, i) => `<button class="tit ${m.negrito ? "neg" : ""} ${m.logo ? "logo" : ""} ${aberto === i ? "on" : ""}" data-m="${i}">${m.logo ? `<img src="${MAOMAO}" alt="JetPeeky">` : esc(m.titulo)}</button>`).join("");
   }
   $("#dir").innerHTML = htmlBateria()
-    + `<button class="st" data-st="rede" title="Wi-Fi e rede">${navigator.onLine ? IC.wifi : IC.semRede}</button>`
+    + htmlRede()
     + `<button class="st" data-st="som" title="Som">${IC.som}</button>`
     + `<button class="st" data-st="busca" title="Buscar apps">${IC.busca}</button>`
     + `<button class="st" data-st="central" title="Central de controle">${IC.central}</button>`
@@ -383,13 +395,16 @@ async function laco() {
 async function lacoStatus() {
   for (;;) {
     bateria = await invoke<[number, boolean] | null>("menu_bateria").catch(() => null);
+    conexao = await invoke<{ cabo: boolean; wifi: boolean }>("menu_conexao").catch(() => conexao);
     desenhar();
-    await wait(30000);
+    await wait(10000);
   }
 }
 setInterval(() => { if (aberto == null) desenhar(); }, 15000);
-addEventListener("online", () => desenhar());
-addEventListener("offline", () => desenhar());
+// cabo ligado ou tirado, Wi-Fi caiu: confere na hora
+const conferirRede = async () => { conexao = await invoke<{ cabo: boolean; wifi: boolean }>("menu_conexao").catch(() => conexao); desenhar(); };
+addEventListener("online", () => { desenhar(); conferirRede(); setTimeout(conferirRede, 3000); });
+addEventListener("offline", () => { desenhar(); conferirRede(); });
 
 const acharArquivos = async () => { arquivosExe = await arquivos(cfg); sigEsq = ""; desenhar(); };
 listen("cfg", () => { cfg = lerCfg(); sigEsq = ""; acharArquivos(); });
