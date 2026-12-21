@@ -1,6 +1,6 @@
 [package]
 name = "ilha-redes-mg"
-version = "0.13.1"
+version = "0.13.2"
 description = "Ilha Redes MG"
 authors = ["Eduardo Rodrigues"]
 edition = "2021"

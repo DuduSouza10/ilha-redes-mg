@@ -324,8 +324,6 @@ function dims(s: string): [number, number, number] {
     if (!(temMusica() && mid!.tocando) && !isl.classList.contains("dorme")) v[0] = Math.max(200, Math.min(270, innerWidth * 0.12)) / k_();
     v[1] = ALT_BARRA / k_(); v[2] = 11;
   }
-  // tocando com letra sincronizada: o notch fechado desce um pouco e mostra a linha cantada, uma por vez
-  if (s === "idle" && letraNoNotch()) { v[1] += barraUnida ? 22 : 24; v[2] = barraUnida ? 13 : 18; }
   // largura escolhida nos ajustes: só o notch fechado (com ou sem música) fica mais estreito; painel e cards não mudam
   const f = Math.min(1, Math.max(0.6, Number(cfg.largura) || 1));
   const w = s === "idle" && f < 1 ? Math.max(130, Math.round(v[0] * f)) : v[0];
@@ -663,19 +661,23 @@ function tickLetra() {
   let i = -1;
   if (linhas) { const p = posAgora() + 0.2; for (let k = 0; k < linhas.length && linhas[k].t <= p; k++) i = k; }
   document.querySelectorAll<HTMLElement>(".mp-linha").forEach((e) => { const s = i >= 0 ? linhas![i].s : ""; e.textContent = s || "♪"; e.hidden = !linhas; });
-  // notch fechado: uma linha por vez, trocando com um deslizar
-  const nl = document.querySelector<HTMLElement>("#nml");
-  if (nl) {
-    const s = i >= 0 ? linhas![i].s || "♪" : "♪";
-    if (nl.dataset.i !== String(i) || !nl.firstElementChild) {
-      nl.dataset.i = String(i);
+  // notch fechado: a linha cantada toma o lugar do nome da música, uma por vez; nos trechos só de som
+  // (introdução, solo, final) entra o visualizer no lugar
+  const nm = document.querySelector<HTMLElement>("#nmm"), ly = nm?.querySelector<HTMLElement>(".nm-ly");
+  if (nm && ly) {
+    const comLetra = letraNoNotch();
+    const s = comLetra && i >= 0 ? linhas![i].s.replace(/^[♪♫\s]+$/, "") : "";
+    nm.classList.toggle("ly-on", comLetra && !!s);
+    nm.classList.toggle("ly-som", comLetra && !s);
+    if (comLetra && s && ly.dataset.i !== String(i)) {
+      ly.dataset.i = String(i);
+      ly.querySelectorAll(".nm-linha").forEach((o) => { o.classList.add("sai"); setTimeout(() => o.remove(), 300); });
       const novo = document.createElement("span");
+      novo.className = "nm-linha";
       novo.textContent = s;
-      nl.querySelectorAll("span").forEach((o) => { o.classList.add("sai"); setTimeout(() => o.remove(), 350); });
-      nl.appendChild(novo);
-    }
+      ly.appendChild(novo);
+    } else if (!s) { ly.dataset.i = ""; ly.querySelectorAll(".nm-linha").forEach((o) => o.remove()); }
   }
-  if (S === "idle" && letraNoNotch() !== isl.classList.contains("com-letra")) go("idle");
   document.querySelectorAll<HTMLElement>(".letra").forEach((box) => {
     if (!linhas || box.dataset.i === String(i)) return;
     const primeira = box.dataset.i == null;
@@ -785,14 +787,11 @@ function idle(reset?: boolean) {
   if (!nm) { nm = document.createElement("div"); nm.id = "nmm"; nm.className = "nm-mus"; v.appendChild(nm); }
   const tocando = temMusica() && mid!.tocando;
   nm.style.display = tocando ? "" : "none";
-  let nl = document.querySelector<HTMLElement>("#nml");
-  if (!nl) { nl = document.createElement("div"); nl.id = "nml"; nl.className = "nm-letra"; v.appendChild(nl); }
-  isl.classList.toggle("com-letra", tocando && letraNoNotch());
   (v.querySelector(".acorda") as HTMLElement).style.display = tocando ? "none" : "";
   if (tocando) {
     const txt = `<b>${esc(mid!.titulo)}</b>${mid!.artista ? ` <span>· ${esc(mid!.artista)}</span>` : ""}`;
     const key = mid!.titulo + "|" + mid!.artista + "|" + capaAtual.length;
-    if (nm.dataset.k !== key) { nm.dataset.k = key; nm.innerHTML = `${capaHtml(24, "mini")}<span class="tt ell">${txt}</span>${viz(6, "mini")}`; }
+    if (nm.dataset.k !== key) { nm.dataset.k = key; nm.innerHTML = `${capaHtml(24, "mini")}<span class="tt ell">${txt}</span><span class="nm-ly"><span class="nm-som">${viz(18, "mini larga")}</span></span>${viz(6, "mini nm-viz")}`; tickLetra(); }
     return;
   }
   const quer = (x: string) => (cfg.parada ?? ["hora", "sla", "backlog", "semmov"]).includes(x);

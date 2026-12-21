@@ -145,6 +145,7 @@ fn vigiar_mouse(app: AppHandle) {
     std::thread::spawn(move || {
         let mut antes: HashMap<String, bool> = HashMap::new();
         let mut volta = 0u32;
+        let mut juntas: HashMap<String, u32> = HashMap::new();
         loop {
             std::thread::sleep(std::time::Duration::from_millis(35));
             let Ok(c) = app.cursor_position() else { continue };
@@ -176,6 +177,37 @@ fn vigiar_mouse(app: AppHandle) {
                 if antes.get(&chave) != Some(&dentro) {
                     let _ = w.set_ignore_cursor_events(!dentro);
                     antes.insert(chave, dentro);
+                }
+            }
+            // duas ilhas na mesma tela (uma "tela fantasma" na lista do Windows, como a tela virtual de um
+            // programa de acesso remoto, faz a ilha dela cair na tela de verdade): a de sobra mostrava cards
+            // cortados e segurava cliques. Se continuam juntas por uns segundos, fecha a de sobra
+            if volta % 40 == 20 {
+                let mut por_tela: HashMap<(i32, i32), Vec<String>> = HashMap::new();
+                for (r, w) in &janelas {
+                    if r == "ilha" || r.starts_with("ilha-") {
+                        if let Some(m) = w.current_monitor().ok().flatten() {
+                            por_tela.entry((m.position().x, m.position().y)).or_default().push(r.clone());
+                        }
+                    }
+                }
+                let mut sobrando: Vec<String> = Vec::new();
+                for mut rs in por_tela.into_values() {
+                    if rs.len() > 1 {
+                        rs.sort_by_key(|r| (r != "ilha", r.len(), r.clone()));
+                        sobrando.extend(rs.into_iter().skip(1));
+                    }
+                }
+                juntas.retain(|r, _| sobrando.contains(r));
+                for r in sobrando {
+                    let n = juntas.entry(r.clone()).or_insert(0);
+                    *n += 1;
+                    if *n >= 3 {
+                        if let Some((_, w)) = janelas.iter().find(|(x, _)| *x == r) {
+                            let _ = w.destroy();
+                        }
+                        juntas.remove(&r);
+                    }
                 }
             }
             // o Windows às vezes põe a barra de menus por cima do notch: devolve o notch para cima dela

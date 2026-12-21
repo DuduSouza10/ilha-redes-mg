@@ -230,18 +230,20 @@ button.cd:hover::after{opacity:1}button.cd:hover{border-color:color-mix(in srgb,
 /* música no notch */
 .nm-mus{display:flex;align-items:center;gap:10px;height:100%;padding:0 12px 0 9px}
 .nm-mus .capa{border-radius:7px}
-/* letra no notch fechado: a linha cantada embaixo do título, uma por vez */
-#isl{--ll:24px}
-#isl.unida{--ll:28px}
-.nm-letra{display:none;position:absolute;left:0;right:0;bottom:0;height:var(--ll);overflow:hidden;pointer-events:none}
-#isl.com-letra[data-s=idle] .nm-letra{display:block}
-#isl.com-letra[data-s=idle] .nm-mus{height:calc(100% - var(--ll))}
-.nm-letra span{position:absolute;inset:0 14px 5px;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--fg);animation:linhaEntra .35s ease-out both}
-#isl.unida .nm-letra span{font-size:15px;inset:0 16px 6px}
-.nm-letra span.sai{animation:linhaSai .2s ease-in both}
-.nm-letra span{display:block;text-align:center;line-height:calc(var(--ll) - 5px)}
-@keyframes linhaEntra{from{opacity:0;transform:translateY(60%)}to{opacity:1;transform:none}}
-@keyframes linhaSai{from{opacity:1;transform:none}to{opacity:0;transform:translateY(-60%)}}
+/* letra no notch fechado: no lugar do nome da música, uma linha por vez; nos trechos só de som, o visualizer */
+.nm-ly{display:none;flex:1;min-width:0;align-self:stretch;position:relative;overflow:hidden}
+.nm-mus.ly-on .tt,.nm-mus.ly-som .tt{display:none}
+.nm-mus.ly-on .nm-ly,.nm-mus.ly-som .nm-ly{display:block}
+.nm-mus.ly-som .nm-viz{visibility:hidden}
+.nm-som{position:absolute;inset:0;display:none;align-items:center;justify-content:center}
+.nm-mus.ly-som .nm-som{display:flex}
+.nm-som .viz.larga{height:16px;gap:3px}.nm-som .viz.larga i{width:3px}
+.nm-linha{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:0 4px}
+.nm-linha{display:block;line-height:var(--lh,42px);text-align:center;font-size:13px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--fg);animation:linhaEntra .32s ease-out both}
+#isl.unida .nm-linha{--lh:41px;font-size:15px}
+.nm-linha.sai{animation:linhaSai .2s ease-in both}
+@keyframes linhaEntra{from{opacity:0;transform:translateY(55%)}to{opacity:1;transform:none}}
+@keyframes linhaSai{from{opacity:1;transform:none}to{opacity:0;transform:translateY(-55%)}}
 .nm-mus .tt{flex:1;min-width:0;line-height:1.15;overflow:hidden;white-space:nowrap}
 .nm-mus .tt b{font-size:12.5px}.nm-mus .tt span{color:var(--mu);font-size:12px}
 .nm-mus .tt{text-overflow:ellipsis}
