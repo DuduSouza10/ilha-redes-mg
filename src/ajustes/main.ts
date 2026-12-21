@@ -11,6 +11,8 @@ import type { Perfil } from "../redes/site/types";
 import type { Chave } from "../redes/indicadores";
 import { lerCfg, gravarCfg, PADRAO, ACC, ATALHOS, NOMES, LOOKS, SITE, OLHOS, BOLINHAS, BOLPOS, SATS, SAT_INDS, lerExtStatus, gravarFixosDock, gravarIconesDock, gravarOcultosLp, type DockApp, type Cfg } from "../comum/config";
 
+import { modoConta, temGuardadasDoPc, usarDaConta, usarDestePc } from "../comum/conta";
+
 /* Janela de configurações: cada mudança é salva na hora e avisada à ilha, que se ajusta sozinha. */
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector(s) as T;
@@ -125,7 +127,7 @@ function dock() {
   ${sw("menuReserva", "Janelas começam abaixo da barra", "Ligado, as janelas maximizadas ficam abaixo da barra de menus. Desligado, a barra fica por cima delas")}
   <p class="nota">Apps com os menus clássicos do Windows (Arquivo, Editar…) mostram os menus de verdade deles na barra. Nos outros, a barra mostra menus padrão que mandam os atalhos de teclado para o app (Ctrl+Z, Ctrl+C, F11…).</p>
   <p class="nota">No dock: botão direito num ícone para manter no dock, remover, trocar o ícone ou fechar. Arraste os fixos para mudar a ordem. Botão direito no dock: Menu Iniciar, Wi-Fi e som, notificações. No Launchpad, botão direito num app para mantê-lo no dock ou tirá-lo da grade; segurando o clique, os ícones tremem e mostram o × para tirar.</p>
-  <p class="nota">Os apps fixos do dock ficam salvos neste PC. Os ícones trocados, os apps tirados do Launchpad e estes ajustes do dock ficam salvos na sua conta do Redes e valem em qualquer PC em que você entrar.</p>`;
+  <p class="nota">Os apps fixos do dock ficam salvos neste PC. O resto fica na sua conta do Redes e vale nos seus outros PCs, a não ser que você escolha “Só deste PC” em Conta.</p>`;
 }
 function widgets() {
   const ind = CHS.map((k) => { const ok = pode(perfil, k); return `<button class="tag ${ok && cfg.ativos.includes(k) ? "on" : ""}" data-ind="${k}" ${ok ? "" : "disabled title=\"Seu cargo não tem acesso\""}>${NOMES[k]}</button>`; }).join("");
@@ -148,15 +150,22 @@ function player() {
   <div class="${off}">${sl("vizSens", "Sensibilidade do visualizer", "Aumente se as barras ficarem baixas com o volume baixo", 0.5, 3, 0.1, FMTS.vizSens)}</div>
   ${lin("Capa girando na bolinha", "Quando a ilha está minimizada e tem música tocando", `<button class="sw" role="switch" aria-checked="${cfg.capaGira}" data-sw="capaGira" aria-label="Capa girando"></button>`, off)}`;
 }
+let prefsErro = "", prefsOcupado = false;
 function conta() {
+  const modo = modoConta();
   return `<div class="grupo">Redes MG</div>
   <div class="lin"><div class="tx"><b>${esc(perfil?.nome ?? "Sem conta")}</b><small>@${esc(perfil?.usuario ?? "")} · ${esc((perfil?.cargos?.length ? perfil.cargos : [perfil?.cargo ?? ""]).join(", "))}</small></div><button class="bt" data-acao="site">Abrir o site</button></div>
+  <div class="grupo">Configurações neste PC</div>
+  ${lin("Quais usar aqui", modo === "pc" ? "Este PC tem as suas próprias configurações. As da sua conta continuam guardadas, e você pode voltar para elas quando quiser" : modo === "conta" ? "Este PC usa as da sua conta: o que você muda aqui vale nos outros PCs, e o que muda neles vale aqui" : "Você ainda não escolheu neste PC", `<span class="seg"><button class="${modo === "conta" ? "on" : ""}" data-acao="prefsconta" ${prefsOcupado ? "disabled" : ""}>Da minha conta</button><button class="${modo === "pc" ? "on" : ""}" data-acao="prefspc" ${prefsOcupado ? "disabled" : ""}>Só deste PC</button></span>`)}
+  ${prefsErro ? `<p class="nota" style="color:#ff8a80">${esc(prefsErro)}</p>` : ""}
+  <p class="nota">${modo === "pc" ? "Ao voltar para as da conta, as deste PC ficam guardadas para você poder trocar de novo." : modo === "conta" ? (temGuardadasDoPc() ? "Você tem configurações só deste PC guardadas: escolhendo “Só deste PC”, elas voltam." : "Escolhendo “Só deste PC”, ele começa com as configurações de agora e para de acompanhar a conta.") : ""} Vale para aparência, widgets, player, dock, barra de menus, ícones trocados e Launchpad. A tela onde cada coisa aparece e os apps fixos do dock são sempre de cada PC.</p>
+  <div class="grupo">Sessão</div>
   ${lin("Sair da conta", "A ilha some até você entrar de novo", `<button class="bt perigo" data-acao="sair">Sair</button>`)}`;
 }
 function sobre() {
   return `<div class="sobre"><span class="pill"><i></i></span><div><b style="font-size:16px">JetPeeky</b><br><small style="color:var(--mu)">Versão ${esc(versao)} · Developed by: Eduardo Rodrigues</small></div></div>
   ${lin("Atualizações", "Procura versões novas ao abrir e a cada 30 minutos, em segundo plano", `<button class="bt acc" data-acao="atualizar">Verificar agora</button>`)}
-  ${lin("Restaurar configurações", "Volta aparência, widgets e player ao padrão", `<button class="bt" data-acao="padrao">Restaurar</button>`)}
+  ${lin("Restaurar configurações", modoConta() === "conta" ? "Volta aparência, widgets e player ao padrão, neste e nos outros PCs que usam as da sua conta" : "Volta aparência, widgets e player ao padrão neste PC", `<button class="bt" data-acao="padrao">Restaurar</button>`)}
   ${extensao()}`;
 }
 /* extensão do Chrome (Coletor JMS): o JetPeeky baixa a versão nova do site e copia por cima da pasta */
@@ -203,6 +212,15 @@ document.addEventListener("click", async (e) => {
   if (d.ind) { const k = d.ind as Chave; cfg.ativos = cfg.ativos.includes(k) ? cfg.ativos.filter((x) => x !== k) : [...cfg.ativos, k]; await salvar(true); render(); return; }
   if (d.par) { const k = d.par; cfg.parada = cfg.parada.includes(k) ? cfg.parada.filter((x) => x !== k) : [...cfg.parada, k]; await salvar(); render(); return; }
   if (d.auto != null) { try { auto ? await disable() : await enable(); auto = await isEnabled(); } catch { /* sem permissão */ } render(); return; }
+  if (d.acao === "prefsconta" || d.acao === "prefspc") {
+    const daConta = d.acao === "prefsconta";
+    if (prefsOcupado || modoConta() === (daConta ? "conta" : "pc")) return;
+    prefsOcupado = true; prefsErro = ""; render();
+    prefsErro = (await (daConta ? usarDaConta() : usarDestePc()).catch(() => "Não deu certo agora. Tente de novo.")) ?? "";
+    prefsOcupado = false; cfg = lerCfg();
+    document.documentElement.style.setProperty("--acc", cfg.acc);
+    render(); return;
+  }
   if (d.acao === "site") openUrl(SITE).catch(() => { el.textContent = "Não abriu"; });
   if (d.acao === "dockfixos") { const l = await invoke<DockApp[]>("dock_fixados").catch(() => [] as DockApp[]); gravarFixosDock(l); await emit("dock-fixos").catch(() => {}); el.textContent = "Pronto"; setTimeout(() => (el.textContent = "Refazer"), 2000); }
   if (d.acao === "lpocultos") { gravarOcultosLp([]); await emit("lp-ocultos").catch(() => {}); el.textContent = "Pronto"; setTimeout(() => (el.textContent = "Mostrar todos"), 2000); }
@@ -247,6 +265,8 @@ document.addEventListener("input", (e) => {
   if (t.id === "apelido") { cfg.apelido = t.value.trim().slice(0, 24); salvar(); $("#eu").innerHTML = perfil ? `<span>${esc((cfg.apelido || perfil.nome)[0]?.toUpperCase() ?? "R")}</span><div style="min-width:0"><b>${esc(cfg.apelido || perfil.nome.split(" ")[0])}</b><small>${esc(perfil.cargos?.[0] ?? perfil.cargo ?? "")}</small></div>` : ""; }
 });
 $("#fecha").addEventListener("click", () => getCurrentWindow().close());
+// chegaram configurações da conta (ou trocou entre as da conta e as deste PC): esta janela não pode salvar as velhas por cima
+listen("conta-mudou", () => { cfg = lerCfg(); document.documentElement.style.setProperty("--acc", cfg.acc); if (!(document.activeElement instanceof HTMLInputElement)) render(); }).catch(() => {});
 // a ilha terminou de conferir a extensão: mostra a situação nova
 listen("ext-status", () => { cfg = lerCfg(); if (sec === "sobre") render(); }).catch(() => {});
 addEventListener("keydown", (e) => { if (e.key === "Escape") getCurrentWindow().close(); });

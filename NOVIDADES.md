@@ -1,1 +1,5 @@
-Dock: encostar o mouse na borda da tela agora traz o dock sempre. Antes, a conferência do mouse esperava o app ficar livre e, com ele ocupado, o dock não subia. Agora o aviso da borda chega na hora, e o dock vem para cima de qualquer janela que esteja na frente.
+Mais de um PC: ao entrar num PC novo, o JetPeeky pergunta se você quer usar as suas configurações do outro ou começar do zero. Dá para trocar quando quiser em Ajustes, Conta: as da conta e as deste PC ficam guardadas.
+
+As configurações da conta agora incluem aparência, widgets e player, além do dock.
+
+Corrigido: um card aberto no notch podia ficar vazio.

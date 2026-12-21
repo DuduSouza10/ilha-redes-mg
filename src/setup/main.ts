@@ -6,6 +6,8 @@ import type { Perfil } from "../redes/site/types";
 import type { Chave } from "../redes/indicadores";
 import { lerCfg, gravarCfg, ACC, ATALHOS, NOMES, CORES, LOOKS, type Cfg } from "../comum/config";
 
+import { precisaEscolher, usarDaConta, usarDestePc, mudouAquiJa, assinatura } from "../comum/conta";
+
 const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector(s) as T;
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const tela = $("#tela");
@@ -19,6 +21,8 @@ const DESC: Record<Chave, string> = {
 };
 
 let passo = 0, perfil: Perfil | null = null, erro = "", ocupado = false, auto = true;
+/** a conta já tem configurações de outro PC e este ainda não escolheu */
+let escolher = false, assinAntes = "";
 const cfg: Cfg = lerCfg();
 
 function marcar() {
@@ -30,7 +34,7 @@ function marcar() {
 function render() {
   marcar();
   document.documentElement.style.setProperty("--acc", cfg.acc);
-  tela.innerHTML = `<div class="pg">${[boas, login, voce, indicadores, aparencia, pronto][passo]()}</div>`;
+  tela.innerHTML = `<div class="pg">${(passo === 2 && escolher ? outroPc : [boas, login, voce, indicadores, aparencia, pronto][passo])()}</div>`;
   tela.scrollTop = 0;
   const f = tela.querySelector<HTMLInputElement>("input"); f?.focus();
 }
@@ -51,6 +55,16 @@ const login = () => `
   <p class="dica">A sessão fica guardada no Gerenciador de Credenciais do Windows. Ainda não tem conta? Cadastre-se no site do Redes e peça a aprovação do Dev.</p>
   <div class="acoes"><button class="bt2" type="button" data-ir="0">Voltar</button><button class="btn" id="be" ${ocupado ? "disabled" : ""}>${ocupado ? '<span class="spin"></span>Entrando…' : "Entrar"}</button></div>
  </form>`;
+
+const outroPc = () => `
+ <h1>Você já usa o JetPeeky em outro PC</h1>
+ <p class="lead">Quer trazer as suas configurações para este? São a aparência, os widgets, o dock, a barra de menus e os ícones que você trocou.</p>
+ ${erro ? `<div class="erro">${esc(erro)}</div>` : ""}
+ <div class="lista">
+  <button class="it" data-prefs="conta" ${ocupado ? "disabled" : ""}><span><b>Usar as minhas configurações</b><small>Fica igual ao outro PC, e o que você mudar em um vale nos dois</small></span></button>
+  <button class="it" data-prefs="pc" ${ocupado ? "disabled" : ""}><span><b>Começar do zero neste PC</b><small>Este PC fica com as configurações dele. As do outro continuam guardadas na sua conta</small></span></button>
+ </div>
+ <p class="dica">Dá para trocar quando quiser em Ajustes, Conta.</p>`;
 
 const primeiro = () => perfil?.nome?.split(" ")[0] ?? "";
 const voce = () => `
@@ -93,16 +107,26 @@ const pronto = () => `
  <div class="acoes"><button class="bt2" data-ir="4">Voltar</button><button class="btn" data-fim>Abrir a ilha</button></div>`;
 
 tela.addEventListener("click", async (e) => {
-  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-ir],[data-k],[data-cfg],[data-auto],[data-fim],[data-sair]");
+  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-ir],[data-k],[data-cfg],[data-auto],[data-fim],[data-sair],[data-prefs]");
   if (!el) return;
   const d = el.dataset;
   if (d.ir != null) { if (passo === 2 && !cfg.apelido) cfg.apelido = primeiro(); passo = +d.ir; erro = ""; render(); }
   if (d.k) { const k = d.k as Chave; cfg.ativos = cfg.ativos.includes(k) ? cfg.ativos.filter((x) => x !== k) : [...cfg.ativos, k]; render(); }
   if (d.cfg) { const [k, ...v] = d.cfg.split(":"); (cfg as any)[k] = v.join(":"); render(); }
   if (d.auto != null) { auto = !auto; render(); }
-  if (d.sair != null) { await sair(); perfil = null; passo = 1; render(); }
+  if (d.prefs && !ocupado) {
+    ocupado = true; erro = ""; render();
+    const daConta = d.prefs === "conta";
+    erro = (await (daConta ? usarDaConta() : usarDestePc()).catch(() => "Não deu certo agora. Tente de novo.")) ?? "";
+    ocupado = false;
+    if (!erro) { escolher = false; Object.assign(cfg, lerCfg()); assinAntes = daConta ? assinatura() : ""; passo = daConta ? 5 : 2; }
+    render();
+  }
+  if (d.sair != null) { await sair(); perfil = null; passo = 1; escolher = false; render(); }
   if (d.fim != null) {
     cfg.configurado = true; gravarCfg(cfg);
+    // trouxe as da conta e ainda mudou algo antes de terminar: guarda a mudança
+    if (assinAntes && assinatura() !== assinAntes) await mudouAquiJa().catch(() => {});
     try { auto ? await enable() : await disable(); } catch { /* segue sem iniciar com o Windows */ }
     await emitTo("ilha", "configurado");
     await getCurrentWindow().close();
@@ -121,7 +145,7 @@ tela.addEventListener("submit", async (e) => {
   ocupado = true; erro = ""; render(); $<HTMLInputElement>("#u").value = u;
   const r = await entrar(u, s);
   ocupado = false;
-  if (r.ok) { perfil = r.perfil; passo = 2; } else erro = r.erro;
+  if (r.ok) { perfil = r.perfil; passo = 2; escolher = await precisaEscolher(r.perfil.usuario).catch(() => false); } else erro = r.erro;
   render();
   if (!r.ok) $<HTMLInputElement>("#u").value = u;
 });
@@ -129,6 +153,6 @@ tela.addEventListener("submit", async (e) => {
 (async () => {
   try { auto = cfg.configurado ? await isEnabled() : true; } catch { auto = true; }
   const p = await eu();
-  if (p && p !== "offline") { perfil = p; passo = 2; }
+  if (p && p !== "offline") { perfil = p; passo = 2; escolher = await precisaEscolher(p.usuario).catch(() => false); }
   render();
 })();

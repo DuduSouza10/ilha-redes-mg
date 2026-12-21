@@ -14,7 +14,7 @@ import { relaunch } from "@tauri-apps/plugin-process";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { enable, disable, isEnabled } from "@tauri-apps/plugin-autostart";
 import { eu, sair, pode, perfilGuardado, aoVivo } from "../redes/cliente";
-import { mudouAqui, trazerDaConta, assinatura } from "../comum/conta";
+import { mudouAqui, trazerDaConta, assinatura, modoConta, usarDaConta, usarDestePc } from "../comum/conta";
 import { lerFoto, total, grupos, porBase, desc, CHAVES, type Chave, type Foto, type Ind } from "../redes/indicadores";
 import { situacaoDe, type Rastreio } from "../redes/site/rastreio";
 import type { Perfil } from "../redes/site/types";
@@ -324,7 +324,7 @@ function dims(s: string): [number, number, number] {
     idle: temMusica() && mid!.tocando ? [370, 42, 21] : [isl.classList.contains("dorme") ? 200 : 226, 38, 19], bolha: cfg.bolinha === "ponto" ? [38, 38, 19] : cfg.bolinha === "maomao" ? [64, 56, 14] : [54, 54, 27],
     listen: [470, 50 + sugAlt, 25], think: [280, 50, 25], reply: [490, rpAlt, 25], lst: [500, lstH, 32],
     ind: [480, 304, 32], sum: [Math.max(320, inds().length * 118 + 32), 178, 32], fx: [490, 240, 32],
-    pkg: [480, 252, 32], mini: [340, temMusica() ? 214 : 116, 26], alert: [470, 100, 30], notif: [480, notifAlt, 30], upd: [470, 114, 30], music: [470, 192 + (temLetraSync() ? 26 : 0), 34],
+    pkg: [480, 252, 32], mini: [340, temMusica() ? 214 : 116, 26], alert: [470, 100, 30], notif: [480, notifAlt, 30], upd: [470, 114, 30], prefs: [470, 134, 30], music: [470, 192 + (temLetraSync() ? 26 : 0), 34],
     panel: [Math.min(1280, Math.max(1040, Math.round(sw * 0.82))), Math.min(780, Math.max(560, Math.round(sh * 0.8))), 26], home: [660, 322, 30],
   };
   const v = [...(m[s] ?? m.idle)] as [number, number, number];
@@ -385,7 +385,8 @@ function go(s: string, view?: string) {
   if (s === "home") homeCard();
   if (s === "idle") idle(true);
   if (s === "bolha") bolha();
-  const v = view || s;
+  // redesenhar com um card aberto (aviso, versão nova, música…): continua nele; antes o card ficava vazio
+  const v = view || (isl.querySelector(`.casca>.v[data-v="${s}"]`) ? s : "d" + slot);
   document.querySelectorAll<HTMLElement>("#isl .casca>.v").forEach((e) => e.classList.toggle("on", e.dataset.v === v));
   countUp(isl.querySelector(".v.on"));
   if (s === "listen") setTimeout(() => { win.setFocus(); $<HTMLInputElement>("#q").focus(); }, 60);
@@ -1174,6 +1175,25 @@ function updCard() {
   // fica aberto até a pessoa escolher "Atualizar" ou "Depois"
 }
 
+/* outro PC desta conta já tem configurações: pergunta uma vez por abertura, até a pessoa escolher */
+let prefsPerguntou = false;
+async function perguntarPrefs() {
+  if (prefsPerguntou) return;
+  prefsPerguntou = true;
+  while (S !== repouso()) await wait(1500); // não passa por cima do que estiver aberto
+  if (modoConta()) return;
+  dyn("prefs", `<div style="padding:14px 15px">
+  <div class="row st" style="gap:12px"><span class="ico" style="background:var(--acc);color:#111;width:38px;height:38px;border-radius:12px">${IC.sliders}</span><div style="flex:1;line-height:1.3"><b>Suas configurações de outro PC</b><br><small class="mu" id="prmsg">Quer usar aqui também? Dá para trocar depois em Ajustes, Conta.</small></div></div>
+  <div class="row st" style="--d:1;gap:8px;margin-top:12px;justify-content:flex-end"><button class="bt2" data-act="prefs-pc">Manter as deste PC</button><button class="btn" data-act="prefs-conta">Usar as da conta</button></div>
+ </div>`);
+}
+async function escolherPrefs(daConta: boolean) {
+  const erro = daConta ? await usarDaConta() : await usarDestePc();
+  if (erro) { const m = document.querySelector("#prmsg"); if (m) m.textContent = erro; return; }
+  assinConta = assinatura();
+  say(daConta ? "Pronto, usando as configurações da sua conta." : "Certo, este PC fica com as configurações dele.");
+}
+
 /* ---------- sugestões enquanto digita ---------- */
 let rec: string[] = (() => { try { return JSON.parse(localStorage.getItem("ilha-recentes") || "[]"); } catch { return []; } })();
 function recentes(t: string) { rec = [t, ...rec.filter((x) => norm(x) !== norm(t))].slice(0, 12); try { localStorage.setItem("ilha-recentes", JSON.stringify(rec)); } catch {} }
@@ -1871,6 +1891,7 @@ async function acao(a: string, el: HTMLElement) {
   if (a === "versao") verificarVersao(true);
   if (a === "mostrar-upd") updCard();
   if (a === "instalar") instalar();
+  if (a === "prefs-conta" || a === "prefs-pc") escolherPrefs(a === "prefs-conta");
   if (a === "setup") invoke("abrir_ajustes", { secao: tab === "look" ? "aparencia" : "geral" });
   if (a === "sair") { await sair(); perfil = null; foto = null; baloes(); await invoke("ilha_extras_fechar", { manter: [] }).catch(() => {}); await win.hide(); invoke("abrir_setup"); }
 }
@@ -2180,14 +2201,15 @@ async function sincronizarDock() {
 }
 
 /* ---------- preferências na conta (valem em qualquer PC) ----------
-   Ícones trocados, apps tirados do Launchpad e ajustes do dock vão para a conta do Redes quando mudam aqui;
-   ao abrir (e a cada 5 minutos) vem da conta o que outro PC tiver mudado por último. */
+   As configurações vão para a conta do Redes quando mudam aqui; ao abrir (e a cada 5 minutos) vem da conta o que
+   outro PC tiver mudado por último. Um PC pode ficar de fora e ter as suas próprias (Ajustes, Conta). */
 let assinConta = "";
 async function lacoConta() {
   for (;;) {
     if (perfil && !secundaria) {
-      await trazerDaConta().catch(() => false);
+      const r = await trazerDaConta(perfil.usuario).catch(() => "igual" as const);
       assinConta = assinatura();
+      if (r === "perguntar") perguntarPrefs();
     }
     await wait(5 * 60000);
   }

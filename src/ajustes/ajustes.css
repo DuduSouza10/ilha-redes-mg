@@ -115,7 +115,7 @@ nav .ic svg{width:12px!important;height:12px!important;stroke-width:2}
 .lin:hover{background:var(--card)}
 .lin::after{content:"";position:absolute;left:14px;right:0;bottom:0;height:.5px;background:var(--ln)}
 .grupo+.lin,.conteudo>.lin:first-child,.sobre+.lin,.grupo+div>.lin{border-top-left-radius:10px;border-top-right-radius:10px}
-.lin:has(+.grupo),.lin:last-child,.lin:has(+div:not(.lin)),div:has(+.grupo)>.lin{border-bottom-left-radius:10px;border-bottom-right-radius:10px}
+.lin:has(+.grupo),.lin:has(+.nota),.lin:last-child,.lin:has(+div:not(.lin)),div:has(+.grupo)>.lin{border-bottom-left-radius:10px;border-bottom-right-radius:10px}
 .lin:has(+.grupo)::after,.lin:last-child::after{display:none}
 .conteudo>div:not(.lin):not(.grupo):not(.sobre)>.lin{margin:0}
 .lin .tx b{font-weight:500;font-size:13px}
