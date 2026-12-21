@@ -19,6 +19,8 @@ pub fn nivel() -> f32 {
 pub struct Midia {
     pub titulo: String,
     pub artista: String,
+    /// álbum (ajuda a achar a letra certa)
+    pub album: String,
     pub app: String,
     pub tocando: bool,
     /// segundos
@@ -108,6 +110,7 @@ mod win {
         Ok(Midia {
             titulo: p.Title()?.to_string(),
             artista: p.Artist()?.to_string(),
+            album: p.AlbumTitle().map(|a| a.to_string()).unwrap_or_default(),
             app: s.SourceAppUserModelId()?.to_string(),
             tocando,
             pos: if dur > 0.0 { pos.min(dur) } else { pos },
@@ -200,6 +203,13 @@ mod win {
         com();
         let g = gerente().map_err(|e| e.to_string())?;
         let s = g.GetCurrentSession().map_err(|_| "Nada tocando agora.".to_string())?;
+        // "ir:83.5": pula para esse ponto da música (em segundos)
+        if let Some(seg) = acao.strip_prefix("ir:") {
+            let seg: f64 = seg.parse().map_err(|_| "Ponto inválido.".to_string())?;
+            let ok = s.TryChangePlaybackPositionAsync((seg.max(0.0) * 1e7) as i64).and_then(|o| o.join()).map_err(|e| e.to_string())?;
+            super::FORCAR.store(true, std::sync::atomic::Ordering::Relaxed);
+            return if ok { Ok(()) } else { Err("Esse player não deixa mudar o ponto da música.".into()) };
+        }
         let r = match acao {
             "proxima" => s.TrySkipNextAsync().and_then(|o| o.join()),
             "anterior" => s.TrySkipPreviousAsync().and_then(|o| o.join()),

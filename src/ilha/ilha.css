@@ -158,6 +158,32 @@ button.hb:hover{background:var(--sf)}
 .trilha{position:relative;height:5px;border-radius:3px;background:var(--sf2)}
 .trilha.fina{height:3px}
 .trilha b{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:var(--fg);transition:width .5s linear}
+/* a barra da música aceita clique e arraste para avançar e voltar */
+.trilha:has(.mp-bar){cursor:pointer;touch-action:none}
+.trilha:has(.mp-bar)::before{content:"";position:absolute;left:-4px;right:-4px;top:-9px;bottom:-9px}
+.trilha.fina:has(.mp-bar):hover,.trilha.fina.arrastando{height:5px}
+.trilha.arrastando b,.trilha.arrastando .mp-bol{transition:none}
+/* letra sincronizada */
+/* aba Música: o player à esquerda e a letra à direita, ocupando a altura toda */
+.mus2{display:grid;grid-template-columns:minmax(0,330px) minmax(0,1fr);gap:34px;align-items:center}
+.mus2 .player{grid-template-columns:1fr;justify-items:center;text-align:center;gap:12px;padding:0}
+.mus2 .viz.grande{height:22px}
+.mus2 .player .capa{width:150px!important;height:150px!important}
+.mus2 .pl-info{width:100%}
+.mus2 .pl-info h2{font-size:22px!important}
+.mus2 .pl-info>small{justify-content:center}
+.mus2 .letra{margin-top:0;height:440px}
+.letra{margin-top:20px;height:250px;overflow-y:auto;scrollbar-width:none;padding:0 8px;-webkit-mask-image:linear-gradient(transparent,#000 22%,#000 78%,transparent);mask-image:linear-gradient(transparent,#000 22%,#000 78%,transparent)}
+.letra::-webkit-scrollbar{display:none}
+.letra::before,.letra::after{content:"";display:block;height:105px}
+.letra p{margin:0 0 12px;font-size:21px;font-weight:700;line-height:1.3;color:var(--fg);opacity:.26;cursor:pointer;transform-origin:left center;transition:opacity .3s,transform .3s}
+.letra p.passou{opacity:.4}
+.letra p.on{opacity:1;transform:scale(1.03)}
+.letra p:hover{opacity:.7}
+.letra.simples p{font-size:14px;font-weight:500;opacity:.75;cursor:default;margin-bottom:6px}
+.letra .msg{text-align:center;opacity:.55;font-size:13px;margin:0 0 14px}
+.mp-linha{display:block;width:100%;margin-top:10px;padding:0 6px;font:inherit;font-size:13px;font-weight:650;color:var(--fg);background:none;border:0;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;opacity:.92}
+.mp-linha[hidden]{display:none}
 .trilha .mp-bol{position:absolute;top:50%;width:11px;height:11px;border-radius:50%;background:var(--fg);translate:-50% -50%;transition:left .5s linear;box-shadow:0 0 0 3px rgba(0,0,0,.25)}
 .mbt{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;color:var(--fg);transition:background .2s,transform .2s var(--ez)}
 .mbt svg{width:15px;height:15px}.mbt:hover{background:var(--sf)}.mbt:active{transform:scale(.9)}

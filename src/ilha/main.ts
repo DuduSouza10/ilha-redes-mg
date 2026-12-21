@@ -313,7 +313,7 @@ function dims(s: string): [number, number, number] {
     idle: temMusica() && mid!.tocando ? [370, 42, 21] : [isl.classList.contains("dorme") ? 200 : 226, 38, 19], bolha: cfg.bolinha === "ponto" ? [38, 38, 19] : cfg.bolinha === "maomao" ? [64, 56, 14] : [54, 54, 27],
     listen: [470, 50 + sugAlt, 25], think: [280, 50, 25], reply: [490, rpAlt, 25], lst: [500, lstH, 32],
     ind: [480, 304, 32], sum: [Math.max(320, inds().length * 118 + 32), 178, 32], fx: [490, 240, 32],
-    pkg: [480, 252, 32], mini: [340, temMusica() ? 214 : 116, 26], alert: [470, 100, 30], notif: [480, notifAlt, 30], upd: [470, 114, 30], music: [470, 192, 34],
+    pkg: [480, 252, 32], mini: [340, temMusica() ? 214 : 116, 26], alert: [470, 100, 30], notif: [480, notifAlt, 30], upd: [470, 114, 30], music: [470, 192 + (temLetraSync() ? 26 : 0), 34],
     panel: [Math.min(1280, Math.max(1040, Math.round(sw * 0.82))), Math.min(780, Math.max(560, Math.round(sh * 0.8))), 26], home: [660, 322, 30],
   };
   const v = [...(m[s] ?? m.idle)] as [number, number, number];
@@ -476,7 +476,7 @@ function anel(v: number | null, meta: number | null, tam: number, cor: string, e
 }
 
 /* ---------- player (o que está tocando no Windows) ---------- */
-type Midia = { titulo: string; artista: string; app: string; tocando: boolean; pos: number; dur: number; capa: string | null };
+type Midia = { titulo: string; artista: string; album?: string; app: string; tocando: boolean; pos: number; dur: number; capa: string | null };
 let mid: Midia | null = null, capaAtual = "", nivelAlvo = 0, nivel = 0, ultTitulo = "";
 const temMusica = () => !!(cfg.player && mid && mid.titulo);
 function nomeApp(a: string) {
@@ -522,8 +522,9 @@ function musicCard() {
    <button class="mbt grande mp-pp" data-mid="tocar" aria-label="Tocar ou pausar">${m.tocando ? IC.pause : IC.play}</button>
    <button class="mbt" data-mid="proxima" aria-label="Avançar">${IC.next}</button>
   </div>
+  <button class="mp-linha st" style="--d:4" data-go="panel" data-tab="musica" title="Ver a letra"></button>
  </div>`);
-  tickMusica();
+  tickMusica(); tickLetra();
   auto();
 }
 function tickMusica() {
@@ -535,7 +536,140 @@ function tickMusica() {
   document.querySelectorAll(".mp-d").forEach((e) => (e.textContent = mmss(mid!.dur)));
   document.querySelectorAll(".mp-pp").forEach((e) => (e.innerHTML = mid!.tocando ? IC.pause : IC.play));
 }
-setInterval(() => { if (mid?.tocando) { mid.pos += 0.5; tickMusica(); } }, 500);
+setInterval(() => { if (mid?.tocando && !arrasto) { mid.pos += (performance.now() - posEm) / 1000; posEm = performance.now(); tickMusica(); } }, 500);
+/** quando mid.pos foi acertada pela última vez (para saber o ponto exato entre uma leitura e outra) */
+let posEm = performance.now();
+const posAgora = () => (mid ? mid.pos + (mid.tocando && !arrasto ? (performance.now() - posEm) / 1000 : 0) : 0);
+
+/* ---------- avançar e voltar pela barra da música (clicar ou arrastar) ---------- */
+let arrasto: HTMLElement | null = null, pulouEm = 0;
+function moverArrasto(x: number) {
+  if (!arrasto || !mid) return;
+  const r = arrasto.getBoundingClientRect();
+  mid.pos = Math.max(0, Math.min(1, (x - r.left) / r.width)) * mid.dur;
+  posEm = performance.now();
+  tickMusica(); tickLetra();
+}
+async function irPara(seg: number) {
+  if (!mid) return;
+  mid.pos = Math.max(0, Math.min(mid.dur || seg, seg)); posEm = performance.now(); pulouEm = Date.now();
+  tickMusica(); tickLetra();
+  try { await invoke("midia_controle", { acao: `ir:${mid.pos.toFixed(2)}` }); } catch (e) { say(String(e)); }
+}
+isl.addEventListener("pointerdown", (e) => {
+  const t = (e.target as HTMLElement).closest<HTMLElement>(".trilha");
+  if (!t || !t.querySelector(".mp-bar") || !mid || !(mid.dur > 0) || e.button !== 0) return;
+  e.preventDefault(); e.stopPropagation();
+  arrasto = t; t.classList.add("arrastando");
+  try { t.setPointerCapture(e.pointerId); } catch { /* sem captura */ }
+  moverArrasto(e.clientX);
+}, true);
+isl.addEventListener("pointermove", (e) => { if (arrasto) moverArrasto(e.clientX); });
+const soltarArrasto = (e: PointerEvent) => {
+  if (!arrasto) return;
+  moverArrasto(e.clientX);
+  arrasto.classList.remove("arrastando"); arrasto = null;
+  if (mid) irPara(mid.pos);
+};
+isl.addEventListener("pointerup", soltarArrasto);
+isl.addEventListener("pointercancel", soltarArrasto);
+// o clique na barra (ou numa linha da letra) não abre nem fecha nada da ilha
+isl.addEventListener("click", (e) => {
+  const t = e.target as HTMLElement;
+  const linha = t.closest<HTMLElement>(".letra [data-lt]");
+  if (linha) { e.stopPropagation(); irPara(Number(linha.dataset.lt)); return; }
+  if (t.closest(".trilha")?.querySelector(".mp-bar")) e.stopPropagation();
+}, true);
+
+/* ---------- letra sincronizada (do LRCLIB, um banco aberto de letras) ---------- */
+type Letra = { st: "busca" } | { st: "nada" } | { st: "inst" } | { st: "ok"; sync: boolean; linhas: { t: number; s: string }[] };
+const letras = new Map<string, Letra>();
+const chaveLetra = (m: Midia) => `${m.artista}|${m.titulo}`;
+/** tira do título o que atrapalha a busca: "(Official Video)", "feat.", e o "Artista - Música" dos vídeos */
+function limparMusica(titulo: string, artista: string) {
+  let t = titulo, a = artista.replace(/\s*-\s*Topic$/i, "").replace(/VEVO$/i, "").trim();
+  t = t.replace(/\s*[([][^)\]]*(official|oficial|video|vídeo|clipe|clip|lyric|letra|audio|áudio|visuali[sz]er|hd|4k|remaster)[^)\]]*[)\]]/gi, "").trim();
+  const m = t.match(/^(.+?)\s+[-–—]\s+(.+)$/);
+  if (m) {
+    const x = m[1].toLowerCase(), y = a.toLowerCase();
+    if (!a || x.includes(y) || y.includes(x) || /youtube|vevo|records|music|oficial|official/i.test(artista)) { a = m[1].trim(); t = m[2].trim(); }
+  }
+  t = t.replace(/\s*[([](feat|ft)\.?[^)\]]*[)\]]/i, "").replace(/\s+-\s+(remaster\w*|ao vivo|live)\b.*$/i, "").trim();
+  return { t, a };
+}
+function lerLrc(txt: string) {
+  const linhas: { t: number; s: string }[] = [];
+  for (const l of txt.split(/\r?\n/)) {
+    const tempos = [...l.matchAll(/\[(\d+):(\d+(?:[.:]\d+)?)\]/g)];
+    if (!tempos.length) continue;
+    const s = l.replace(/\[[^\]]*\]/g, "").trim();
+    for (const x of tempos) linhas.push({ t: Number(x[1]) * 60 + Number(x[2].replace(":", ".")), s });
+  }
+  return linhas.sort((a, b) => a.t - b.t);
+}
+type Lrc = { syncedLyrics?: string | null; plainLyrics?: string | null; instrumental?: boolean; duration?: number };
+async function buscarLetra(m: Midia) {
+  const chave = chaveLetra(m);
+  if (letras.has(chave)) return;
+  letras.set(chave, { st: "busca" });
+  const { t, a } = limparMusica(m.titulo, m.artista);
+  const api = "https://lrclib.net/api";
+  const pega = async (u: string) => { try { const r = await fetch(u); return r.ok ? await r.json() : null; } catch { return null; } };
+  const melhor = (l: Lrc[] | null) => {
+    if (!Array.isArray(l) || !l.length) return null;
+    const perto = (x: Lrc) => (m.dur > 0 && x.duration ? Math.abs(x.duration - m.dur) : 0);
+    return [...l].sort((x, y) => (+!!y.syncedLyrics - +!!x.syncedLyrics) || perto(x) - perto(y))[0];
+  };
+  let r: Lrc | null = null;
+  if (a) {
+    const q = new URLSearchParams({ track_name: t, artist_name: a });
+    if (m.album) q.set("album_name", m.album);
+    if (m.dur > 0) q.set("duration", String(Math.round(m.dur)));
+    r = await pega(`${api}/get?${q}`);
+    if (!r?.syncedLyrics) r = melhor(await pega(`${api}/search?${new URLSearchParams({ track_name: t, artist_name: a })}`)) ?? r;
+  }
+  if (!r?.syncedLyrics && !r?.plainLyrics) r = melhor(await pega(`${api}/search?${new URLSearchParams({ q: `${a} ${t}`.trim() })}`)) ?? r;
+  let res: Letra = { st: "nada" };
+  if (r?.instrumental) res = { st: "inst" };
+  else if (r?.syncedLyrics) { const linhas = lerLrc(r.syncedLyrics); if (linhas.length) res = { st: "ok", sync: true, linhas }; }
+  else if (r?.plainLyrics) res = { st: "ok", sync: false, linhas: r.plainLyrics.split(/\r?\n/).map((s) => ({ t: -1, s: s.trim() })) };
+  letras.set(chave, res);
+  if (mid && chaveLetra(mid) === chave) {
+    document.querySelectorAll<HTMLElement>(".letra").forEach((el) => { el.innerHTML = corpoLetra(); delete el.dataset.i; el.classList.toggle("simples", res.st === "ok" && !res.sync); });
+    tickLetra();
+    // o card da música ganha a linha da letra embaixo: acerta a altura dele
+    if (S === "music" && res.st === "ok") { go("music", "d" + slot); auto(); }
+  }
+}
+const temLetraSync = () => { const l = letraAtual(); return l?.st === "ok" && l.sync; };
+const letraAtual = (): Letra | null => (mid ? letras.get(chaveLetra(mid)) ?? null : null);
+function corpoLetra() {
+  const l = letraAtual();
+  if (!l || l.st === "busca") return `<div class="msg">Procurando a letra…</div>`;
+  if (l.st === "inst") return `<div class="msg">♪ Instrumental</div>`;
+  if (l.st === "nada") return `<div class="msg">Não achei a letra dessa música.</div>`;
+  if (!l.sync) return `<div class="msg">Letra sem sincronia</div>${l.linhas.map((x) => `<p>${esc(x.s) || "&nbsp;"}</p>`).join("")}`;
+  return l.linhas.map((x) => `<p data-lt="${x.t}">${esc(x.s) || "♪"}</p>`).join("");
+}
+const htmlLetra = () => { const l = letraAtual(); return `<div class="letra ${l?.st === "ok" && !l.sync ? "simples" : ""}">${corpoLetra()}</div>`; };
+/** acende a linha que está sendo cantada e rola a letra até ela */
+function tickLetra() {
+  const l = letraAtual();
+  const linhas = l?.st === "ok" && l.sync ? l.linhas : null;
+  let i = -1;
+  if (linhas) { const p = posAgora() + 0.2; for (let k = 0; k < linhas.length && linhas[k].t <= p; k++) i = k; }
+  document.querySelectorAll<HTMLElement>(".mp-linha").forEach((e) => { const s = i >= 0 ? linhas![i].s : ""; e.textContent = s || "♪"; e.hidden = !linhas; });
+  document.querySelectorAll<HTMLElement>(".letra").forEach((box) => {
+    if (!linhas || box.dataset.i === String(i)) return;
+    const primeira = box.dataset.i == null;
+    box.dataset.i = String(i);
+    const ps = box.querySelectorAll<HTMLElement>("p[data-lt]");
+    ps.forEach((p, k) => { p.classList.toggle("on", k === i); p.classList.toggle("passou", k < i); });
+    const alvo = ps[Math.max(0, i)];
+    if (alvo) box.scrollTo({ top: alvo.offsetTop - box.clientHeight / 2 + alvo.offsetHeight / 2, behavior: primeira ? "auto" : "smooth" });
+  });
+}
+setInterval(() => { if (mid) tickLetra(); }, 150);
 async function controleMusica(acao: string) {
   try { await invoke("midia_controle", { acao }); } catch (e) { say(String(e)); return; }
   if (acao === "tocar" && mid) { mid.tocando = !mid.tocando; tickMusica(); }
@@ -1509,7 +1643,7 @@ function vMusica() {
   if (!cfg.player) return `<h2>Música</h2><div class="vazio">O player está desligado. Ligue na aba Conta.</div>`;
   if (!temMusica()) return `<h2>Música</h2><div class="vazio">Nada tocando agora. Dê play no Spotify, no YouTube ou em qualquer player e ele aparece aqui.</div>`;
   const m = mid!;
-  return `<div class="player">${capaHtml(190, "grande")}<div class="pl-info"><small class="mu row" style="gap:6px">${IC.music.replace("<svg", '<svg width="12" height="12"')}Tocando no ${esc(nomeApp(m.app))}</small><h2 style="font-size:28px;margin:6px 0 2px" class="ell">${esc(m.titulo)}</h2><p class="mu" style="margin:0 0 16px">${esc(m.artista)}</p>${viz(36, "grande")}<div class="trilha" style="margin-top:16px"><b class="mp-bar"></b><i class="mp-bol"></i></div><div class="row sb mu" style="font-size:12px;margin-top:5px"><span class="mp-t">0:00</span><span class="mp-d">${mmss(m.dur)}</span></div><div class="row" style="justify-content:center;gap:22px;margin-top:8px"><button class="mbt" data-mid="anterior" aria-label="Voltar">${IC.prev}</button><button class="mbt grande mp-pp" data-mid="tocar" aria-label="Tocar ou pausar">${m.tocando ? IC.pause : IC.play}</button><button class="mbt" data-mid="proxima" aria-label="Avançar">${IC.next}</button></div><div class="row" style="justify-content:center;margin-top:14px">${botaoApp()}</div></div></div>`;
+  return `<div class="mus2"><div class="player">${capaHtml(190, "grande")}<div class="pl-info"><small class="mu row" style="gap:6px">${IC.music.replace("<svg", '<svg width="12" height="12"')}Tocando no ${esc(nomeApp(m.app))}</small><h2 style="font-size:28px;margin:6px 0 2px" class="ell">${esc(m.titulo)}</h2><p class="mu" style="margin:0 0 16px">${esc(m.artista)}</p>${viz(36, "grande")}<div class="trilha" style="margin-top:16px"><b class="mp-bar"></b><i class="mp-bol"></i></div><div class="row sb mu" style="font-size:12px;margin-top:5px"><span class="mp-t">0:00</span><span class="mp-d">${mmss(m.dur)}</span></div><div class="row" style="justify-content:center;gap:22px;margin-top:8px"><button class="mbt" data-mid="anterior" aria-label="Voltar">${IC.prev}</button><button class="mbt grande mp-pp" data-mid="tocar" aria-label="Tocar ou pausar">${m.tocando ? IC.pause : IC.play}</button><button class="mbt" data-mid="proxima" aria-label="Avançar">${IC.next}</button></div><div class="row" style="justify-content:center;margin-top:14px">${botaoApp()}</div></div></div>${htmlLetra()}</div>`;
 }
 function rowsFor() {
   const I = indP(pi)!;
@@ -2044,7 +2178,12 @@ listen<Midia>("midia", ({ payload }) => {
   if (payload.capa) { capaAtual = payload.capa; corDaCapa(capaAtual); }
   else if (nova) { capaAtual = ""; corDaCapa(""); }
   const tocavaAntes = !!mid?.tocando;
-  mid = { ...payload, capa: null };
+  // arrastando a barra, ou logo depois de pular, a posição velha que ainda chega não puxa a barra de volta
+  const segura = mid && !nova && (arrasto || (Date.now() - pulouEm < 1500 && Math.abs(payload.pos - posAgora()) > 2));
+  const posFica = segura ? posAgora() : payload.pos;
+  mid = { ...payload, capa: null, pos: posFica };
+  posEm = performance.now();
+  if (cfg.player) buscarLetra(mid);
   ultTitulo = payload.titulo;
   isl.classList.toggle("com-musica", cfg.player && payload.tocando);
   sat();

@@ -1,7 +1,7 @@
 {
   "name": "ilha-redes-mg",
   "private": true,
-  "version": "0.12.14",
+  "version": "0.13.0",
   "type": "module",
   "scripts": {
     "dev": "vite",

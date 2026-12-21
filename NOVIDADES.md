@@ -1,3 +1,3 @@
-Com mais de uma tela, a outra tela voltou a aceitar cliques nas janelas. Uma camada invisível do notch podia ficar cobrindo a tela inteira e segurando o clique, como se você continuasse mexendo na primeira tela.
+Música: agora dá para avançar e voltar pela barra de tempo, clicando ou arrastando (no card da música, no início e na aba Música).
 
-Também não aparecem mais dois notches empilhados na mesma tela.
+Letra sincronizada: a aba Música mostra a letra ao lado do player, acendendo a linha que está sendo cantada. Clicar numa linha pula para aquele ponto. O card da música no notch também mostra a linha atual. As letras vêm do LRCLIB, um banco aberto; se a música não estiver lá, aparece um aviso.
