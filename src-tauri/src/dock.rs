@@ -302,6 +302,26 @@ mod w {
         perdeu
     }
 
+    /// esconde janelas do notch "órfãs": do próprio JetPeeky, com o título do notch, mas que o Tauri já não
+    /// conhece (sobraram de duas criações ao mesmo tempo). Elas ficavam paradas por cima do notch certo
+    pub fn esconder_orfas(conhecidas: &[isize]) {
+        let mut hs: Vec<HWND> = Vec::new();
+        unsafe {
+            let _ = EnumWindows(Some(junta), LPARAM(&mut hs as *mut _ as isize));
+        }
+        let eu = unsafe { GetCurrentProcessId() };
+        for h in hs {
+            if conhecidas.contains(&(h.0 as isize)) || pid(h) != eu || !unsafe { IsWindowVisible(h).as_bool() } {
+                continue;
+            }
+            if texto(h) == "JetPeeky" {
+                unsafe {
+                    let _ = ShowWindow(h, SW_HIDE);
+                }
+            }
+        }
+    }
+
     /* ---------- janelas abertas ---------- */
 
     /// a última janela de outro programa que esteve na frente. Clicar no dock, no Launchpad ou na ilha
@@ -1485,7 +1505,7 @@ mod w {
 }
 
 #[cfg(windows)]
-pub use w::{afastar_da_barra, por_cima, abrir_com, frente_cobre, miniatura, pasta, bateria, frente, janela_acao, menu_comando, menu_itens, sistema, teclas, abrir, animacoes, atalho, captura, fechar, fixados_windows, focar, foto_guardada, foto_janela, janelas, minimizar, reservar, sem_anim, tecla_win, tela_cheia, todos_apps};
+pub use w::{esconder_orfas, afastar_da_barra, por_cima, abrir_com, frente_cobre, miniatura, pasta, bateria, frente, janela_acao, menu_comando, menu_itens, sistema, teclas, abrir, animacoes, atalho, captura, fechar, fixados_windows, focar, foto_guardada, foto_janela, janelas, minimizar, reservar, sem_anim, tecla_win, tela_cheia, todos_apps};
 
 #[cfg(windows)]
 pub fn barra(esconder: bool) {
@@ -1530,6 +1550,8 @@ pub fn icone(_id: &str, _tam: i32) -> Option<String> {
 pub fn janelas() -> Vec<Janela> {
     Vec::new()
 }
+#[cfg(not(windows))]
+pub fn esconder_orfas(_c: &[isize]) {}
 #[cfg(not(windows))]
 pub fn afastar_da_barra(_b: &[[i32; 5]]) -> bool {
     false

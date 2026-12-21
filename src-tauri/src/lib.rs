@@ -75,6 +75,10 @@ async fn ilha_extra(app: AppHandle, rotulo: String, x: f64, y: f64, w: f64, h: f
     if !rotulo.starts_with("ilha-") {
         return Err("rótulo inválido".into());
     }
+    // um pedido de cada vez: dois ao mesmo tempo criavam duas janelas com o mesmo nome, e uma delas ficava
+    // perdida na tela (um segundo notch parado, que não estendia)
+    static CRIANDO: Mutex<()> = Mutex::new(());
+    let _vez = CRIANDO.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(j) = app.get_webview_window(&rotulo) {
         let _ = j.set_position(tauri::LogicalPosition::new(x, y));
         let _ = j.set_size(tauri::LogicalSize::new(w, h));
@@ -183,6 +187,8 @@ fn vigiar_mouse(app: AppHandle) {
             // programa de acesso remoto, faz a ilha dela cair na tela de verdade): a de sobra mostrava cards
             // cortados e segurava cliques. Se continuam juntas por uns segundos, fecha a de sobra
             if volta % 40 == 20 {
+                let conhecidas: Vec<isize> = app.webview_windows().values().map(hwnd_de).collect();
+                dock::esconder_orfas(&conhecidas);
                 // compara o retângulo de verdade das janelas (o Windows pode dizer que estão em telas
                 // diferentes e mesmo assim elas estarem uma em cima da outra)
                 let mut ilhas: Vec<(String, [i64; 4])> = janelas

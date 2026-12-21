@@ -257,7 +257,11 @@ const ALT_BARRA = 32;
 let monsChave = "";
 /** põe a janela no monitor escolhido e, no modo "todos", abre uma ilha extra em cada outro monitor */
 let semTela = 0;
-async function cobrirTela() {
+/* uma cobertura de cada vez: na abertura ela era chamada duas vezes juntas e as duas criavam o notch da
+   outra tela, sobrando um notch parado por cima do certo */
+let filaCobrir: Promise<void> = Promise.resolve();
+function cobrirTela(): Promise<void> { const p = filaCobrir.then(cobrirTela0, cobrirTela0); filaCobrir = p.catch(() => {}); return p; }
+async function cobrirTela0() {
   let mon: Monitor | null;
   // a mesma tela pode aparecer duas vezes (tela espelhada ou virtual): uma ilha só por lugar
   const mons = (await availableMonitors().catch(() => [] as Monitor[]))

@@ -1,1 +1,1 @@
-Notch duplicado na segunda tela: agora o JetPeeky compara onde as janelas do notch estão de verdade. Se duas ficam uma em cima da outra, a de sobra some em poucos segundos. Um notch que não acha a própria tela (tela fantasma) também se esconde sozinho.
+Notch duplicado na segunda tela (de novo): achei a causa. Na abertura o JetPeeky criava o notch da outra tela duas vezes ao mesmo tempo, e uma das janelas ficava perdida, parada por cima do notch certo. Agora ele cria um de cada vez, e uma janela perdida que já exista é escondida sozinha.
