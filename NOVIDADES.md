@@ -1,5 +1,5 @@
-Mais de um PC: ao entrar num PC novo, o JetPeeky pergunta se você quer usar as suas configurações do outro ou começar do zero. Dá para trocar quando quiser em Ajustes, Conta: as da conta e as deste PC ficam guardadas.
+SLA igual ao do site: o JetPeeky deixava de fora as unidades sem cadastro (como o CGE) e por isso mostrava um número maior. Agora faz a mesma conta da página SLA Atual, no número de agora, na curva do dia e nos dias anteriores.
 
-As configurações da conta agora incluem aparência, widgets e player, além do dock.
+Sem movimentação igual ao do site: não conta mais os SCs nem os pacotes com destino fora de MG.
 
-Corrigido: um card aberto no notch podia ficar vazio.
+Tempo real mais firme: se a conexão cair ou um aviso do site se perder, o JetPeeky percebe em até 45 segundos e lê tudo de novo.

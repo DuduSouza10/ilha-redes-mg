@@ -74,10 +74,20 @@ function guardarPerfil(p: Perfil | null) { try { if (p) localStorage.setItem("jp
 let canal: ReturnType<typeof supabase.channel> | null = null;
 export function aoVivo(fn: (tabela: string) => void) {
   if (canal) return;
+  let ligou = false;
   canal = supabase
     .channel("dados-mg", { config: { broadcast: { self: true } } })
     .on("broadcast", { event: "mudou" }, ({ payload }) => fn(String((payload as { tabela?: string })?.tabela ?? "")))
-    .subscribe();
+    .subscribe((st) => {
+      // a conexão caiu e voltou (PC suspenso, internet): os avisos desse meio-tempo se perderam, então lê tudo de novo
+      if (st === "SUBSCRIBED") { if (ligou) fn("*"); ligou = true; }
+      if (st === "CLOSED") { canal = null; setTimeout(() => { aoVivo(fn); fn("*"); }, 5000); }
+    });
+}
+/** quando terminou a última leitura do SLA no Redes (uma linha só, bem leve) */
+export async function ultimaLeituraSla(): Promise<string | null> {
+  const { data, error } = await supabase.from("sat_meta").select("concluido_em").eq("id", 1).maybeSingle();
+  return error ? null : ((data as { concluido_em?: string } | null)?.concluido_em ?? null);
 }
 
 export async function sair() {

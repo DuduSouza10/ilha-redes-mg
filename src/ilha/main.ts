@@ -13,7 +13,7 @@ import { check, type Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { enable, disable, isEnabled } from "@tauri-apps/plugin-autostart";
-import { eu, sair, pode, perfilGuardado, aoVivo } from "../redes/cliente";
+import { eu, sair, pode, perfilGuardado, aoVivo, ultimaLeituraSla } from "../redes/cliente";
 import { mudouAqui, trazerDaConta, assinatura, modoConta, usarDaConta, usarDestePc } from "../comum/conta";
 import { lerFoto, total, grupos, porBase, desc, CHAVES, type Chave, type Foto, type Ind } from "../redes/indicadores";
 import { situacaoDe, type Rastreio } from "../redes/site/rastreio";
@@ -2223,14 +2223,28 @@ setInterval(() => {
 /* tabelas que o banco avisa quando terminam de ser atualizadas */
 const TAB_DADOS = new Set(["sat_meta", "sla_config", "sla_coletas", "semmov_coletas", "entregas_coletas", "backlog_coletas", "coleta_coletas", "bases"]);
 const TAB_PERFIL = new Set(["usuarios", "cargos", "usuario_cargos"]);
-let vivoT = 0;
+let vivoT = 0, vivoDesde = 0;
 function aoMudarNoRedes(tabela: string) {
   if (tabela === "jetpeeky") { versaoNovaAvisada(); return; }
   if (TAB_PERFIL.has(tabela)) { eu().then((q) => { if (q && q !== "offline") { perfil = q; atualizar(true); } }).catch(() => {}); return; }
-  if (!TAB_DADOS.has(tabela)) return;
+  if (tabela !== "*" && !TAB_DADOS.has(tabela)) return;
   // avisos seguidos (vários indicadores terminando juntos) viram uma leitura só de tudo
-  clearTimeout(vivoT); vivoT = window.setTimeout(() => atualizar(true), 1200);
+  // (mas avisos sem parar não seguram a leitura: ela sai no máximo 3 s depois do primeiro)
+  if (!vivoDesde) vivoDesde = Date.now();
+  clearTimeout(vivoT);
+  vivoT = window.setTimeout(() => { vivoDesde = 0; atualizar(true); }, Math.max(0, Math.min(1200, 3000 - (Date.now() - vivoDesde))));
 }
+/* garantia do tempo real: a cada 45 s confere só a hora da última leitura do SLA no Redes; se mudou e o aviso
+   não chegou, lê tudo na hora (antes, sem o aviso, só na próxima volta dos 5 minutos) */
+let ultimaVista = "";
+async function conferirLeitura() {
+  if (!perfil || !iniciado) return;
+  const em = await ultimaLeituraSla().catch(() => null);
+  if (!em) return;
+  if (em !== ultimaVista && foto && !foto.dia && foto.inds.sla?.atualizado !== em) atualizar(true);
+  ultimaVista = em;
+}
+setInterval(conferirLeitura, 45000);
 /* o lançamento de uma versão nova avisa pelo canal ao vivo: procura na hora e, se o GitHub ainda não
    estiver entregando o arquivo novo, tenta de novo algumas vezes nos minutos seguintes */
 let avisoVersao = false;

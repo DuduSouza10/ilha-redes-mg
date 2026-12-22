@@ -49,9 +49,9 @@ const und = (b: Base | null | undefined, nome: string) => ({ nome: b?.nome ?? no
 const hm = (iso: string) => new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
 const dm = (dia: string) => `${dia.slice(8, 10)}/${dia.slice(5, 7)}`;
 
-/* SLA: só entram as unidades que têm RM e supervisor cadastrados no Registro de bases
-   (fica de fora o que não é base de entrega, como o centro de triagem CGE, que puxava o geral para baixo) */
-const comRmESup = <L extends { base: Base | null }>(l: L) => !!(l.base && (l.base.rm ?? "").trim() && (l.base.supervisor ?? "").trim());
+/* SLA: a mesma conta do site (página SLA Atual): entram todas as unidades que vêm do JMS, menos as PAs,
+   inclusive as que não estão no Registro de bases (como o CGE). Essas contam no total de Minas Gerais,
+   mas não nos grupos de RM e supervisor. Mudou a regra no site? Muda aqui também. */
 
 async function sla(bases: Base[]): Promise<Ind<SomaAT>> {
   const [atual, cfg] = await Promise.all([
@@ -81,7 +81,7 @@ async function sla(bases: Base[]): Promise<Ind<SomaAT>> {
       aviso = `A última leitura do Redes${quem} veio com só ${atual.linhas.length} base${atual.linhas.length === 1 ? "" : "s"}. Mostrando a última completa, das ${hora}h, com ${rs.length} bases.`;
     }
   }
-  const ls = montarAT(bases, linhasJms).filter(comRmESup);
+  const ls = montarAT(bases, linhasJms);
   // a curva do dia com as mesmas unidades do número de agora
   const curva = await buscarCurvaAT(supabase, ls.map((l) => l.chave)).catch(() => []);
   const pts = curva.map((p) => ({ r: hm(p.em), v: slaAT(p) })).filter((p) => p.v != null) as { r: string; v: number }[];
@@ -101,7 +101,8 @@ async function sla(bases: Base[]): Promise<Ind<SomaAT>> {
   };
 }
 
-/* Sem movimentação conta só pacotes parados há 6 dias ou mais.
+/* "conta" = os pacotes que o site conta (responsável não é SC e destino é MG).
+   Sem movimentação conta só pacotes parados há 6 dias ou mais.
    O resumo do site separa as faixas em 1, 2, 3, 4 a 7, 8 a 14 e 15+, então os 6 dias exatos vêm
    da lista de pacotes (só os de 6 dias para cima, uns poucos milhares). Na soma, a faixa "6 a 7 dias"
    fica no campo d4_7; as de 1 a 3 dias ficam zeradas. */
@@ -112,7 +113,7 @@ async function semmov(bases: Base[]): Promise<Ind<SomaSM>> {
   if (c.error) throw c.error;
   const porBase = new Map<string, ResumoSM>();
   for (let de = 0; de < 200000; de += 1000) {
-    let q = supabase.from("semmov_pacotes").select("base_chave, base, dias").gte("dias", MIN_SM).order("pedido").range(de, de + 999);
+    let q = supabase.from("semmov_pacotes").select("base_chave, base, dias").eq("conta", true).gte("dias", MIN_SM).order("pedido").range(de, de + 999);
     if (c.data?.id != null) q = q.eq("coleta_id", c.data.id);
     const { data, error } = await q;
     if (error) throw error;
@@ -191,7 +192,7 @@ async function slaDia(bases: Base[], dia: string): Promise<Ind<SomaAT>> {
   const [r, cfg] = await Promise.all([buscarDiasAT(supabase, somarDias(dia, -6), dia), supabase.from("sla_config").select("meta").eq("id", 1).maybeSingle()]);
   const doDia = r.linhas.filter((l) => String(l.dia) === dia);
   if (!doDia.length) throw new Error(`O SLA de ${dm(dia)} não está salvo no Redes.`);
-  const ls = montarAT(bases, juntarDiasAT(doDia)).filter(comRmESup);
+  const ls = montarAT(bases, juntarDiasAT(doDia));
   const pd = porDiaAT(r.linhas, new Set(ls.map((l) => l.chave))).map((p) => ({ r: dm(p.dia), v: slaAT(p.s) })).filter((p) => p.v != null) as { r: string; v: number }[];
   return {
     key: "sla", nome: "SLA", f: "pct", meta: cfg.data?.meta != null ? Number(cfg.data.meta) : null, up: true, u: "%",

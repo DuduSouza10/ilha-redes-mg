@@ -26,6 +26,7 @@ export type PacoteSM = {
   pedido: string;
   base: string;
   base_chave: string;
+  base_codigo?: string | null;
   dias: number | null;
   faixa: string | null;
   ultima_operacao: string | null;
@@ -147,14 +148,22 @@ export function aPartir(s: SomaSM, n: number) {
 export type LinhaSM = SomaSM & { base: Base; mais_antigo: string | null };
 export type GrupoSM = SomaSM & { nome: string; bases: LinhaSM[] };
 
+/** SC (centro de triagem: "MG CGE", "SP RBP", "DF BSB"…) não entra no Sem Movimentação: só bases, franquias, PAs e DCs */
+export const ehSCNome = (nome?: string | null) => /^(?!(DC|PA)\s)[A-Z]{2}\s+[A-Z]{3}$/i.test(String(nome ?? "").trim());
+export const ehSC = (tipo: string | null | undefined, nome?: string | null) => tipo === "SC" || ehSCNome(nome);
+/* no banco, a coluna "conta" marca os pacotes que entram (responsável não é SC e destino é MG):
+   a lista, o resumo, os dashboards e o Excel usam a mesma regra. Os dias acima de 6 são acertados
+   pela data da última bipagem (o JMS só manda a faixa: 7, 10, 14 e 30). */
+
 export function montarSM(bases: Base[], resumo: ResumoSM[]) {
   const porChave = new Map<string, Base>();
   for (const b of bases) porChave.set(chaveRede(b.nome), b);
   const linhas = new Map<string, LinhaSM>();
-  for (const b of bases) linhas.set(b.id, { base: b, ...somaVaziaSM(), mais_antigo: null });
+  for (const b of bases) if (!ehSC(b.tipo, b.nome)) linhas.set(b.id, { base: b, ...somaVaziaSM(), mais_antigo: null });
   const fora: (SomaSM & { rede: string })[] = [];
   for (const r of resumo) {
     const b = porChave.get(r.base_chave) ?? porChave.get(chaveRede(r.base));
+    if (b ? ehSC(b.tipo, b.nome) : ehSC(null, r.base)) continue;      // SC fica de fora
     if (!b) { fora.push({ rede: r.base, ...somarSM(somaVaziaSM(), r) }); continue; }
     const l = linhas.get(b.id)!;
     somarSM(l, r);
@@ -197,7 +206,7 @@ export async function buscarTodosPacotes(chaves: string[], minDias: number | Per
   for (let i = 0; i < chaves.length; i += 80) blocosChaves.push(chaves.slice(i, i + 80));
   for (const bloco of blocosChaves) {
     for (let de = 0; ; de += 1000) {
-      let qy = supabase.from("semmov_pacotes").select("*").eq("coleta_id", c.id).in("base_chave", bloco).order("pedido").range(de, de + 999);
+      let qy = supabase.from("semmov_pacotes").select("*").eq("coleta_id", c.id).in("base_chave", bloco).eq("conta", true).order("pedido").range(de, de + 999);
       qy = filtrarDias(qy, minDias);
       const { data, error } = await qy;
       if (error) throw new Error(error.message);
