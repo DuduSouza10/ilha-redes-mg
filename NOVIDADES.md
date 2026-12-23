@@ -1,3 +1,3 @@
-Backlog igual ao do site: agora vem do Status da assinatura do JMS (retidos há 1 a 7 dias) e mostra o número de ontem, não mais a soma de 7 dias. As faixas viraram os dias: 1, 2, 3, 4, 5, 6 e 7.
+Dock: um app podia ficar com a letra no lugar do ícone até reiniciar o JetPeeky. Agora ele tenta de novo sozinho e, se o Windows não entregar, pega o ícone direto do programa ou da janela aberta. Vale também no Launchpad.
 
-O alerta de backlog avisa quando os pacotes retidos há 7 dias sobem.
+Dock: ícone todo branco ganhou fundo escuro, para não sumir no quadro claro.

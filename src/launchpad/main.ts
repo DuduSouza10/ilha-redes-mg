@@ -63,7 +63,7 @@ async function carregarIcones() {
     if (icones.has(a.id) || meusIcones[a.app]) continue;
     icones.set(a.id, null);
     const src = await invoke<string | null>("dock_icone", { id: a.id, tam: 128 }).catch(() => null);
-    icones.set(a.id, src);
+    if (src) icones.set(a.id, src); else icones.delete(a.id); // não veio: tenta de novo na próxima vez que abrir
     if (src) document.querySelectorAll<HTMLElement>(`.app[data-i="${i}"] .ic`).forEach((e) => (e.innerHTML = `<img src="${src}" alt="" draggable="false">`));
   }
 }

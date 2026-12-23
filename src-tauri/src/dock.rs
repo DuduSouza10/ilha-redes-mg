@@ -61,8 +61,8 @@ pub struct ItemMenu {
     pub sub: Vec<ItemMenu>,
 }
 
-fn icones() -> &'static Mutex<HashMap<String, Option<String>>> {
-    static C: OnceLock<Mutex<HashMap<String, Option<String>>>> = OnceLock::new();
+fn icones() -> &'static Mutex<HashMap<String, String>> {
+    static C: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();
     C.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
@@ -612,8 +612,119 @@ mod w {
 
     /* ---------- ícones ---------- */
 
-    pub fn icone(id: &str, tam: i32) -> Option<String> {
-        imagem(id, tam, true)
+    /// ícone do app. O Windows às vezes não entrega na primeira (app se atualizando, PC acabando de ligar):
+    /// tenta de novo, depois lê direto do programa e, por último, usa o ícone da própria janela aberta
+    pub fn icone(id: &str, tam: i32, janela: Option<isize>) -> Option<String> {
+        for t in 0..3 {
+            if t > 0 {
+                std::thread::sleep(std::time::Duration::from_millis(250));
+            }
+            if let Some(v) = imagem(id, tam, true) {
+                return Some(v);
+            }
+        }
+        icone_do_exe(id, tam).or_else(|| icone_da_janela(janela?, tam))
+    }
+
+    fn icone_do_exe(exe: &str, tam: i32) -> Option<String> {
+        use windows::Win32::UI::WindowsAndMessaging::{DestroyIcon, PrivateExtractIconsW, HICON};
+        if !exe.to_lowercase().ends_with(".exe") {
+            return None;
+        }
+        let mut nome = [0u16; 260];
+        let largo: Vec<u16> = exe.encode_utf16().collect();
+        if largo.len() >= nome.len() {
+            return None;
+        }
+        nome[..largo.len()].copy_from_slice(&largo);
+        let mut ics = [HICON::default(); 1];
+        unsafe {
+            let n = PrivateExtractIconsW(&nome, 0, tam, tam, Some(&mut ics), None, 0);
+            if n == 0 || n == u32::MAX || ics[0].is_invalid() {
+                return None;
+            }
+            let v = desenhar_icone(ics[0], tam);
+            let _ = DestroyIcon(ics[0]);
+            v
+        }
+    }
+
+    fn icone_da_janela(h: isize, tam: i32) -> Option<String> {
+        use windows::Win32::UI::WindowsAndMessaging::{GetClassLongPtrW, SendMessageTimeoutW, GCLP_HICON, HICON, SMTO_ABORTIFHUNG, WM_GETICON};
+        let h = hwnd(h);
+        unsafe {
+            let mut r = 0usize;
+            // 1 = ícone grande
+            let _ = SendMessageTimeoutW(h, WM_GETICON, WPARAM(1), LPARAM(0), SMTO_ABORTIFHUNG, 200, Some(&mut r));
+            if r == 0 {
+                r = GetClassLongPtrW(h, GCLP_HICON);
+            }
+            if r == 0 {
+                return None;
+            }
+            desenhar_icone(HICON(r as *mut core::ffi::c_void), tam)
+        }
+    }
+
+    /// desenha um HICON num quadro transparente e devolve em PNG
+    fn desenhar_icone(ic: windows::Win32::UI::WindowsAndMessaging::HICON, tam: i32) -> Option<String> {
+        use windows::Win32::Graphics::Gdi::{CreateDIBSection, GdiFlush, SelectObject};
+        use windows::Win32::UI::WindowsAndMessaging::{DrawIconEx, DI_NORMAL};
+        unsafe {
+            let dc = CreateCompatibleDC(None);
+            let mut bi = BITMAPINFO::default();
+            bi.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
+            bi.bmiHeader.biWidth = tam;
+            bi.bmiHeader.biHeight = -tam;
+            bi.bmiHeader.biPlanes = 1;
+            bi.bmiHeader.biBitCount = 32;
+            bi.bmiHeader.biCompression = BI_RGB.0;
+            let mut bits: *mut core::ffi::c_void = std::ptr::null_mut();
+            let Ok(bmp) = CreateDIBSection(Some(dc), &bi, DIB_RGB_COLORS, &mut bits, None, 0) else {
+                let _ = DeleteDC(dc);
+                return None;
+            };
+            let antes = SelectObject(dc, HGDIOBJ(bmp.0));
+            let ok = DrawIconEx(dc, 0, 0, ic, tam, tam, 0, None, DI_NORMAL).is_ok();
+            let _ = GdiFlush();
+            let mut buf = Vec::new();
+            if ok && !bits.is_null() {
+                buf = std::slice::from_raw_parts(bits as *const u8, (tam * tam * 4) as usize).to_vec();
+            }
+            SelectObject(dc, antes);
+            let _ = DeleteObject(HGDIOBJ(bmp.0));
+            let _ = DeleteDC(dc);
+            bgra_em_png(buf, tam, tam)
+        }
+    }
+
+    /// pixels BGRA do Windows → PNG; imagem vazia não vale (o dock mostraria um quadro em branco)
+    fn bgra_em_png(mut buf: Vec<u8>, wd: i32, ht: i32) -> Option<String> {
+        if buf.is_empty() {
+            return None;
+        }
+        // ícone antigo, sem transparência: o Windows devolve tudo com transparência zero
+        if buf.chunks_exact(4).all(|p| p[3] == 0) {
+            if buf.iter().all(|b| *b == 0) {
+                return None;
+            }
+            for p in buf.chunks_exact_mut(4) {
+                p[3] = if p[0] | p[1] | p[2] == 0 { 0 } else { 255 };
+            }
+        }
+        for px in buf.chunks_exact_mut(4) {
+            px.swap(0, 2);
+        }
+        let mut png_bytes = Vec::new();
+        {
+            let mut enc = png::Encoder::new(&mut png_bytes, wd as u32, ht as u32);
+            enc.set_color(png::ColorType::Rgba);
+            enc.set_depth(png::BitDepth::Eight);
+            let mut wr = enc.write_header().ok()?;
+            wr.write_image_data(&buf).ok()?;
+        }
+        use base64::Engine;
+        Some(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png_bytes)))
     }
 
     /// miniatura do arquivo (foto, vídeo, PDF…) ou o ícone dele, para a pilha de Downloads
@@ -642,22 +753,7 @@ mod w {
             }
             let _ = DeleteDC(dc);
             let _ = DeleteObject(HGDIOBJ(hbm.0));
-            if buf.is_empty() {
-                return None;
-            }
-            for px in buf.chunks_exact_mut(4) {
-                px.swap(0, 2);
-            }
-            let mut png_bytes = Vec::new();
-            {
-                let mut enc = png::Encoder::new(&mut png_bytes, wd as u32, ht as u32);
-                enc.set_color(png::ColorType::Rgba);
-                enc.set_depth(png::BitDepth::Eight);
-                let mut wr = enc.write_header().ok()?;
-                wr.write_image_data(&buf).ok()?;
-            }
-            use base64::Engine;
-            Some(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png_bytes)))
+            bgra_em_png(buf, wd, ht)
         }
     }
 
@@ -1557,16 +1653,17 @@ pub fn barra(esconder: bool) {
 }
 
 #[cfg(windows)]
-pub fn icone(id: &str, tam: i32) -> Option<String> {
+pub fn icone(id: &str, tam: i32, janela: Option<isize>) -> Option<String> {
     let k = format!("{tam}|{id}");
     if let Some(v) = icones().lock().ok().and_then(|m| m.get(&k).cloned()) {
-        return v;
+        return Some(v);
     }
-    let v = w::icone(id, tam);
+    // só guarda quando deu certo: guardar a falha deixava o app com a letra no lugar do ícone até reiniciar
+    let v = w::icone(id, tam, janela)?;
     if let Ok(mut m) = icones().lock() {
         m.insert(k, v.clone());
     }
-    v
+    Some(v)
 }
 
 /* fora do Windows (só para compilar em outros sistemas) */
@@ -1576,7 +1673,7 @@ pub fn barra(esconder: bool) {
     let _ = &VIGIA;
 }
 #[cfg(not(windows))]
-pub fn icone(_id: &str, _tam: i32) -> Option<String> {
+pub fn icone(_id: &str, _tam: i32, _janela: Option<isize>) -> Option<String> {
     let _ = icones();
     None
 }

@@ -787,8 +787,8 @@ async fn dock_janelas() -> Vec<dock::Janela> {
     tauri::async_runtime::spawn_blocking(dock::janelas).await.unwrap_or_default()
 }
 #[tauri::command]
-async fn dock_icone(id: String, tam: Option<i32>) -> Option<String> {
-    tauri::async_runtime::spawn_blocking(move || dock::icone(&id, tam.unwrap_or(128))).await.ok().flatten()
+async fn dock_icone(id: String, tam: Option<i32>, hwnd: Option<isize>) -> Option<String> {
+    tauri::async_runtime::spawn_blocking(move || dock::icone(&id, tam.unwrap_or(128), hwnd)).await.ok().flatten()
 }
 #[tauri::command]
 async fn dock_fixados() -> Vec<dock::App> {

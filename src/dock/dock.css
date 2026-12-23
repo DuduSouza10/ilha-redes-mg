@@ -25,6 +25,7 @@ html, body { background: transparent; height: 100%; overflow: hidden; font-famil
 .ic img { width: 100%; height: 100%; object-fit: contain; pointer-events: none; filter: drop-shadow(0 2px 3px rgba(0,0,0,.28)); }
 /* ícones do Windows: num quadrado arredondado claro, como os do Mac */
 .ic.win { border-radius: 23%; background: linear-gradient(180deg, #fbfbfd, #dcdde3); box-shadow: inset 0 0 0 .5px rgba(0,0,0,.12), 0 2px 4px rgba(0,0,0,.25); }
+.ic.win.noite { background: linear-gradient(180deg, #43434a, #1d1d21); box-shadow: inset 0 0 0 .5px rgba(255,255,255,.14), 0 2px 4px rgba(0,0,0,.25); }
 .ic.win img { width: 74%; height: 74%; filter: none; }
 .ic.win b { font-size: calc(var(--s) * .42 * var(--z)); color: #3a3a40; font-weight: 700; }
 .ic.proprio img { border-radius: 23%; object-fit: cover; }

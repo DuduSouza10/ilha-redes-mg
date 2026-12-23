@@ -33,7 +33,9 @@ let ordemAbertos: string[] = [];
 let telaCheia = false;
 /** a pilha de Downloads está aberta */
 let pilha = false;
-const icones = new Map<string, string | null>();
+const icones = new Map<string, string>();
+/** ícones chegando agora, os que falharam (e quando tentar de novo) e os que são todos brancos */
+const icChegando = new Set<string>(), icFalhas = new Map<string, { n: number; em: number }>(), icBrancos = new Set<string>();
 const pulando = new Map<string, number>();
 
 const EXPLORER = "c:\\windows\\explorer.exe";
@@ -76,12 +78,40 @@ const acha = (k: string) => lista.find((i) => i.k === k);
 
 /* ---------- ícones ---------- */
 async function iconeDe(it: Item): Promise<string | null> {
-  if (!it.id) return null;
-  if (icones.has(it.id)) return icones.get(it.id)!;
-  icones.set(it.id, null);
-  const v = await invoke<string | null>("dock_icone", { id: it.id, tam: 128 }).catch(() => null);
-  icones.set(it.id, v);
-  return v;
+  if (!it.id || icChegando.has(it.id)) return null;
+  icChegando.add(it.id);
+  const v = await invoke<string | null>("dock_icone", { id: it.id, tam: 128, hwnd: it.js[0]?.hwnd ?? null }).catch(() => null);
+  if (v && await todoBranco(v)) icBrancos.add(it.id);
+  icChegando.delete(it.id);
+  if (v) { icones.set(it.id, v); icFalhas.delete(it.id); return v; }
+  // não veio (ex.: o app está se atualizando): tenta de novo daqui a pouco, cada vez mais espaçado
+  const n = (icFalhas.get(it.id)?.n ?? 0) + 1;
+  icFalhas.set(it.id, { n, em: Date.now() + [3, 10, 30, 60, 300][Math.min(n, 5) - 1] * 1000 });
+  return null;
+}
+/** desenho todo branco com fundo transparente: no quadro claro do dock ele sumiria */
+async function todoBranco(src: string): Promise<boolean> {
+  try {
+    const im = new Image(); im.src = src; await im.decode();
+    const c = document.createElement("canvas"); c.width = c.height = 32;
+    const x = c.getContext("2d", { willReadFrequently: true })!; x.drawImage(im, 0, 0, 32, 32);
+    const d = x.getImageData(0, 0, 32, 32).data;
+    let cheios = 0, brancos = 0;
+    for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200) { cheios++; if (Math.min(d[i], d[i + 1], d[i + 2]) > 225) brancos++; }
+    return cheios > 20 && brancos / cheios > 0.97;
+  } catch { return false; }
+}
+/** pede os ícones que ainda não chegaram (roda a cada desenho, então uma falha não fica para sempre) */
+function carregarIcones() {
+  for (const it of lista) {
+    if (it.img || !it.id || icones.has(it.id) || icChegando.has(it.id) || meusIcones[chaveIcone(it)]) continue;
+    const f = icFalhas.get(it.id);
+    if (f && Date.now() < f.em) continue;
+    iconeDe(it).then((src) => {
+      const el = src && $("#barra").querySelector(`[data-k="${CSS.escape(it.k)}"] .ic.win`);
+      if (el) { el.innerHTML = `<img src="${src}" alt="" draggable="false">`; el.classList.toggle("noite", icBrancos.has(it.id)); }
+    });
+  }
 }
 function htmlIcone(it: Item) {
   const proprio = meusIcones[chaveIcone(it)];
@@ -89,7 +119,7 @@ function htmlIcone(it: Item) {
   if (it.k === "jetpeeky") return `<span class="ic jp"><img src="${MAOMAO}" alt="" draggable="false"><img class="jp-olhos" src="${MAOMAO_OLHOS}" alt="" draggable="false"></span>`;
   if (it.img) return `<span class="ic"><img src="${it.img}" alt="" draggable="false"></span>`;
   const src = icones.get(it.id);
-  return `<span class="ic win">${src ? `<img src="${src}" alt="" draggable="false">` : `<b>${esc((it.nome || "?").slice(0, 1).toUpperCase())}</b>`}</span>`;
+  return `<span class="ic win${icBrancos.has(it.id) ? " noite" : ""}">${src ? `<img src="${src}" alt="" draggable="false">` : `<b>${esc((it.nome || "?").slice(0, 1).toUpperCase())}</b>`}</span>`;
 }
 
 /* ---------- desenho ---------- */
@@ -106,10 +136,9 @@ function desenhar(forcar = false) {
     assinatura = sig;
     const item = (it: Item) => `<button class="it ${it.tipo}" data-k="${esc(it.k)}" ${it.tipo === "fixo" ? 'draggable="true"' : ""} aria-label="${esc(it.nome)}">${htmlIcone(it)}<i class="pt"></i></button>`;
     b.innerHTML = esq.map(item).join("") + `<span class="sep" aria-hidden="true"></span>` + dir.map(item).join("");
-    // ícones do Windows chegam depois (um de cada vez, e ficam guardados)
-    for (const it of lista) if (!it.img && it.id && !icones.has(it.id) && !meusIcones[chaveIcone(it)]) iconeDe(it).then((src) => { if (src) { const el = b.querySelector(`[data-k="${CSS.escape(it.k)}"] .ic.win`); if (el) el.innerHTML = `<img src="${src}" alt="" draggable="false">`; } });
     base = null;
   }
+  carregarIcones();
   // estado: aberto, em primeiro plano, pulando
   const agora = Date.now();
   for (const it of lista) {
