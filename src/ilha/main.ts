@@ -77,8 +77,8 @@ const IC: Record<string, string> = {
   play: '<svg viewBox="0 0 16 16" fill="currentColor"><path d="M4.5 2.5v11l9-5.5z"/></svg>',
   pause: '<svg viewBox="0 0 16 16" fill="currentColor"><path d="M4 2.5h3v11H4zM9 2.5h3v11H9z"/></svg>',
 };
-const FXC = ["#7be0a0", "#c8e86a", "#ffd166", "#ffb347", "#ff7f50", "#ff5a4e"];
-const FXMIN: Partial<Record<Chave, number[]>> = { backlog: [0, 6, 8, 11, 16], semmov: [6, 8, 15] };
+const FXC = ["#7be0a0", "#c8e86a", "#ffd166", "#ffb347", "#ff7f50", "#ff5a4e", "#d6293e"];
+const FXMIN: Partial<Record<Chave, number[]>> = { backlog: [0.5, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5], semmov: [6, 8, 15] };
 
 /* ---------- estado ---------- */
 let cfg: Cfg = lerCfg();
@@ -130,7 +130,7 @@ let tab = "inicio", pi: Chave = "sla", pg: "base" | "rm" | "sup" = "base", prm =
 let hist: any[] = [], last: any = null, navBack = false;
 let atualizacao: Update | null = null;
 let modoBolha = localStorage.getItem("ilha-bolha") === "1";
-const log: [string, string][] = [["mx", 'Oi! Pergunte algo como "SLA por RM" ou "backlog acima de 10 dias".']];
+const log: [string, string][] = [["mx", 'Oi! Pergunte algo como "SLA por RM" ou "backlog acima de 5 dias".']];
 type Lembrete = { t: string; em: number; d: boolean; avisado?: boolean };
 let rems: Lembrete[] = [];
 try { rems = JSON.parse(localStorage.getItem("ilha-lembretes") || "[]"); } catch { rems = []; }
@@ -982,6 +982,8 @@ function sumCard() {
 }
 function faixaCard(k: Chave, n: number) {
   const I = ind(k); if (!I || !I.faixas) return semAcesso(k);
+  // o JMS conta o backlog só até 7 dias: um pedido "acima de 10" mostra a divisão inteira
+  const alem = k === "backlog" && n > 6; if (alem) n = 0;
   const tot = I.faixas.de(I.soma(I.linhas.map((l) => l.s)));
   const all = tot.reduce((a, c) => a + c, 0) || 1;
   const mins = FXMIN[k] ?? tot.map((_, i) => i);
@@ -990,7 +992,7 @@ function faixaCard(k: Chave, n: number) {
   const cor = (i: number) => FXC[Math.round((i / Math.max(1, tot.length - 1)) * (FXC.length - 1))];
   const worst = porBase(I).map((b) => ({ n: b.nome, v: I.faixas!.de(b.s).slice(from).reduce((a, c) => a + c, 0) })).sort(desc).slice(0, 3);
   dyn("fx", `<div style="padding:14px 16px">
-  <div class="row sb st"><span class="row"><span class="ico" style="background:${CORES[k]}">${IC[k]}</span><span style="line-height:1.25"><b>${esc(I.nome)}</b><br><small class="mu">${n ? "Acima de " + n + " dias" : "Por faixa"} · ${esc(I.periodo)}</small></span></span><span class="tag">${FMT.int(all)} no total</span></div>
+  <div class="row sb st"><span class="row"><span class="ico" style="background:${CORES[k]}">${IC[k]}</span><span style="line-height:1.25"><b>${esc(I.nome)}</b><br><small class="mu">${n ? "Acima de " + n + " dias" : alem ? "O JMS conta só até 7 dias" : "Por faixa"} · ${esc(I.periodo)}</small></span></span><span class="tag">${FMT.int(all)} no total</span></div>
   <div class="row st" style="--d:1;align-items:end;gap:10px;margin:12px 0 8px"><span class="big" data-cu="${sel}">0</span><span class="mu" style="padding-bottom:4px">${esc(I.u)}${n ? " acima de " + n + " dias" : ""}</span></div>
   <div class="stk st" style="--d:2">${tot.map((v, i) => `<i style="width:${(v / all) * 100}%;background:${cor(i)};opacity:${i >= from ? 1 : 0.3};animation-delay:${0.4 + i * 0.08}s"></i>`).join("")}</div>
   <div class="row st" style="--d:3;gap:10px;flex-wrap:wrap;margin:6px 0 8px">${I.faixas.rotulos.map((l, i) => `<small class="row" style="gap:4px;opacity:${i >= from ? 1 : 0.5}"><i style="width:8px;height:8px;border-radius:2px;background:${cor(i)}"></i>${esc(l)}</small>`).join("")}</div>
@@ -1210,7 +1212,7 @@ function catalogo(): Sug[] {
     add(`Piores RMs ${NO[I.key]}`, "Ranking"); add(`Piores supervisores ${NO[I.key]}`, "Ranking");
     if (I.meta != null) { add(`Bases abaixo da meta ${NO[I.key]}`, "Meta"); add(`RMs abaixo da meta ${NO[I.key]}`, "Meta"); add(`Meta ${DO[I.key]}`, "Meta"); }
     if (I.serie) add(`Evolução ${DO[I.key]}`, "Últimos dias");
-    if (FXMIN[I.key]) add(`${c[0].toUpperCase() + c.slice(1)} acima de 10 dias`, "Faixa");
+    if (FXMIN[I.key]) add(`${c[0].toUpperCase() + c.slice(1)} acima de ${I.key === "backlog" ? 5 : 10} dias`, "Faixa");
   }
   if (entidades().bases.length > 1) add(`Comparar ${entidades().bases.slice(0, 2).join(" e ")}`, "Duas bases");
   if (perfil && pode(perfil, "rastreio")) add("Rastrear pacote", "Pacotes");
@@ -1385,7 +1387,7 @@ function resumoDe(nome: string, filtro: (x: { nome: string; rm: string; sup: str
   const k = (linhas.find((r) => r.X.key === "sla") ?? linhas[0]).X.key;
   listaCard(k, `${tipo} ${nome}`, `${n} unidade${n === 1 ? "" : "s"} · ${GERAL()}`, linhas, tipo === "RM" ? `data-frm="${esc(nome)}"` : "", `${tipo} ${nome}: ${linhas.map((r) => `${r.X.nome} ${fmt(r.X, r.v)}`).join(" · ")}.`);
 }
-const AJUDA = 'Dá pra pedir: "resumo", "SLA por RM", "piores 5 bases no SLA", "bases abaixo da meta", "meta do SLA", "backlog acima de 10 dias", "dados de BHZ 05", "SLA da RM Fulano", "comparar BHZ 05 e BTM 02", "evolução das entregas", "rastrear JMS…", "me lembra de … em 30 min", "pausar a música", "olhos pixel", "bolinha orbe", "tema neon".';
+const AJUDA = 'Dá pra pedir: "resumo", "SLA por RM", "piores 5 bases no SLA", "bases abaixo da meta", "meta do SLA", "backlog acima de 5 dias", "dados de BHZ 05", "SLA da RM Fulano", "comparar BHZ 05 e BTM 02", "evolução das entregas", "rastrear JMS…", "me lembra de … em 30 min", "pausar a música", "olhos pixel", "bolinha orbe", "tema neon".';
 
 async function run(t: string) {
   t = t.trim(); if (!t) return;
@@ -1714,7 +1716,7 @@ function vInicio() {
   const cardRM = s && nivel ? `<div class="cd rs-rk"><div class="rs-ch"><span class="rs-kt" style="color:${CORES.sla}">${IC.sla}${nivel.t}</span><button class="rs-mais" data-tab="ind" data-ind="sla">Ver tudo ›</button></div>
     ${[...nivel.l].sort(desc).slice(0, 6).map((r) => `<button class="rs-li" data-act="visao" data-t="${nivel.tipo}" data-n="${esc(r.nome)}"><span class="ell"><b>${esc(r.nome)}</b></span><span class="mb"><b style="width:${Math.max(3, r.v ?? 0)}%;background:${baixo(s, r.v) ? "var(--red)" : CORES.sla}"></b></span><b style="color:${baixo(s, r.v) ? "#ff6961" : "inherit"}">${fmt(s, r.v)}</b><i>›</i></button>`).join("")}</div>` : "";
   const cardBL = bl && bl.faixas ? (() => { const f = bl.faixas.de(bl.soma(bl.linhas.map((l) => l.s))), t = f.reduce((a, c) => a + c, 0) || 1; const cor = (i: number) => FXC[Math.round((i / Math.max(1, f.length - 1)) * (FXC.length - 1))];
-    return `<div class="cd rs-bl"><div class="rs-ch"><span class="rs-kt" style="color:${CORES.backlog}">${IC.backlog}Backlog por faixa</span><button class="rs-mais" data-tab="ind" data-ind="backlog">Detalhes ›</button></div>
+    return `<div class="cd rs-bl"><div class="rs-ch"><span class="rs-kt" style="color:${CORES.backlog}">${IC.backlog}Backlog por dias retido</span><button class="rs-mais" data-tab="ind" data-ind="backlog">Detalhes ›</button></div>
      <div class="rs-blv"><b>${FMT.int(total(bl))}</b><small class="mu">retidos</small></div>
      <div class="stk" style="height:10px;margin:12px 0 14px">${f.map((v, i) => `<i style="width:${(v / t) * 100}%;background:${cor(i)}"></i>`).join("")}</div>
      <div class="rs-leg">${bl.faixas.rotulos.map((r, i) => `<span><i style="background:${cor(i)}"></i><small class="mu">${esc(r)}</small><b>${FMT.int(f[i])}</b><em>${Math.round((f[i] / t) * 100)}%</em></span>`).join("")}</div></div>`; })() : "";
@@ -1819,7 +1821,7 @@ function vConta() {
  <div class="cd" style="margin-bottom:12px"><b>${esc(perfil?.nome ?? "")}</b><br><small class="mu">@${esc(perfil?.usuario ?? "")} · ${esc((perfil?.cargos?.length ? perfil.cargos : [perfil?.cargo ?? ""]).join(", "))}</small></div>
  <form class="pin" id="fap"><input id="iap" value="${esc(cfg.apelido)}" placeholder="Como a ilha deve te chamar?" aria-label="Seu nome na ilha" maxlength="24"><button class="btn">Salvar nome</button></form>
  ${ck(autoOn, "autostart", "Iniciar com o Windows")}
- ${ck(cfg.alertas, "alertas", "Alertas na ilha (meta do SLA, backlog acima de 15 dias)")}
+ ${ck(cfg.alertas, "alertas", "Alertas na ilha (meta do SLA, backlog de 7 dias)")}
  ${ck(cfg.player, "player", "Mostrar o que está tocando (player com visualizer)")}
  <div class="li"><span style="flex:1">Versão ${esc(versao)}${atualizacao ? ` · <b style="color:var(--acc)">${esc(atualizacao.version)} disponível</b>` : ""}</span><button class="bt2" data-act="${atualizacao ? "mostrar-upd" : "versao"}">${atualizacao ? "Atualizar" : "Verificar atualizações"}</button></div>
  <div class="row" style="gap:8px;margin-top:14px;flex-wrap:wrap"><button class="bt2" data-act="setup">Configurações</button><button class="bt2" data-act="site">Abrir o site</button><button class="bt2" data-act="sair" style="color:#ff8a80">Sair da conta</button></div>`;
@@ -1975,10 +1977,11 @@ function alertas(a: Foto, b: Foto) {
   if (sa && sb && sb.meta != null) { const va = total(sa), vb = total(sb); if (va != null && vb != null && va >= sb.meta && vb < sb.meta) return alertCard("SLA abaixo da meta", `Regional em ${FMT.pct(vb)} · meta ${FMT.pct(sb.meta)}`, false, "sla"); }
   for (const k of ["backlog", "semmov"] as Chave[]) {
     const ia = a.inds[k], ib = b.inds[k]; if (!ia?.faixas || !ib?.faixas) continue;
+    if (k === "backlog" && ia.periodo !== ib.periodo) continue;   // virou o dia: não é a mesma foto
     const ult = (I: Ind, s: any) => { const f = I.faixas!.de(s); return f[f.length - 1]; };
     const pa = new Map(ia.linhas.map((l) => [l.nome, ult(ia, l.s)]));
     const piora = ib.linhas.map((l) => ({ n: l.nome, d: ult(ib, l.s) - (pa.get(l.nome) ?? 0) })).sort((x, y) => y.d - x.d)[0];
-    if (piora && piora.d >= 10) return alertCard(k === "backlog" ? "Backlog acima de 15 dias subiu" : "Pacotes parados há 15 dias ou mais subiram", `${piora.n}: +${piora.d} desde a última leitura`, false, k, piora.n);
+    if (piora && piora.d >= 10) return alertCard(k === "backlog" ? "Backlog retido há 7 dias subiu" : "Pacotes parados há 15 dias ou mais subiram", `${piora.n}: +${piora.d} desde a última leitura`, false, k, piora.n);
   }
 }
 let loop = 0;
@@ -2221,7 +2224,7 @@ setInterval(() => {
 }, 4000);
 
 /* tabelas que o banco avisa quando terminam de ser atualizadas */
-const TAB_DADOS = new Set(["sat_meta", "sla_config", "sla_coletas", "semmov_coletas", "entregas_coletas", "backlog_coletas", "coleta_coletas", "bases"]);
+const TAB_DADOS = new Set(["sat_meta", "sla_config", "sla_coletas", "semmov_coletas", "entregas_coletas", "backlog_status_coletas", "coleta_coletas", "bases"]);
 const TAB_PERFIL = new Set(["usuarios", "cargos", "usuario_cargos"]);
 let vivoT = 0, vivoDesde = 0;
 function aoMudarNoRedes(tabela: string) {

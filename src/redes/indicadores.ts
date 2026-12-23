@@ -4,7 +4,7 @@ import { hojeBR, somarDias, diasEntre } from "./site/sla";
 import { buscarAtual, buscarCurvaAT, buscarDiasAT, juntarDiasAT, porDiaAT, montarAT, slaAT, totalAT, type SomaAT, type LinhaJmsAT } from "./site/slaAtual";
 import { montarSM, totalSM, type ResumoSM, type SomaSM, type DiaSM } from "./site/semmov";
 import { buscarEntregas, montarEN, totalEN, somaVaziaEN, type SomaEN } from "./site/entregas";
-import { buscarBacklog, montarBL, totalBL, retidosBL, PEDACOS_BL, somaVaziaBL, somarBL, type SomaBL } from "./site/backlog";
+import { buscarBacklog, montarBL, totalBL, retidosBL, FAIXAS_BL, somaVaziaBL, somarBL, type SomaBL } from "./site/backlog";
 import { buscarColetasBanco, montarCO, somarCO, totalCO, type SomaCO } from "./site/coletas";
 import { buscarRastreio, type Rastreio } from "./site/rastreio";
 
@@ -153,19 +153,24 @@ async function entregas(bases: Base[]): Promise<Ind<SomaEN>> {
   };
 }
 
-async function backlog(bases: Base[]): Promise<Ind<SomaBL>> {
-  const { ini, fim } = periodo7();
-  const dados = await buscarBacklog(supabase, ini, fim, "geral");
+/* Backlog: a mesma conta do site, pelo Status da assinatura do JMS (retidos há 1 a 7 dias). É a foto de um dia,
+   então o número é o de ontem; antes da primeira leitura do dia, fica o último dia que já foi lido. */
+async function backlogAte(bases: Base[], ini: string, dia: string, periodo: (dia: string) => string, ultimoLido = false): Promise<Ind<SomaBL>> {
+  const dados = await buscarBacklog(supabase, ini, dia, "geral");
+  if (ultimoLido) dia = dados.reduce((a, d) => (d.dia > a ? d.dia : a), "") || dia;
   const ls = montarBL(bases, dados).linhas;
-  const dias = diasEntre(ini, fim);
+  const dias = diasEntre(ini, dia);
   return {
     key: "backlog", nome: "Backlog geral", f: "int", meta: null, up: false, u: "retidos",
-    periodo: "Últimos 7 dias", atualizado: null,
-    linhas: ls.map((l) => ({ ...und(l.base, l.base.nome), s: l })),
-    val: retidosBL, soma: totalBL,
+    periodo: periodo(dia), atualizado: null,
+    linhas: ls.map((l) => ({ ...und(l.base, l.base.nome), s: l.dias.get(dia) ?? somaVaziaBL() })), val: retidosBL, soma: totalBL,
     serie: { rotulos: dias.map(dm), v: dias.map((d) => retidosBL(ls.reduce((a, l) => somarBL(a, l.dias.get(d) ?? somaVaziaBL()), somaVaziaBL()))) },
-    faixas: { rotulos: PEDACOS_BL.map((p) => p.rotulo), de: (s) => PEDACOS_BL.map((p) => p.de(s)) },
+    faixas: { rotulos: FAIXAS_BL.map((f) => f.rotulo), de: (s) => FAIXAS_BL.map((f) => s[f.id]) },
   };
+}
+async function backlog(bases: Base[]): Promise<Ind<SomaBL>> {
+  const { ini, fim } = periodo7();
+  return backlogAte(bases, ini, fim, (d) => (d === fim ? `Ontem, ${dm(d)}` : `Dia ${dm(d)}`), true);
 }
 
 async function coletas(bases: Base[]): Promise<Ind<SomaCO>> {
@@ -229,18 +234,7 @@ async function entregasDia(bases: Base[], dia: string): Promise<Ind<SomaEN>> {
     serie: { rotulos: dias.map(dm), v: dias.map((d) => ls.reduce((a, l) => a + (l.dias.get(d)?.entregues ?? 0), 0)) }, faixas: null,
   };
 }
-async function backlogDia(bases: Base[], dia: string): Promise<Ind<SomaBL>> {
-  const ini = somarDias(dia, -6);
-  const ls = montarBL(bases, await buscarBacklog(supabase, ini, dia, "geral")).linhas;
-  const dias = diasEntre(ini, dia);
-  return {
-    key: "backlog", nome: "Backlog geral", f: "int", meta: null, up: false, u: "retidos",
-    periodo: dataLonga(dia), atualizado: null,
-    linhas: ls.map((l) => ({ ...und(l.base, l.base.nome), s: l.dias.get(dia) ?? somaVaziaBL() })), val: retidosBL, soma: totalBL,
-    serie: { rotulos: dias.map(dm), v: dias.map((d) => retidosBL(ls.reduce((a, l) => somarBL(a, l.dias.get(d) ?? somaVaziaBL()), somaVaziaBL()))) },
-    faixas: { rotulos: PEDACOS_BL.map((p) => p.rotulo), de: (s) => PEDACOS_BL.map((p) => p.de(s)) },
-  };
-}
+const backlogDia = (bases: Base[], dia: string) => backlogAte(bases, somarDias(dia, -6), dia, dataLonga);
 async function coletasDia(bases: Base[], dia: string): Promise<Ind<SomaCO>> {
   const { dias, pendentes } = await buscarColetasBanco(supabase);
   if (!dias.some((d) => d.dia === dia)) throw new Error(`As coletas de ${dm(dia)} não estão mais salvas (o Redes guarda só os últimos 3 dias).`);

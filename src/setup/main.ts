@@ -16,7 +16,7 @@ const DESC: Record<Chave, string> = {
   sla: "Progresso assinado de hoje, por base, RM e supervisor",
   semmov: "Pacotes parados pela base da última bipagem",
   entregas: "Entregas das bases e franquias nos últimos 7 dias",
-  backlog: "Retidos por faixa de dias, sem problemáticos",
+  backlog: "Pacotes retidos há 1 a 7 dias, igual ao Status da assinatura do JMS",
   coletas: "Dropoff e pickup que ainda não foram coletados",
 };
 

@@ -76,7 +76,7 @@ function geral() {
   ${sl("intervalo", "Atualizar indicadores a cada", "Quanto menor, mais leituras no Redes", 2, 30, 1, FMTS.intervalo)}
   ${sl("fechaSeg", "Recolher sozinha depois de", "Quanto tempo a ilha fica aberta sem você mexer (com o mouse em cima ela espera)", 2, 15, 1, FMTS.fechaSeg)}
   <div class="grupo">Alertas</div>
-  ${sw("alertas", "Alertas na ilha", "Avisa quando o SLA cai abaixo da meta e quando o backlog acima de 15 dias sobe")}
+  ${sw("alertas", "Alertas na ilha", "Avisa quando o SLA cai abaixo da meta e quando o backlog de 7 dias sobe")}
   <div class="grupo">Notificações do Windows</div>
   ${sw("notifs", "Mostrar na ilha", "WhatsApp, Teams, Outlook e os outros apps aparecem no notch, com o ícone de quem mandou")}
   ${lin("Só na ilha", "Esconde os balões do canto do Windows. As notificações continuam chegando aqui e na central do Windows; desligando, tudo volta como era", `<button class="sw" role="switch" aria-checked="${cfg.semBalao}" data-sw="semBalao" aria-label="Só na ilha"></button>`, cfg.notifs ? "" : "off")}
@@ -188,7 +188,7 @@ function ajuda() {
   return `<div class="grupo">Atalhos</div>
   ${d("Clique", "Abre a ilha para perguntar")}${d("Rolar para baixo", "Com o mouse no notch, abre a tela inicial")}${d(at, "Abre a ilha de qualquer lugar")}${d("2 cliques", "Vira uma bolinha no canto inferior direito; um clique traz de volta")}${d("Esc", "Recolhe a ilha")}${d("Alt + ←", "Volta para a tela anterior do painel")}
   <div class="grupo">Perguntas que funcionam</div>
-  ${["Resumo dos indicadores", "SLA por RM / por supervisor", "Sem movimentação em Contagem", "Backlog acima de 10 dias", "Status do pacote JT…", "O que está tocando? · pausa · próxima", "Me lembra de revisar o backlog em 30 min"].map((t) => `<div class="lin"><div class="tx"><b>“${esc(t)}”</b></div></div>`).join("")}`;
+  ${["Resumo dos indicadores", "SLA por RM / por supervisor", "Sem movimentação em Contagem", "Backlog acima de 5 dias", "Status do pacote JT…", "O que está tocando? · pausa · próxima", "Me lembra de revisar o backlog em 30 min"].map((t) => `<div class="lin"><div class="tx"><b>“${esc(t)}”</b></div></div>`).join("")}`;
 }
 const TELAS: Record<string, () => string> = { geral, aparencia, dock, widgets, player, conta, sobre, ajuda };
 

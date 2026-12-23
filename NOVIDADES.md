@@ -1,5 +1,3 @@
-SLA igual ao do site: o JetPeeky deixava de fora as unidades sem cadastro (como o CGE) e por isso mostrava um número maior. Agora faz a mesma conta da página SLA Atual, no número de agora, na curva do dia e nos dias anteriores.
+Backlog igual ao do site: agora vem do Status da assinatura do JMS (retidos há 1 a 7 dias) e mostra o número de ontem, não mais a soma de 7 dias. As faixas viraram os dias: 1, 2, 3, 4, 5, 6 e 7.
 
-Sem movimentação igual ao do site: não conta mais os SCs nem os pacotes com destino fora de MG.
-
-Tempo real mais firme: se a conexão cair ou um aviso do site se perder, o JetPeeky percebe em até 45 segundos e lê tudo de novo.
+O alerta de backlog avisa quando os pacotes retidos há 7 dias sobem.
