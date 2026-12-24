@@ -270,11 +270,14 @@ function desenharApps() {
 function fecharApps() { if (!appsAberto) return; appsAberto = false; desenharApps(); }
 const lerApps = async () => { apps = cfg.menuApps === false ? [] : await invoke<IconeApp[]>("bandeja_lista").catch(() => apps); desenharApps(); };
 listen("icones-apps", lerApps);
+const larguras: [number, number][] = [];
 async function lacoNotch() {
   for (;;) {
     // com o notch aberto (card, painel) não vem nada: vale o tamanho dele fechado
     const v = await invoke<number | null>("menu_notch").catch(() => null);
-    if (v != null && Math.abs(v - notchAte) > 2) { notchAte = v; }
+    // a letra da música e o indicador mudam a largura do notch toda hora: vale a maior dos últimos 12 s,
+    // para os ícones não ficarem entrando e saindo da setinha
+    if (v != null) { larguras.push([Date.now(), v]); while (larguras[0][0] < Date.now() - 12000) larguras.shift(); notchAte = Math.max(...larguras.map((l) => l[1])); }
     desenharApps();
     await wait(600);
   }

@@ -245,12 +245,17 @@ setInterval(async () => {
   }
 }, 250);
 
+let satAnt = 0;
 /** notch com o indicador colado: a peça inteira (notch + indicador) fica no meio da tela, não só o notch */
 function centralizarUnida() {
   if (!barraUnida || S !== "idle") return;
   const k = k_(), t = alvo("idle");
   const sat = isl.classList.contains("com-sat") ? $("#sat").getBoundingClientRect().width - 12 * k : 0;
-  isl.style.left = Math.max(0, (innerWidth - t.ww - Math.max(0, sat)) / 2) / k + "px";
+  const left = Math.max(0, (innerWidth - t.ww - Math.max(0, sat)) / 2) / k + "px";
+  if (isl.style.left !== left) isl.style.left = left;
+  // o indicador colado muda de largura sozinho (rodízio): a área do clique acompanha
+  const l = Math.round(sat);
+  if (l !== satAnt) { satAnt = l; clearTimeout(areaT); areaT = window.setTimeout(() => area(), 700); }
 }
 /** altura da barra de menus: nos MacBook com notch a barra tem a altura do notch */
 const ALT_BARRA = 32;
@@ -357,8 +362,12 @@ function area(alvoR?: { x: number; y: number; ww: number; hh: number }) {
   const r = isl.getBoundingClientRect(), m = 6;
   let x1 = r.left, y1 = r.top, x2 = r.right, y2 = r.bottom;
   if (alvoR) { x1 = Math.min(x1, alvoR.x); y1 = Math.min(y1, alvoR.y); x2 = Math.max(x2, alvoR.x + alvoR.ww); y2 = Math.max(y2, alvoR.y + alvoR.hh); }
-  // a segunda bolinha fica fora da ilha, à direita: entra na área clicável
-  if (isl.classList.contains("com-sat")) { const k = k_(); x2 = Math.max(x2, (alvoR ? alvoR.x + alvoR.ww : r.right) + (40 + 90 * (Number(cfg.satLarg) || 1)) * k); }
+  // a segunda bolinha fica fora da ilha, à direita: entra na área clicável. Unida à barra vale o tamanho real dela:
+  // com a folga antiga (até 400 px) o notch pegava os cliques dos ícones da barra de menus
+  if (isl.classList.contains("com-sat")) {
+    const k = k_(), fim = barraUnida && S === "idle" ? $("#sat").getBoundingClientRect().width - 12 * k : (40 + 90 * (Number(cfg.satLarg) || 1)) * k;
+    x2 = Math.max(x2, (alvoR ? alvoR.x + alvoR.ww : r.right) + Math.max(0, fim));
+  }
   invoke("ilha_area", { x: x1 - m, y: y1 - m, w: x2 - x1 + 2 * m, h: y2 - y1 + 2 * m }).catch(() => {});
 }
 isl.addEventListener("transitionend", (e) => { if (e.target === isl) { clearTimeout(areaT); areaT = window.setTimeout(() => area(), 30); } });
