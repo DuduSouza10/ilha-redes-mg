@@ -1,3 +1,3 @@
-Barra de menus: os ícones dos apps só vão para a setinha quando não cabem mesmo. Antes o notch reservava espaço demais quando estava com música e indicador, e em telas menores quase tudo ia para a setinha.
+Barra de menus: ícone de app que não aparecia logo depois de o JetPeeky abrir ou se atualizar agora entra sozinho em alguns segundos.
 
-O notch também não pega mais os cliques ao lado dele na barra.
+Os ícones só vão para a setinha quando não cabem mesmo, e o notch não pega mais os cliques ao lado dele.

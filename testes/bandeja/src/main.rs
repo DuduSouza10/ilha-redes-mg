@@ -19,6 +19,9 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 static CRIADA: AtomicU32 = AtomicU32::new(0);
 static V4: AtomicU32 = AtomicU32::new(0);
+/// app que perde o primeiro aviso (como o que responde quando a barra do Windows está na frente)
+static SURDO: AtomicU32 = AtomicU32::new(0);
+static AVISOS_APP: AtomicU32 = AtomicU32::new(0);
 
 fn dados(h: HWND, dica: &str) -> NOTIFYICONDATAW {
     let mut d = NOTIFYICONDATAW { cbSize: std::mem::size_of::<NOTIFYICONDATAW>() as u32, hWnd: h, uID: 7, uFlags: NIF_MESSAGE | NIF_ICON | NIF_TIP, uCallbackMessage: WM_APP + 1, ..Default::default() };
@@ -51,7 +54,9 @@ unsafe extern "system" fn proc_app(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> L
     }
     if m == CRIADA.load(Ordering::SeqCst) && m != 0 {
         println!("barra criada");
-        por(h);
+        if SURDO.load(Ordering::SeqCst) == 0 || AVISOS_APP.fetch_add(1, Ordering::SeqCst) > 0 {
+            por(h);
+        }
     }
     if m == WM_TIMER {
         let _ = unsafe { KillTimer(Some(h), 1) };
@@ -67,7 +72,9 @@ fn app() {
         let wc = WNDCLASSEXW { cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32, lpfnWndProc: Some(proc_app), hInstance: i.into(), lpszClassName: w!("AppDeTeste"), ..Default::default() };
         RegisterClassExW(&wc);
         let h = CreateWindowExW(WINDOW_EX_STYLE(0), w!("AppDeTeste"), w!("app"), WS_OVERLAPPED, 0, 0, 10, 10, None, None, Some(i.into()), None).unwrap();
-        por(h);
+        if SURDO.load(Ordering::SeqCst) == 0 {
+            por(h);
+        }
         SetTimer(Some(h), 1, 6000, None);
         let mut m = MSG::default();
         while GetMessageW(&mut m, None, 0, 0).as_bool() {
@@ -123,11 +130,12 @@ fn main() {
     // reserva feita por outro programa
     let outro = || String::from_utf8_lossy(&Command::new(std::env::current_exe().unwrap()).arg("reservar").output().unwrap().stdout).trim().to_string();
     if a.get(1).map(|s| s == "app").unwrap_or(false) {
+        SURDO.store((a.get(2).map(|s| s.as_str()) == Some("surdo")) as u32, Ordering::SeqCst);
         V4.store((a.get(2).map(|s| s.as_str()) == Some("4")) as u32, Ordering::SeqCst);
         return app();
     }
     // se algo travar, o teste termina e mostra onde parou
-    std::thread::spawn(|| { espera(75_000); println!("FALHA travou"); std::process::exit(2) });
+    std::thread::spawn(|| { espera(95_000); println!("FALHA travou"); std::process::exit(2) });
     println!("barra de verdade: {:?}", bandeja::barra_de_verdade());
     let antes = reservar();
     println!("espaco antes:  {antes}");
@@ -188,6 +196,21 @@ fn main() {
     bandeja::ligar(true, || {});
     espera(2000);
     ok("liga de novo e reencontra", meu(&bandeja::lista(), 0).is_some());
+    // um app que perdeu o primeiro aviso tem que aparecer sozinho, sem incomodar quem já respondeu
+    bandeja::ligar(false, || {});
+    let (mut c3, l3) = abrir("surdo");
+    espera(1500);
+    let quantos = |l: &Arc<Mutex<Vec<String>>>| l.lock().unwrap().iter().filter(|x| *x == "barra criada").count();
+    let antes2 = quantos(&l2);
+    bandeja::ligar(true, || {});
+    espera(1200);
+    ok("o app que perdeu o aviso ainda nao esta", meu(&bandeja::lista(), 1).is_none());
+    espera(4000);
+    ok("e aparece na segunda pergunta", meu(&bandeja::lista(), 1).is_some());
+    println!("app 3: {:?}", l3.lock().unwrap());
+    println!("avisos ao app que ja tinha respondido: {}", quantos(&l2) - antes2);
+    ok("quem ja respondeu nao e perguntado de novo", quantos(&l2) - antes2 == 1);
+    let _ = c3.kill();
     let _ = c2.kill();
     let n = ERROS.load(Ordering::SeqCst);
     println!("{n} falhas");

@@ -52,6 +52,9 @@ static JANELA: AtomicIsize = AtomicIsize::new(0);
 static MUDOU: AtomicBool = AtomicBool::new(false);
 static ORDEM: AtomicU32 = AtomicU32::new(0);
 static VOLTAS: AtomicU32 = AtomicU32::new(0);
+/// em que volta perguntar de novo aos apps que ainda não mandaram ícone (0 = nada marcado) e a última pergunta
+static PERGUNTAR: AtomicU32 = AtomicU32::new(0);
+static ULTIMA: AtomicU32 = AtomicU32::new(0);
 /// fecha a janela (mensagem só nossa)
 const FECHAR: u32 = WM_APP + 0x4A50;
 
@@ -221,6 +224,7 @@ fn espaco_na_tela(eu: HWND, b: &[u8]) -> Option<isize> {
         // se a nossa ainda fosse a primeira, o pedido voltaria para cá sem fim
         let r = if na_vez { SHAppBarMessage(u32_em(b, 40), &mut d) } else { 0 };
         let _ = SetWindowPos(eu, Some(HWND_TOPMOST), 0, 0, 0, 0, fl);
+        marcar_pergunta(VOLTAS.load(Ordering::SeqCst));
         let mem = i64_em(48);
         if na_vez && mem != 0 {
             let q = SHLockShared(HANDLE(mem as isize as *mut core::ffi::c_void), u32_em(b, 56)) as *mut i32;
@@ -293,8 +297,16 @@ unsafe extern "system" fn janela_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
 /// a cada 250 ms: avisa se algo mudou, mantém a janela na frente da barra de verdade e tira ícone de app que fechou
 fn ao_tempo(h: HWND) {
     let v = VOLTAS.fetch_add(1, Ordering::SeqCst);
-    if v % 2 == 0 {
-        na_frente(h);
+    // no primeiro meio minuto (todos os apps respondendo juntos) confere a cada volta
+    if (v < 120 || v % 2 == 0) && na_frente(h) {
+        // a barra do Windows passou na frente: um app que falou nesse instante não chegou aqui
+        marcar_pergunta(v);
+    }
+    let marcada = PERGUNTAR.load(Ordering::SeqCst);
+    if v == 10 || v == 40 || v == 120 || (marcada != 0 && v >= marcada) {
+        PERGUNTAR.store(0, Ordering::SeqCst);
+        ULTIMA.store(v, Ordering::SeqCst);
+        perguntar_de_novo();
     }
     if v % 8 == 0 {
         if let Ok(mut m) = icones().lock() {
@@ -312,13 +324,54 @@ fn ao_tempo(h: HWND) {
     }
 }
 
-/// os apps acham a barra pelo nome e pegam a primeira: a nossa tem que vir antes da de verdade
-fn na_frente(h: HWND) {
+/// os apps acham a barra pelo nome e pegam a primeira: a nossa tem que vir antes da de verdade.
+/// Devolve se ela tinha ficado para trás
+fn na_frente(h: HWND) -> bool {
     unsafe {
-        if FindWindowW(w!("Shell_TrayWnd"), PCWSTR::null()).map(|x| x != h).unwrap_or(true) {
+        let atras = FindWindowW(w!("Shell_TrayWnd"), PCWSTR::null()).map(|x| x != h).unwrap_or(true);
+        if atras {
             let _ = SetWindowPos(h, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE);
         }
+        atras
     }
+}
+
+/// marca uma nova pergunta para daqui a 2 s, no máximo uma por minuto
+fn marcar_pergunta(v: u32) {
+    if PERGUNTAR.load(Ordering::SeqCst) == 0 {
+        PERGUNTAR.store((v + 8).max(ULTIMA.load(Ordering::SeqCst) + 240), Ordering::SeqCst);
+    }
+}
+
+fn barra_criada() -> u32 {
+    unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) }
+}
+
+/// "a barra de tarefas foi criada", só para os apps que ainda não têm ícone aqui: quem respondeu no instante em
+/// que a barra do Windows estava na frente da nossa ganha outra chance, e os outros não são incomodados
+fn perguntar_de_novo() {
+    struct Quem {
+        ja: std::collections::HashSet<u32>,
+        msg: u32,
+    }
+    unsafe extern "system" fn cada(h: HWND, lp: LPARAM) -> windows::core::BOOL {
+        let q = unsafe { &*(lp.0 as *const Quem) };
+        if !q.ja.contains(&pid_de(h)) {
+            let _ = unsafe { SendNotifyMessageW(h, q.msg, WPARAM(0), LPARAM(0)) };
+        }
+        true.into()
+    }
+    let mut ja: std::collections::HashSet<u32> = match icones().lock() {
+        Ok(m) => m.values().filter(|i| !i.img.is_empty()).map(|i| i.pid).collect(),
+        Err(_) => return,
+    };
+    ja.insert(unsafe { GetCurrentProcessId() });
+    // o próprio Windows não entra: os ícones dele a barra de menus já tem
+    if let Some(b) = barra_de_verdade() {
+        ja.insert(pid_de(HWND(b as *mut core::ffi::c_void)));
+    }
+    let q = Quem { ja, msg: barra_criada() };
+    let _ = unsafe { EnumWindows(Some(cada), LPARAM(&q as *const Quem as isize)) };
 }
 
 /// liga (ou desliga) a escuta dos ícones; `f` roda quando a lista muda
@@ -358,6 +411,9 @@ pub fn ligar(sim: bool, f: impl Fn() + Send + Sync + 'static) {
             return;
         };
         JANELA.store(h.0 as isize, Ordering::SeqCst);
+        for x in [&VOLTAS, &PERGUNTAR, &ULTIMA] {
+            x.store(0, Ordering::SeqCst);
+        }
         na_frente(h);
         SetTimer(Some(h), 1, 250, None);
         let _ = pronto.send(true);
@@ -370,8 +426,7 @@ pub fn ligar(sim: bool, f: impl Fn() + Send + Sync + 'static) {
     if espera.recv().unwrap_or(false) {
         // "a barra de tarefas foi criada": os apps que já estavam abertos mandam o ícone deles de novo
         unsafe {
-            let msg = RegisterWindowMessageW(w!("TaskbarCreated"));
-            let _ = SendNotifyMessageW(HWND_BROADCAST, msg, WPARAM(0), LPARAM(0));
+            let _ = SendNotifyMessageW(HWND_BROADCAST, barra_criada(), WPARAM(0), LPARAM(0));
         }
     }
 }
