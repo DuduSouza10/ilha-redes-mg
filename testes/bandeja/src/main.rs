@@ -120,8 +120,42 @@ fn reservar() -> String {
         s
     }
 }
+unsafe extern "system" fn cada(h: HWND, lp: LPARAM) -> windows::core::BOOL {
+    let v = unsafe { &mut *(lp.0 as *mut Vec<(isize, String)>) };
+    unsafe {
+        let mut c = [0u16; 128]; let n = GetClassNameW(h, &mut c) as usize;
+        let mut t = [0u16; 128]; let m = GetWindowTextW(h, &mut t) as usize;
+        let mut p = 0u32; GetWindowThreadProcessId(h, Some(&mut p));
+        v.push((h.0 as isize, format!("{:x} vis {} classe {} titulo {:?} pid {p}", h.0 as isize, IsWindowVisible(h).as_bool(), String::from_utf16_lossy(&c[..n]), String::from_utf16_lossy(&t[..m]))));
+    }
+    true.into()
+}
+fn janelas() -> Vec<(isize, String)> { let mut v = vec![]; let _ = unsafe { EnumWindows(Some(cada), LPARAM(&mut v as *mut _ as isize)) }; v }
+fn seguranca() {
+    let _ = Command::new("taskkill").args(["/f", "/im", "SecurityHealthSystray.exe"]).output();
+    bandeja::ligar(true, || {});
+    espera(500);
+    let c = Command::new("C:\\Windows\\System32\\SecurityHealthSystray.exe").spawn();
+    println!("abriu systray: {:?}", c.as_ref().map(|c| c.id()).map_err(|e| e.to_string()));
+    espera(8000);
+    for x in bandeja::crus() { println!("  {x}"); }
+    for x in janelas() { if x.1.to_lowercase().contains("health") || c.as_ref().map(|c| x.1.ends_with(&format!("pid {}", c.id()))).unwrap_or(false) { println!("  janela {}", x.1); } }
+    println!("lista: {:?}", bandeja::lista().iter().map(|i| (&i.chave, &i.dica, &i.exe)).collect::<Vec<_>>());
+    let alvo = bandeja::lista().into_iter().find(|i| i.exe.to_lowercase().contains("securityhealth"));
+    for b in ["esq", "duplo", "dir", "uri"] {
+        let antes: Vec<isize> = janelas().into_iter().filter(|x| x.1.contains("vis true")).map(|x| x.0).collect();
+        if b == "uri" { let _ = Command::new("explorer.exe").arg("windowsdefender:").spawn(); }
+        else if let Some(i) = &alvo { println!("{b}: {}", bandeja::clicar(&i.chave, b, [700, 5, 20, 20], [710, 15])); } else { continue }
+        espera(7000);
+        println!("--- {b}: janelas novas");
+        for x in janelas() { if x.1.contains("vis true") && !antes.contains(&x.0) { println!("  {}", x.1); } }
+        let _ = Command::new("taskkill").args(["/f", "/im", "SecHealthUI.exe"]).output().map(|o| println!("  fechar: {}", String::from_utf8_lossy(&o.stdout).trim()));
+        espera(1500);
+    }
+}
 fn main() {
     let a: Vec<String> = std::env::args().collect();
+    if a.get(1).map(|s| s == "seguranca").unwrap_or(false) { seguranca(); std::process::exit(0); }
     if a.get(1).map(|s| s == "reservar").unwrap_or(false) {
         std::thread::spawn(|| { espera(12_000); println!("travou"); std::process::exit(2) });
         println!("{}", reservar());

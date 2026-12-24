@@ -253,6 +253,10 @@ unsafe extern "system" fn janela_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
     match msg {
         WM_COPYDATA => {
             let c = lp.0 as *const Copia;
+            if !c.is_null() && unsafe { (*c).tipo } == 1 {
+                let d = unsafe { std::slice::from_raw_parts((*c).dados, (*c).tam as usize) };
+                println!("  msg pedido {} janela {:x} uid {} partes {:x} aviso {:x} ver {}", u32_em(d, 4), u32_em(d, 12), u32_em(d, 16), u32_em(d, 20), u32_em(d, 24), u32_em(d, 808));
+            }
             if c.is_null() {
                 return LRESULT(0);
             }
@@ -446,6 +450,10 @@ pub fn lista() -> Vec<IconeApp> {
         .collect();
     v.sort_by_key(|(_, i)| i.ordem);
     v.into_iter().map(|(k, i)| IconeApp { chave: k.clone(), img: i.img.clone(), dica: i.dica.clone(), exe: i.exe.clone() }).collect()
+}
+
+pub fn crus() -> Vec<String> {
+    icones().lock().unwrap().iter().map(|(k, i)| format!("{k} janela {:x} uid {} guid {:x} aviso {:x} versao {} esc {} img {} dica {:?} exe {} pid {}", i.janela, i.uid, i.guid, i.aviso, i.versao, i.escondido, i.img.len(), i.dica, i.exe, i.pid)).collect()
 }
 
 /// manda o clique para o app, como o Windows faz. `lugar`: onde o ícone está na tela (px físicos)
