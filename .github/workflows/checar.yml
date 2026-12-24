@@ -8,13 +8,5 @@ jobs:
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
-      - shell: pwsh
-        run: |
-          mkdir s; copy C:\Windows\System32\SecurityHealthSystray.exe s\
-          Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows Security Health\*' -ErrorAction SilentlyContinue | fl
-          Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run' | fl
-          Get-Service SecurityHealthService,WinDefend,wscsvc -ErrorAction SilentlyContinue | ft Name,Status
-          $p=Start-Process s\SecurityHealthSystray.exe -PassThru; sleep 6; "saiu: $($p.HasExited) $($p.ExitCode)"
-          $p=Start-Process C:\Windows\System32\SecurityHealthSystray.exe -PassThru; sleep 6; "saiu: $($p.HasExited) $($p.ExitCode)"
-      - uses: actions/upload-artifact@v4
-        with: { name: s, path: s }
+      - run: pip install -q pefile capstone
+      - run: python an.py
