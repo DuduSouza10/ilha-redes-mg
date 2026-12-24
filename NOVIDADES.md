@@ -1,3 +1,5 @@
-Dock: um app podia ficar com a letra no lugar do ícone até reiniciar o JetPeeky. Agora ele tenta de novo sozinho e, se o Windows não entregar, pega o ícone direto do programa ou da janela aberta. Vale também no Launchpad.
+Dock: parando o mouse num app aberto, as janelas dele aparecem em miniatura. Clique para ir até uma, ou feche pelo ×. Janela minimizada também aparece.
 
-Dock: ícone todo branco ganhou fundo escuro, para não sumir no quadro claro.
+Barra de menus: os ícones dos apps que o Windows deixa recolhidos perto do relógio agora ficam à direita na barra, como no Mac. Clique, clique duplo e botão direito funcionam como lá. O que não couber fica na setinha.
+
+Os dois podem ser desligados em Ajustes, Dock.

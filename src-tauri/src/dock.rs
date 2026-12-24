@@ -83,12 +83,14 @@ mod w {
         SIIGBF_BIGGERSIZEOK, SIIGBF_ICONONLY,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
-        EnumChildWindows, EnumWindows, FindWindowExW, FindWindowW, GetClassNameW, GetForegroundWindow, GetWindow, GetWindowLongW, GetWindowTextLengthW, GetWindowTextW,
+        EnumChildWindows, EnumWindows, FindWindowExW, GetClassNameW, GetForegroundWindow, GetWindow, GetWindowLongW, GetWindowTextLengthW, GetWindowTextW,
         GetWindowThreadProcessId, IsIconic, IsWindowVisible, PostMessageW, SetForegroundWindow, ShowWindow, GWL_EXSTYLE, GW_OWNER, SW_HIDE, SW_MINIMIZE, SW_RESTORE, SW_SHOW,
         SW_SHOWNORMAL, WM_CLOSE, WS_EX_TOOLWINDOW,
     };
     use winreg::enums::HKEY_CURRENT_USER;
     use winreg::RegKey;
+
+    use crate::hicon::{bgra_em_png, desenhar_icone};
 
     const REG: &str = r"Software\IlhaRedesMG\Dock";
     /// marca das teclas que o próprio JetPeeky manda (o gancho da tecla Windows deixa passar)
@@ -105,8 +107,9 @@ mod w {
     fn barras() -> Vec<HWND> {
         let mut v = Vec::new();
         unsafe {
-            if let Ok(h) = FindWindowW(w!("Shell_TrayWnd"), PCWSTR::null()) {
-                v.push(h);
+            // (o JetPeeky também tem uma janela com esse nome, para receber os ícones dos apps)
+            if let Some(h) = crate::bandeja::barra_de_verdade() {
+                v.push(hwnd(h));
             }
             let mut depois: Option<HWND> = None;
             while let Ok(h) = FindWindowExW(None, depois, w!("Shell_SecondaryTrayWnd"), PCWSTR::null()) {
@@ -154,7 +157,13 @@ mod w {
                 let _ = k.set_value("autohide_antes", &(antes as u32));
                 let _ = k.set_value("escondida", &1u32);
             } else {
-                autohide(true);
+                // isto roda a cada 400 ms: o "ocultar sozinha" do Windows só precisa ser conferido de vez em quando
+                static CONFERIDO: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+                let agora = agora_ms();
+                if agora.saturating_sub(CONFERIDO.load(Ordering::SeqCst)) > 10_000 {
+                    CONFERIDO.store(agora, Ordering::SeqCst);
+                    autohide(true);
+                }
             }
             mostrar_barras(false);
         } else if escondida == 1 {
@@ -666,67 +675,6 @@ mod w {
         }
     }
 
-    /// desenha um HICON num quadro transparente e devolve em PNG
-    fn desenhar_icone(ic: windows::Win32::UI::WindowsAndMessaging::HICON, tam: i32) -> Option<String> {
-        use windows::Win32::Graphics::Gdi::{CreateDIBSection, GdiFlush, SelectObject};
-        use windows::Win32::UI::WindowsAndMessaging::{DrawIconEx, DI_NORMAL};
-        unsafe {
-            let dc = CreateCompatibleDC(None);
-            let mut bi = BITMAPINFO::default();
-            bi.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
-            bi.bmiHeader.biWidth = tam;
-            bi.bmiHeader.biHeight = -tam;
-            bi.bmiHeader.biPlanes = 1;
-            bi.bmiHeader.biBitCount = 32;
-            bi.bmiHeader.biCompression = BI_RGB.0;
-            let mut bits: *mut core::ffi::c_void = std::ptr::null_mut();
-            let Ok(bmp) = CreateDIBSection(Some(dc), &bi, DIB_RGB_COLORS, &mut bits, None, 0) else {
-                let _ = DeleteDC(dc);
-                return None;
-            };
-            let antes = SelectObject(dc, HGDIOBJ(bmp.0));
-            let ok = DrawIconEx(dc, 0, 0, ic, tam, tam, 0, None, DI_NORMAL).is_ok();
-            let _ = GdiFlush();
-            let mut buf = Vec::new();
-            if ok && !bits.is_null() {
-                buf = std::slice::from_raw_parts(bits as *const u8, (tam * tam * 4) as usize).to_vec();
-            }
-            SelectObject(dc, antes);
-            let _ = DeleteObject(HGDIOBJ(bmp.0));
-            let _ = DeleteDC(dc);
-            bgra_em_png(buf, tam, tam)
-        }
-    }
-
-    /// pixels BGRA do Windows → PNG; imagem vazia não vale (o dock mostraria um quadro em branco)
-    fn bgra_em_png(mut buf: Vec<u8>, wd: i32, ht: i32) -> Option<String> {
-        if buf.is_empty() {
-            return None;
-        }
-        // ícone antigo, sem transparência: o Windows devolve tudo com transparência zero
-        if buf.chunks_exact(4).all(|p| p[3] == 0) {
-            if buf.iter().all(|b| *b == 0) {
-                return None;
-            }
-            for p in buf.chunks_exact_mut(4) {
-                p[3] = if p[0] | p[1] | p[2] == 0 { 0 } else { 255 };
-            }
-        }
-        for px in buf.chunks_exact_mut(4) {
-            px.swap(0, 2);
-        }
-        let mut png_bytes = Vec::new();
-        {
-            let mut enc = png::Encoder::new(&mut png_bytes, wd as u32, ht as u32);
-            enc.set_color(png::ColorType::Rgba);
-            enc.set_depth(png::BitDepth::Eight);
-            let mut wr = enc.write_header().ok()?;
-            wr.write_image_data(&buf).ok()?;
-        }
-        use base64::Engine;
-        Some(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png_bytes)))
-    }
-
     /// miniatura do arquivo (foto, vídeo, PDF…) ou o ícone dele, para a pilha de Downloads
     pub fn miniatura(caminho: &str, tam: i32) -> Option<String> {
         imagem(caminho, tam, false)
@@ -949,6 +897,25 @@ mod w {
         // o dock toca a animação ele mesmo: o aviso de "minimizou" dessa janela não toca outra
         suprimir(h);
         Some((png(&f)?, f.r))
+    }
+
+    /// foto pequena da janela, para a prévia do dock (minimizada: a última foto que ficou guardada)
+    pub fn previa(h: isize) -> Option<(String, [i32; 4])> {
+        let f = tirar_foto(hwnd(h), 460).or_else(|| fotos().lock().ok()?.get(&h).cloned())?;
+        Some((png(&f)?, f.r))
+    }
+
+    /// deixa o processo vir para a frente (o menu de um ícone da bandeja só fecha direito assim)
+    pub fn deixar_vir(pid: u32) {
+        use windows::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow;
+        unsafe {
+            if AllowSetForegroundWindow(pid).is_err() {
+                // um Alt rápido libera o Windows, como em focar()
+                let alt = [tecla(VK_MENU, false), tecla(VK_MENU, true)];
+                SendInput(&alt, std::mem::size_of::<INPUT>() as i32);
+                let _ = AllowSetForegroundWindow(pid);
+            }
+        }
     }
 
     /// foto guardada de uma janela minimizada (para ela sair do ícone ao restaurar)
@@ -1635,7 +1602,7 @@ mod w {
 }
 
 #[cfg(windows)]
-pub use w::{cursor_tela, cursor_na_janela, por_cima_ja, esconder_orfas, afastar_da_barra, por_cima, abrir_com, frente_cobre, miniatura, pasta, bateria, frente, janela_acao, menu_comando, menu_itens, sistema, teclas, abrir, animacoes, atalho, captura, fechar, fixados_windows, focar, foto_guardada, foto_janela, janelas, minimizar, reservar, sem_anim, tecla_win, tela_cheia, todos_apps};
+pub use w::{previa, deixar_vir, cursor_tela, cursor_na_janela, por_cima_ja, esconder_orfas, afastar_da_barra, por_cima, abrir_com, frente_cobre, miniatura, pasta, bateria, frente, janela_acao, menu_comando, menu_itens, sistema, teclas, abrir, animacoes, atalho, captura, fechar, fixados_windows, focar, foto_guardada, foto_janela, janelas, minimizar, reservar, sem_anim, tecla_win, tela_cheia, todos_apps};
 
 #[cfg(windows)]
 pub fn barra(esconder: bool) {
@@ -1715,6 +1682,12 @@ pub fn fixados_windows() -> Vec<App> {
 }
 #[cfg(not(windows))]
 pub fn sem_anim(_h: isize, _m: bool) {}
+#[cfg(not(windows))]
+pub fn previa(_h: isize) -> Option<(String, [i32; 4])> {
+    None
+}
+#[cfg(not(windows))]
+pub fn deixar_vir(_p: u32) {}
 #[cfg(not(windows))]
 pub fn foto_guardada(_h: isize) -> Option<(String, [i32; 4])> {
     None

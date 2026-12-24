@@ -21,6 +21,14 @@ jobs:
           workspaces: |
             ./src-tauri -> target
             ./instalador/src-tauri -> target
+      - name: Ícones perto do relógio (teste de verdade)
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          cargo run --manifest-path testes/bandeja/Cargo.toml 2>&1 | Tee-Object -Variable saida
+          $cod = $LASTEXITCODE
+          $saida | Where-Object { $_ -cmatch "^error|^warning|FALHA|-->" } | ForEach-Object { Write-Output "::warning::$_" }
+          if ($cod -ne 0) { exit 1 }
       - run: npm ci
       - run: npm run build
       - run: npx vite build --config instalador/vite.config.ts

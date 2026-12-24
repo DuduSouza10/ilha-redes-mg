@@ -7,3 +7,4 @@ src-tauri/gen
 instalador/dist
 instalador/src-tauri/target
 instalador/src-tauri/gen
+testes/*/target

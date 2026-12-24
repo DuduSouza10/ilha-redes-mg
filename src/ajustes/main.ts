@@ -117,6 +117,7 @@ function dock() {
   ${sl("dockTam", "Tamanho do dock", "Também dá para arrastar a linha do meio do dock", 36, 80, 2, FMTS.dockTam)}
   ${sw("dockZoom", "Aumentar os ícones perto do mouse", "Os ícones crescem quando o mouse passa por cima")}
   ${sl("dockZoomMax", "Tamanho no zoom", "Quanto o ícone cresce", 1.2, 2.2, 0.1, FMTS.dockZoomMax)}
+  ${sw("dockPrevia", "Mostrar as janelas ao passar o mouse", "Parando o mouse num app aberto, aparecem as janelas dele em miniatura: clique para ir até uma ou feche pelo ×")}
   <div class="grupo">Apps e ícones</div>
   ${lin("Apps fixos", "Voltar para os mesmos apps fixados na barra de tarefas do Windows", `<button class="bt" data-acao="dockfixos">Refazer</button>`)}
   ${lin("Ícones trocados", "Voltar todos os ícones para os originais", `<button class="bt" data-acao="dockicones">Voltar</button>`)}
@@ -124,6 +125,7 @@ function dock() {
   <div class="grupo">Barra de menus</div>
   ${sw("menuOn", "Barra de menus no alto da tela", "Como a do Mac: o menu do JetPeeky (sobre o PC, suspender, reiniciar, desligar), o nome do app da frente e os menus dele, e à direita bateria, Wi-Fi, som, busca, data e hora. O notch do JetPeeky fica por cima dela")}
   ${seg("menuTela", "Mostrar a barra em", mons.length > 1 ? "Na tela principal, numa tela escolhida ou em todas as telas" : "Só uma tela conectada agora", [["principal", "Principal"], ...(mons.length > 1 ? mons.map((m, i): [string, string] => [m.name || String(i), `Monitor ${i + 1}${m.name === primNome ? " ★" : ""}`]) : []), ...(mons.length > 1 ? [["todas", "Todas as telas"] as [string, string]] : [])])}
+  ${sw("menuApps", "Ícones dos apps na barra", "Os ícones que o Windows deixa recolhidos perto do relógio ficam à direita na barra. Clique, clique duplo e botão direito funcionam como lá")}
   ${sw("menuReserva", "Janelas começam abaixo da barra", "Ligado, as janelas maximizadas ficam abaixo da barra de menus. Desligado, a barra fica por cima delas")}
   <p class="nota">Apps com os menus clássicos do Windows (Arquivo, Editar…) mostram os menus de verdade deles na barra. Nos outros, a barra mostra menus padrão que mandam os atalhos de teclado para o app (Ctrl+Z, Ctrl+C, F11…).</p>
   <p class="nota">No dock: botão direito num ícone para manter no dock, remover, trocar o ícone ou fechar. Arraste os fixos para mudar a ordem. Botão direito no dock: Menu Iniciar, Wi-Fi e som, notificações. No Launchpad, botão direito num app para mantê-lo no dock ou tirá-lo da grade; segurando o clique, os ícones tremem e mostram o × para tirar.</p>

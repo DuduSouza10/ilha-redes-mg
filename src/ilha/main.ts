@@ -2182,7 +2182,7 @@ async function iniciar() {
 /* ---------- dock no estilo do Mac (no lugar da barra de tarefas) ----------
    Ligado: a barra do Windows some e o dock reserva o espaço embaixo. Desligado: a barra volta como era
    (também devolve a barra se o JetPeeky tiver fechado de mau jeito com o dock ligado). */
-let dockAntes = "", menuAntes = "";
+let dockAntes = "", menuAntes = "", appsAntes = "";
 async function sincronizarDock() {
   if (secundaria) return;
   // tecla Windows sozinha abre o Launchpad (só com o dock ligado)
@@ -2194,6 +2194,9 @@ async function sincronizarDock() {
     // a área livre da tela muda com a barra: o notch vai para logo abaixo dela
     setTimeout(() => cobrirTela().then(() => go(S)), 700);
   }
+  // ícones dos apps (os recolhidos perto do relógio) na barra de menus
+  const ka = String(!!cfg.menuOn && cfg.menuApps !== false);
+  if (ka !== appsAntes) { const antes = appsAntes; appsAntes = ka; if (ka === "true" || antes) invoke("bandeja_ligar", { ligar: ka === "true" }).catch(() => {}); }
   const k = `${!!cfg.dockOn}|${dockAltura(cfg)}|${cfg.dockLado}|${cfg.dockTela}`;
   if (k === dockAntes) return;
   const mudouEspaco = dockAntes !== "";

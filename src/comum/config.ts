@@ -80,6 +80,8 @@ export type Cfg = {
   dockZoom: boolean;
   /** quanto o ícone cresce no zoom (1.2 a 2.2) */
   dockZoomMax: number;
+  /** passar o mouse num app aberto mostra as janelas dele */
+  dockPrevia: boolean;
   /** borda da tela onde fica o dock */
   dockLado: "baixo" | "esquerda" | "direita";
   /** em que tela fica o dock: "principal", "todas" ou o nome de uma tela */
@@ -96,6 +98,8 @@ export type Cfg = {
   menuReserva: boolean;
   /** em que tela fica a barra de menus: "principal", "todas" ou o nome de uma tela */
   menuTela: string;
+  /** ícones dos apps (os que ficam recolhidos perto do relógio do Windows) na barra de menus */
+  menuApps: boolean;
   /** esconder a barra de menus e mostrar quando o mouse encosta no alto da tela */
   menuAuto: boolean;
   /** mantém a extensão do Chrome (Coletor JMS) atualizada sozinha */
@@ -108,7 +112,7 @@ export const PADRAO: Cfg = {
   look: "grafite", acc: "#f5a524", size: "n", pos: "center", ease: "elastica",
   ativos: ["sla", "semmov", "entregas", "backlog", "coletas"],
   atalho: "CommandOrControl+Shift+Space", alertas: true, intervalo: 5, configurado: false, apelido: "", player: true,
-  escala: 1, vizSens: 1, barra: true, banner: true, bannerSeg: 9, fechaSeg: 3, capaGira: true, parada: ["hora", "sla", "backlog", "semmov"], forma: "notch", dormir: true, corAlbum: true, monitor: "principal", notifs: true, semBalao: true, dormirSeg: 30, olhos: "pilula", bolinha: "maomao", bolPos: "canto", olhosSeguem: true, escopo: { tipo: "geral", nome: "" }, satOn: true, satEstilo: "anel", satInd: "rodizio", satLarg: 1, largura: 1, extAuto: true, extPasta: "", dockOn: false, dockTema: "escuro", dockTeclaWin: true, dockReserva: false, dockAuto: false, dockTam: 50, dockZoom: true, dockZoomMax: 1.7, dockLado: "baixo", dockTela: "principal", dockIntel: true, dockExplorador: "arquivos", naoPerturbe: false, menuOn: false, menuReserva: true, menuTela: "todas", menuAuto: false,
+  escala: 1, vizSens: 1, barra: true, banner: true, bannerSeg: 9, fechaSeg: 3, capaGira: true, parada: ["hora", "sla", "backlog", "semmov"], forma: "notch", dormir: true, corAlbum: true, monitor: "principal", notifs: true, semBalao: true, dormirSeg: 30, olhos: "pilula", bolinha: "maomao", bolPos: "canto", olhosSeguem: true, escopo: { tipo: "geral", nome: "" }, satOn: true, satEstilo: "anel", satInd: "rodizio", satLarg: 1, largura: 1, extAuto: true, extPasta: "", dockOn: false, dockTema: "escuro", dockTeclaWin: true, dockReserva: false, dockAuto: false, dockTam: 50, dockZoom: true, dockZoomMax: 1.7, dockPrevia: true, dockLado: "baixo", dockTela: "principal", dockIntel: true, dockExplorador: "arquivos", naoPerturbe: false, menuOn: false, menuReserva: true, menuTela: "todas", menuApps: true, menuAuto: false,
 };
 
 const CHAVE = "ilha-cfg";

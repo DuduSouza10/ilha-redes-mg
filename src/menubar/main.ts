@@ -238,6 +238,59 @@ function desenhar() {
   area();
 }
 
+/* ---------- ícones dos apps (os que o Windows deixa recolhidos perto do relógio) ----------
+   Ficam à esquerda da bateria, como no Mac. O que não couber entre o notch e a bateria vai para a setinha.
+   Clique, clique duplo, botão do meio e botão direito vão para o app, que abre o menu ou a janela dele. */
+type IconeApp = { chave: string; img: string; dica: string };
+let apps: IconeApp[] = [], appsAberto = false, notchAte = 0, sigApps = "";
+const appHtml = (a: IconeApp) => `<button class="ap" data-ap="${esc(a.chave)}" title="${esc(a.dica)}" aria-label="${esc(a.dica)}"><img src="${a.img}" alt="" draggable="false"></button>`;
+/** quantos ícones cabem entre o notch (ou os menus do app) e a bateria */
+function cabem() {
+  const dir = $("#dir").getBoundingClientRect(), esq = $("#esq").lastElementChild?.getBoundingClientRect();
+  return Math.max(0, Math.floor((dir.left - Math.max(notchAte, esq?.right ?? 0) - 14) / 28));
+}
+function desenharApps() {
+  const lista = cfg.menuApps === false ? [] : apps, n = cabem();
+  const todos = lista.length <= n, nesta = todos ? lista : lista.slice(0, Math.max(0, n - 1)), resto = todos ? [] : lista.slice(nesta.length);
+  if (!resto.length) appsAberto = false;
+  const sig = JSON.stringify([nesta.map((a) => [a.chave, a.dica, a.img.length, a.img.slice(-40)]), resto.map((a) => [a.chave, a.dica, a.img.length, a.img.slice(-40)]), appsAberto]);
+  if (sig === sigApps) return;
+  sigApps = sig;
+  $("#apps").innerHTML = (resto.length ? `<button class="ap mais ${appsAberto ? "on" : ""}" data-mais title="Mais ícones de apps"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 6l4.5 4.5L12.5 6"/></svg></button>` : "") + nesta.map(appHtml).join("");
+  let g = document.querySelector<HTMLElement>("#apps-mais");
+  if (!appsAberto) { g?.remove(); area(); return; }
+  if (!g) { g = document.createElement("div"); g.id = "apps-mais"; g.className = "lista apps-mais"; g.dataset.nivel = "0"; document.body.append(g); }
+  g.innerHTML = resto.map(appHtml).join("");
+  g.style.setProperty("--col", String(Math.min(5, Math.max(1, resto.length))));
+  const b = $("#apps [data-mais]").getBoundingClientRect(), r = g.getBoundingClientRect();
+  g.style.left = Math.max(4, Math.min(innerWidth - r.width - 4, b.left + b.width / 2 - r.width / 2)) + "px";
+  g.style.top = b.bottom + 5 + "px";
+  area();
+}
+function fecharApps() { if (!appsAberto) return; appsAberto = false; desenharApps(); }
+const lerApps = async () => { apps = cfg.menuApps === false ? [] : await invoke<IconeApp[]>("bandeja_lista").catch(() => apps); desenharApps(); };
+listen("icones-apps", lerApps);
+async function lacoNotch() {
+  for (;;) {
+    // com o notch aberto (card, painel) não vem nada: vale o tamanho dele fechado
+    const v = await invoke<number | null>("menu_notch").catch(() => null);
+    if (v != null && Math.abs(v - notchAte) > 2) { notchAte = v; }
+    desenharApps();
+    await wait(600);
+  }
+}
+function clicarApp(b: HTMLElement, botao: "esq" | "dir" | "duplo" | "meio") {
+  const r = b.getBoundingClientRect();
+  invoke("bandeja_clicar", { chave: b.dataset.ap, botao, r: [r.left, r.top, r.width, r.height] }).catch(() => {});
+  // o app vai abrir o menu ou a janela dele: a gavetinha sai da frente (menos no clique simples, que pode virar duplo)
+  if (botao !== "esq") fecharApps();
+  else setTimeout(fecharApps, 450);
+}
+const botaoDeApp = (e: Event) => (e.target as HTMLElement).closest<HTMLElement>("[data-ap]");
+document.addEventListener("click", (e) => { const b = botaoDeApp(e); if (b) clicarApp(b, e.detail >= 2 ? "duplo" : "esq"); });
+document.addEventListener("auxclick", (e) => { const b = botaoDeApp(e); if (b && e.button === 1) clicarApp(b, "meio"); });
+document.addEventListener("contextmenu", (e) => { e.preventDefault(); const b = botaoDeApp(e); if (b) clicarApp(b, "dir"); });
+
 /* ---------- menus abertos ---------- */
 let aberto: number | null = null;
 let gen = 0;
@@ -307,6 +360,8 @@ $("#barra").addEventListener("mousedown", (e) => {
   if (t) { e.preventDefault(); fecharPainel(); const i = +t.dataset.m!; if (aberto === i) fecharMenus(); else abrirMenu(i); return; }
   const s = (e.target as HTMLElement).closest<HTMLElement>("[data-st]");
   fecharMenus();
+  if ((e.target as HTMLElement).closest("[data-mais]")) { e.preventDefault(); fecharPainel(); appsAberto = !appsAberto; desenharApps(); return; }
+  if (!(e.target as HTMLElement).closest("[data-ap]")) fecharApps();
   if (!s) { fecharPainel(); return; }
   const st = s.dataset.st;
   // os botões da direita abrem os painéis do próprio JetPeeky (como no Mac), não os do Windows
@@ -323,10 +378,10 @@ $("#barra").addEventListener("mouseover", (e) => {
 });
 document.addEventListener("mousedown", (e) => {
   const t = e.target as HTMLElement;
-  if (!t.closest("#barra") && !t.closest(".lista") && !t.closest("#aviso")) fecharMenus();
+  if (!t.closest("#barra") && !t.closest(".lista") && !t.closest("#aviso")) { fecharMenus(); fecharApps(); }
   if (!t.closest("#barra") && !t.closest("#painel")) fecharPainel();
 });
-addEventListener("blur", () => { fecharMenus(); fecharPainel(); });
+addEventListener("blur", () => { fecharMenus(); fecharPainel(); fecharApps(); });
 configurarPaineis(() => { area(); $("#barra").classList.toggle("oculta", escondida()); document.querySelectorAll<HTMLElement>("[data-st]").forEach((b) => b.classList.toggle("on", painelDe(b.dataset.st!) === painelAberto())); });
 const painelDe = (st: string) => ({ rede: "wifi", som: "som", bat: "bat", central: "central", hora: "notifs" } as Record<string, string>)[st] ?? null;
 
@@ -354,7 +409,7 @@ function area() {
 let telaCheia = false, revelada = false, saiuEm = 0;
 /** a barra de menus fica sempre à mostra, menos com algo em tela cheia (vídeo em tela cheia, F11): aí ela
     some, junto com o notch, e volta quando o mouse encosta no alto da tela (como no Mac) */
-const escondida = () => telaCheia && !revelada && aberto == null && $("#aviso").hidden && !painelAberto();
+const escondida = () => telaCheia && !revelada && aberto == null && !appsAberto && $("#aviso").hidden && !painelAberto();
 let avisouOculta: boolean | null = null;
 function avisarNotch() {
   const o = escondida();
@@ -371,7 +426,7 @@ async function lacoBorda() {
       const [x, y] = p;
       const naTela = x >= 0 && x <= innerWidth && y >= -1;
       if (!revelada) { if (naTela && y <= 1) { revelada = true; saiuEm = 0; desenhar(); } }
-      else if (naTela && y <= 30 || aberto != null || painelAberto()) saiuEm = 0;
+      else if (naTela && y <= 30 || aberto != null || appsAberto || painelAberto()) saiuEm = 0;
       else if (!saiuEm) saiuEm = Date.now();
       else if (Date.now() - saiuEm > 450) { revelada = false; saiuEm = 0; desenhar(); }
     }
@@ -407,10 +462,14 @@ addEventListener("online", () => { desenhar(); conferirRede(); setTimeout(confer
 addEventListener("offline", () => { desenhar(); conferirRede(); });
 
 const acharArquivos = async () => { arquivosExe = await arquivos(cfg); sigEsq = ""; desenhar(); };
-listen("cfg", () => { cfg = lerCfg(); sigEsq = ""; acharArquivos(); });
+listen("cfg", () => { cfg = lerCfg(); sigEsq = ""; acharArquivos(); lerApps(); });
 acharArquivos();
 
 desenhar();
 laco();
 lacoStatus();
 lacoBorda();
+lerApps();
+lacoNotch();
+// o aviso de mudança pode se perder (barra recém-criada): confere de vez em quando
+setInterval(lerApps, 20000);

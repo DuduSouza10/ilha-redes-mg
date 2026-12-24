@@ -182,18 +182,22 @@ function noDock(x: number, y: number, folga = 20) {
   return y >= r.top - Z && x >= r.left - folga && x <= r.right + folga;
 }
 document.addEventListener("mousemove", (e) => {
-  const dentro = noDock(e.clientX, e.clientY);
+  // em cima das miniaturas das janelas: os ícones voltam ao tamanho normal
+  const naPrevia = !!(e.target as HTMLElement).closest("#previa");
+  const dentro = !naPrevia && noDock(e.clientX, e.clientY);
   if ((!dentro && mouseX == null) || !$("#menu").hidden) return;
   mouseX = dentro ? (deLado() ? e.clientY : e.clientX) : null;
   aplicarZoom();
   const it = (e.target as HTMLElement).closest<HTMLElement>(".it");
   mostrarNome(it && dentro && $("#menu").hidden ? it : null);
+  if (dentro) pensarPrevia(it ? acha(it.dataset.k!) ?? null : null);
 });
 document.addEventListener("mouseleave", () => { mouseX = null; base = null; aplicarZoom(); mostrarNome(null); });
 
 function mostrarNome(el: HTMLElement | null) {
   const n = $("#nome");
-  if (!el || pilha) { n.hidden = true; return; }
+  // com as miniaturas das janelas abertas, o nome já está no alto delas
+  if (!el || pilha || prev?.k === el.dataset.k) { n.hidden = true; return; }
   const it = acha(el.dataset.k!);
   if (!it) { n.hidden = true; return; }
   n.textContent = it.nome;
@@ -221,6 +225,7 @@ function area() {
   }
   if (!$("#menu").hidden) rs.push($("#menu").getBoundingClientRect());
   if (pilha) rs.push($("#pilha").getBoundingClientRect());
+  if (prev) rs.push($("#previa").getBoundingClientRect());
   rs = rs.filter((r) => r.width > 0 && r.height > 0);
   const x1 = Math.min(...rs.map((r) => r.left)), y1 = Math.min(...rs.map((r) => r.top)), x2 = Math.max(...rs.map((r) => r.right)), y2 = Math.max(...rs.map((r) => r.bottom));
   const a = rs.length ? { x: x1 - 4, y: y1 - 8, w: x2 - x1 + 8, h: y2 - y1 + 12 } : { x: 0, y: 0, w: 0, h: 0 };
@@ -273,7 +278,7 @@ async function lacoBorda() {
         if (naTela && borda) { revelado = true; saiuEm = 0; desenhar(); invoke("dock_frente").catch(() => {}); }
       } else {
         const perto = naTela && noDock(x, y, 30);
-        if (perto || !$("#menu").hidden || pilha) saiuEm = 0;
+        if (perto || !$("#menu").hidden || pilha || prev) saiuEm = 0;
         else if (!saiuEm) saiuEm = Date.now();
         else if (Date.now() - saiuEm > 500) { revelado = false; saiuEm = 0; mouseX = null; aplicarZoom(); mostrarNome(null); desenhar(); }
       }
@@ -289,7 +294,8 @@ async function laco() {
     janelas = js;
     telaCheia = tc;
     desenhar();
-    await wait(700);
+    conferirPrevia();
+    await wait(prev ? 350 : 700);
   }
 }
 
@@ -303,6 +309,7 @@ function abrirApp(it: Item) {
 }
 async function clicar(it: Item) {
   fecharMenu();
+  fecharPrevia(it.k);
   if (it.k === "launchpad") return invoke("dock_launchpad", { abrir: true }).catch(() => {});
   if (it.k === "jetpeeky") return emitTo("ilha", "abrir-painel", null).catch(() => {});
   if (it.k === "downloads") return pilha ? fecharPilha() : abrirPilha(it);
@@ -392,6 +399,7 @@ type Op = { t: string; f: () => void; perigo?: boolean } | "-";
 let paraIcone: Item | null = null;
 /** abre o menu ao lado do dock, na altura (ou na largura) do ponto clicado */
 function abrirMenu(ops: Op[], x: number, y: number) {
+  fecharPrevia();
   const m = $("#menu");
   m.innerHTML = ops.map((o, i) => (o === "-" ? `<hr>` : `<button data-i="${i}" class="${o.perigo ? "perigo" : ""}">${esc(o.t)}</button>`)).join("");
   m.hidden = false;
@@ -487,6 +495,7 @@ $("#barra").addEventListener("dragstart", (e) => {
   if (!el) return e.preventDefault();
   arrastando = el.dataset.k!;
   el.classList.add("arrastando");
+  fecharPrevia(arrastando);
   e.dataTransfer?.setData("text/plain", arrastando);
 });
 $("#barra").addEventListener("dragover", (e) => {
@@ -506,6 +515,7 @@ let redim: { x: number; y: number; tam: number } | null = null;
 $("#barra").addEventListener("mousedown", (e) => {
   if (!(e.target as HTMLElement).closest(".sep") || e.button !== 0) return;
   e.preventDefault();
+  fecharPrevia();
   redim = { x: e.clientX, y: e.clientY, tam: Number(cfg.dockTam) || 50 };
   mouseX = null; aplicarZoom(); mostrarNome(null);
   document.body.classList.add("redim");
@@ -543,6 +553,7 @@ async function abrirDownloads() {
 }
 async function abrirPilha(it: Item) {
   fecharMenu();
+  fecharPrevia();
   pastaDownloads ||= (await invoke<string | null>("dock_pasta", { qual: "downloads" }).catch(() => null)) ?? "";
   if (!pastaDownloads) return;
   pilhaArqs = await invoke<Arq[]>("dock_recentes", { pasta: pastaDownloads, n: 30 }).catch(() => []);
@@ -612,7 +623,146 @@ setInterval(async () => {
   else if (agora - longeDesde > 900) { longeDesde = 0; fecharPilha(); }
 }, 120);
 
-listen("cfg", () => { cfg = lerCfg(); base = null; acharArquivos(); desenhar(true); });
+/* ---------- janelas do app ao passar o mouse ----------
+   Parando o mouse num app aberto, as janelas dele aparecem em miniatura em cima do ícone (ou ao lado, com o dock
+   num lado da tela). Clicar vai para a janela (a minimizada sai do ícone, com a animação); o × fecha ela. Passar
+   para outro ícone troca as miniaturas; saindo de perto, some. As fotos se atualizam enquanto está aberto. */
+let prev: { k: string; hs: number[] } | null = null;
+/** ícone em que o mouse está parando, e o que foi clicado (não reabre até o mouse sair dele) */
+let prevAlvo: string | null = null, prevT = 0, prevCalado: string | null = null, prevGen = 0;
+const prevFotos = new Map<number, string>();
+const janelasDe = (it: Item) => [...it.js].sort((a, b) => a.hwnd - b.hwnd);
+function pensarPrevia(it: Item | null) {
+  if (cfg.dockPrevia === false || pilha || arrastando || redim) return;
+  const k = it?.k ?? null;
+  if (k !== prevCalado) prevCalado = null;
+  if (k === prevAlvo) return;
+  prevAlvo = k;
+  clearTimeout(prevT);
+  // no vão entre dois ícones, espera um pouco antes de fechar; num app sem janela aberta, fecha
+  if (!it || !it.js.length || prevCalado === k) { if (prev) prevT = window.setTimeout(() => fecharPrevia(), it ? 120 : 300); return; }
+  if (prev?.k === k) return;
+  prevT = window.setTimeout(() => { const x = prevAlvo && acha(prevAlvo); if (x && x.js.length) abrirPrevia(x); }, prev ? 130 : 380);
+}
+function abrirPrevia(it: Item) {
+  if (!$("#menu").hidden || pilha || (escondivel() && !revelado)) return;
+  prev = { k: it.k, hs: [] };
+  prevGen++;
+  desenharPrevia(it);
+  mostrarNome(null);
+  fotografarPrevia(prevGen);
+}
+function desenharPrevia(it: Item) {
+  if (!prev) return;
+  const js = janelasDe(it), el = $("#previa");
+  prev.hs = js.map((j) => j.hwnd);
+  const deitado = lado() === "baixo";
+  // muitas janelas: miniaturas menores, para caberem
+  const larg = deitado ? Math.round(Math.max(112, Math.min(204, (innerWidth - 60) / js.length - 10))) : 190;
+  el.className = "previa" + (deitado ? "" : " em-pe");
+  el.style.setProperty("--pw", larg + "px");
+  el.innerHTML = `<div class="pv-tit"><b>${esc(it.nome)}</b>${js.length > 1 ? `<span>${js.length} janelas</span>` : ""}</div><div class="pv-js">${js.map((j) => {
+    const f = prevFotos.get(j.hwnd);
+    return `<div class="pv ${j.ativa ? "ativa" : ""} ${j.minimizada ? "min" : ""}" data-h="${j.hwnd}" title="${esc(j.titulo)}"><span class="pv-img">${f ? `<img src="${f}" alt="">` : htmlIcone(it)}</span><span class="pv-nome">${esc(j.titulo)}</span><button class="pv-x" aria-label="Fechar a janela">×</button></div>`;
+  }).join("")}</div>`;
+  el.hidden = false;
+  posicionarPrevia(it);
+  area();
+}
+function posicionarPrevia(it: Item) {
+  const el = $("#previa"), ic = document.querySelector<HTMLElement>(`#barra [data-k="${CSS.escape(it.k)}"]`);
+  if (!ic) return;
+  const r = ic.getBoundingClientRect(), b = barra().getBoundingClientRect(), p = el.getBoundingClientRect(), S = Number(cfg.dockTam) || 50;
+  // acima do ícone já ampliado
+  const folga = (cfg.dockZoom ? S * ((Number(cfg.dockZoomMax) || 1.7) - 1) : 0) + 8;
+  const meio = (v: number, tam: number, max: number) => Math.max(8, Math.min(max - tam - 8, v - tam / 2)) + "px";
+  if (lado() === "esquerda") { el.style.left = b.right + folga + "px"; el.style.top = meio(r.top + r.height / 2, p.height, innerHeight); }
+  else if (lado() === "direita") { el.style.left = Math.max(4, b.left - p.width - folga) + "px"; el.style.top = meio(r.top + r.height / 2, p.height, innerHeight); }
+  else { el.style.left = meio(r.left + r.width / 2, p.width, innerWidth); el.style.top = Math.max(4, b.top - p.height - folga) + "px"; }
+}
+/** tira as fotos das janelas e repete enquanto a prévia estiver aberta */
+async function fotografarPrevia(g: number) {
+  while (prev && g === prevGen) {
+    for (const h of [...prev.hs]) {
+      const f = await invoke<Foto | null>("dock_previa", { hwnd: h }).catch(() => null);
+      if (!prev || g !== prevGen) return;
+      if (!f || prevFotos.get(h) === f.img) continue;
+      prevFotos.set(h, f.img);
+      const c = $("#previa").querySelector(`[data-h="${h}"] .pv-img`);
+      const im = c?.querySelector<HTMLImageElement>(":scope > img");
+      if (im) im.src = f.img; else if (c) c.innerHTML = `<img src="${f.img}" alt="">`;
+    }
+    await wait(1200);
+  }
+}
+/** `calar`: o ícone clicado, para a prévia não abrir de novo com o mouse parado nele */
+function fecharPrevia(calar?: string) {
+  clearTimeout(prevT);
+  prevAlvo = calar ?? null;
+  prevCalado = calar ?? null;
+  if (!prev) return;
+  prev = null; prevGen++;
+  $("#previa").hidden = true;
+  // fotos só das janelas que ainda existem
+  const vivas = new Set(janelas.map((j) => j.hwnd));
+  for (const h of prevFotos.keys()) if (!vivas.has(h)) prevFotos.delete(h);
+  area();
+}
+/** janela abriu, fechou ou mudou de nome com a prévia aberta */
+function conferirPrevia() {
+  if (!prev) return;
+  const it = acha(prev.k);
+  if (!it || !it.js.length) return fecharPrevia();
+  const js = janelasDe(it);
+  if (js.map((j) => j.hwnd).join() !== prev.hs.join()) return desenharPrevia(it);
+  for (const j of js) {
+    const c = $("#previa").querySelector<HTMLElement>(`[data-h="${j.hwnd}"]`);
+    if (!c) continue;
+    c.classList.toggle("ativa", j.ativa); c.classList.toggle("min", j.minimizada);
+    const n = c.querySelector(".pv-nome")!;
+    if (n.textContent !== j.titulo) { n.textContent = j.titulo; c.title = j.titulo; }
+  }
+}
+function fecharJanela(h: number) {
+  invoke("dock_fechar", { hwnd: h }).catch(() => {});
+  // some da prévia na hora; se o app perguntar algo e não fechar, ela volta sozinha
+  $("#previa").querySelector(`[data-h="${h}"]`)?.classList.add("saindo");
+  setTimeout(() => $("#previa").querySelector(`[data-h="${h}"]`)?.classList.remove("saindo"), 2500);
+}
+$("#previa").addEventListener("click", (e) => {
+  const c = (e.target as HTMLElement).closest<HTMLElement>("[data-h]");
+  const it = prev && acha(prev.k);
+  if (!c || !it) return;
+  const h = +c.dataset.h!, j = it.js.find((x) => x.hwnd === h);
+  if (!j) return;
+  if ((e.target as HTMLElement).closest(".pv-x")) return fecharJanela(h);
+  fecharPrevia(it.k);
+  if (j.minimizada) restaurarComAnim(it, j);
+  else invoke("dock_focar", { hwnd: h }).catch(() => {});
+});
+$("#previa").addEventListener("auxclick", (e) => {
+  const c = (e.target as HTMLElement).closest<HTMLElement>("[data-h]");
+  if (c && e.button === 1) fecharJanela(+c.dataset.h!);
+});
+// longe do dock e das miniaturas por um instante: fecha (o mouse fora da área do dock não manda evento)
+let prevLonge = 0;
+setInterval(async () => {
+  if (!prev) { prevLonge = 0; return; }
+  const p = await invoke<[number, number] | null>("cursor_pos").catch(() => null);
+  if (!p || !prev) return;
+  const [x, y] = p, r = $("#previa").getBoundingClientRect(), b = barra().getBoundingClientRect();
+  const nela = x >= r.left - 12 && x <= r.right + 12 && y >= r.top - 12 && y <= r.bottom + 12;
+  // o caminho entre o ícone e as miniaturas também conta como perto
+  const ic = document.querySelector(`#barra [data-k="${CSS.escape(prev.k)}"]`)?.getBoundingClientRect();
+  const caminho = !!ic && (deLado() ? y >= ic.top - 30 && y <= ic.bottom + 30 && x >= Math.min(r.left, b.left) && x <= Math.max(r.right, b.right) : x >= ic.left - 30 && x <= ic.right + 30 && y >= r.top && y <= b.bottom + 12);
+  const noIcones = x >= b.left && x <= b.right && y >= b.top && y <= b.bottom + 12;
+  if (nela || (caminho && prevAlvo == null)) { clearTimeout(prevT); prevAlvo = prev.k; }
+  if (nela || caminho || noIcones) prevLonge = 0;
+  else if (!prevLonge) prevLonge = Date.now();
+  else if (Date.now() - prevLonge > 260) fecharPrevia();
+}, 90);
+
+listen("cfg", () => { cfg = lerCfg(); if (cfg.dockPrevia === false) fecharPrevia(); base = null; acharArquivos(); desenhar(true); });
 listen("dock-icones", () => { meusIcones = lerIconesDock(); desenhar(true); });
 listen("dock-fixos", () => { fixos = lerFixosDock() ?? fixos; desenhar(true); });
 

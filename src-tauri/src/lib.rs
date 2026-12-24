@@ -1,5 +1,9 @@
+#[cfg(windows)]
+mod bandeja;
 mod dock;
 mod ext;
+#[cfg(windows)]
+mod hicon;
 mod midia;
 mod notif;
 mod sistema;
@@ -854,6 +858,95 @@ async fn dock_foto_janela(hwnd: isize) -> Option<FotoJanela> {
     Some(FotoJanela { img, r })
 }
 
+/// foto pequena de uma janela, para a prévia que abre ao passar o mouse no ícone do dock
+#[tauri::command]
+async fn dock_previa(hwnd: isize) -> Option<FotoJanela> {
+    let (img, r) = tauri::async_runtime::spawn_blocking(move || dock::previa(hwnd)).await.ok().flatten()?;
+    Some(FotoJanela { img, r })
+}
+
+/* ---------- ícones dos apps na barra de menus (os recolhidos perto do relógio) ---------- */
+
+#[derive(Clone, serde::Serialize)]
+struct IconeDeApp {
+    chave: String,
+    img: String,
+    dica: String,
+}
+
+/// liga ou desliga a escuta dos ícones; quando a lista muda, as barras de menus recebem "icones-apps"
+#[tauri::command]
+async fn bandeja_ligar(app: AppHandle, ligar: bool) {
+    #[cfg(windows)]
+    {
+        let _ = tauri::async_runtime::spawn_blocking(move || {
+            bandeja::ligar(ligar, move || {
+                let _ = app.emit("icones-apps", ());
+            })
+        })
+        .await;
+    }
+    #[cfg(not(windows))]
+    let _ = (app, ligar);
+}
+
+#[tauri::command]
+async fn bandeja_lista() -> Vec<IconeDeApp> {
+    #[cfg(windows)]
+    return bandeja::lista()
+        .into_iter()
+        .map(|i| {
+            // sem texto do app: o nome do programa
+            let dica = if i.dica.is_empty() { std::path::Path::new(&i.exe).file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default() } else { i.dica };
+            IconeDeApp { chave: i.chave, img: i.img, dica }
+        })
+        .collect();
+    #[cfg(not(windows))]
+    Vec::new()
+}
+
+/// clique num ícone: `r` é o lugar dele dentro da barra de menus (px lógicos)
+#[tauri::command]
+async fn bandeja_clicar(window: tauri::WebviewWindow, chave: String, botao: String, r: [f64; 4]) -> bool {
+    #[cfg(windows)]
+    {
+        let esc = window.scale_factor().unwrap_or(1.0);
+        let p = window.outer_position().unwrap_or_default();
+        let px = |v: f64| (v * esc).round() as i32;
+        let lugar = [p.x + px(r[0]), p.y + px(r[1]), px(r[2]), px(r[3])];
+        return tauri::async_runtime::spawn_blocking(move || {
+            if let Some(d) = bandeja::dono(&chave) {
+                dock::deixar_vir(d);
+            }
+            bandeja::clicar(&chave, &botao, lugar, dock::cursor_tela().unwrap_or([lugar[0], lugar[1]]))
+        })
+        .await
+        .unwrap_or(false);
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (window, chave, botao, r);
+        false
+    }
+}
+
+/// até onde vai o notch na tela desta barra de menus (px lógicos): os ícones dos apps não passam dali
+#[tauri::command]
+fn menu_notch(app: AppHandle, window: tauri::WebviewWindow, area: State<Area>) -> Option<f64> {
+    let p = window.outer_position().ok()?;
+    let areas = area.0.lock().ok()?.clone();
+    for (r, j) in app.webview_windows() {
+        if r != "ilha" && !r.starts_with("ilha-") {
+            continue;
+        }
+        if j.outer_position().map(|q| (q.x - p.x).abs() < 4 && (q.y - p.y).abs() < 200).unwrap_or(false) {
+            // com o notch aberto (painel, card) a área é outra: vale a última do notch fechado
+            return areas.get(&r).filter(|a| a[2] > 0.0 && a[1] + a[3] < 70.0).map(|a| a[0] + a[2]);
+        }
+    }
+    None
+}
+
 /// foto guardada da janela minimizada (para ela sair do ícone ao restaurar)
 #[tauri::command]
 async fn dock_foto_guardada(hwnd: isize) -> Option<FotoJanela> {
@@ -1013,7 +1106,7 @@ pub fn run() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
-        .invoke_handler(tauri::generate_handler![sessao_ler, sessao_salvar, sessao_apagar, abrir_setup, midia_controle, ilha_area, abrir_ajustes, midia_abrir, ilha_extra, ilha_extras_fechar, abrir_notif_windows, notif_baloes, cursor_pos, dock_frente, midia_nivel, ext_versao, ext_procurar, ext_escolher, ext_atualizar, salvar_print, dock_ligar, dock_janelas, dock_icone, dock_fixados, dock_apps, dock_focar, dock_minimizar, dock_fechar, dock_abrir, dock_atalho, dock_launchpad, dock_tela_cheia, dock_tecla_win, dock_foto_janela, dock_foto_guardada, dock_sem_anim, dock_anim, dock_telas, menu_ligar, menu_frente, menu_itens, menu_comando, menu_teclas, menu_janela, menu_sistema, menu_bateria, dock_pasta, dock_recentes, dock_miniatura, dock_abrir_com, existe, dock_cobre, painel_som, painel_volume, painel_mudo, painel_saida, painel_radios, painel_radio, painel_redes, painel_conectar, painel_desconectar, painel_brilho, painel_definir_brilho, painel_bateria, painel_notifs, midia_atual, menu_teclado, ocioso_seg, menu_conexao])
+        .invoke_handler(tauri::generate_handler![sessao_ler, sessao_salvar, sessao_apagar, abrir_setup, midia_controle, ilha_area, abrir_ajustes, midia_abrir, ilha_extra, ilha_extras_fechar, abrir_notif_windows, notif_baloes, cursor_pos, dock_frente, midia_nivel, ext_versao, ext_procurar, ext_escolher, ext_atualizar, salvar_print, dock_ligar, dock_janelas, dock_icone, dock_fixados, dock_apps, dock_focar, dock_minimizar, dock_fechar, dock_abrir, dock_atalho, dock_launchpad, dock_tela_cheia, dock_tecla_win, dock_foto_janela, dock_foto_guardada, dock_sem_anim, dock_anim, dock_telas, menu_ligar, menu_frente, menu_itens, menu_comando, menu_teclas, menu_janela, menu_sistema, menu_bateria, dock_pasta, dock_recentes, dock_miniatura, dock_abrir_com, existe, dock_cobre, painel_som, painel_volume, painel_mudo, painel_saida, painel_radios, painel_radio, painel_redes, painel_conectar, painel_desconectar, painel_brilho, painel_definir_brilho, painel_bateria, painel_notifs, midia_atual, menu_teclado, ocioso_seg, menu_conexao, dock_previa, bandeja_ligar, bandeja_lista, bandeja_clicar, menu_notch])
         .setup(|app| {
             let painel = MenuItem::with_id(app, "painel", "Abrir painel", true, None::<&str>)?;
             let config = MenuItem::with_id(app, "config", "Configurações", true, None::<&str>)?;
