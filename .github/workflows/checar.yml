@@ -8,14 +8,13 @@ jobs:
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - name: sonda
-        shell: pwsh
+      - shell: pwsh
         run: |
-          [Environment]::OSVersion.VersionString; (Get-CimInstance Win32_OperatingSystem).Caption
-          Get-Item C:\Windows\System32\SecurityHealthSystray.exe -ErrorAction SilentlyContinue | % { $_.VersionInfo | fl FileVersion }
-          Get-Process SecurityHealth*,SecHealthUI -ErrorAction SilentlyContinue | ft Name,Id,SessionId
-          Get-AppxPackage -AllUsers *SecHealthUI* | ft Name,Version
-          $b=[IO.File]::ReadAllBytes("C:\Windows\System32\SecurityHealthSystray.exe"); $t=[Text.Encoding]::Unicode.GetString($b)
-          [regex]::Matches($t,'[\x20-\x7e]{6,}') | % Value | select -Unique | ? { $_ -match 'defender|window|tray|class|:|Taskbar|exe' } | select -First 80
-          cargo run --manifest-path testes/bandeja/Cargo.toml -- seguranca 2>&1
+          mkdir s; copy C:\Windows\System32\SecurityHealthSystray.exe s\
+          Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows Security Health\*' -ErrorAction SilentlyContinue | fl
+          Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run' | fl
+          Get-Service SecurityHealthService,WinDefend,wscsvc -ErrorAction SilentlyContinue | ft Name,Status
+          $p=Start-Process s\SecurityHealthSystray.exe -PassThru; sleep 6; "saiu: $($p.HasExited) $($p.ExitCode)"
+          $p=Start-Process C:\Windows\System32\SecurityHealthSystray.exe -PassThru; sleep 6; "saiu: $($p.HasExited) $($p.ExitCode)"
+      - uses: actions/upload-artifact@v4
+        with: { name: s, path: s }
