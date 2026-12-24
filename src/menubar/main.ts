@@ -241,7 +241,7 @@ function desenhar() {
 /* ---------- ícones dos apps (os que o Windows deixa recolhidos perto do relógio) ----------
    Ficam à esquerda da bateria, como no Mac. O que não couber entre o notch e a bateria vai para a setinha.
    Clique, clique duplo, botão do meio e botão direito vão para o app, que abre o menu ou a janela dele. */
-type IconeApp = { chave: string; img: string; dica: string };
+type IconeApp = { chave: string; img: string; dica: string; exe?: string };
 let apps: IconeApp[] = [], appsAberto = false, notchAte = 0, sigApps = "";
 const appHtml = (a: IconeApp) => `<button class="ap" data-ap="${esc(a.chave)}" title="${esc(a.dica)}" aria-label="${esc(a.dica)}"><img src="${a.img}" alt="" draggable="false"></button>`;
 /** quantos ícones cabem entre o notch (ou os menus do app) e a bateria */
@@ -282,7 +282,24 @@ async function lacoNotch() {
     await wait(600);
   }
 }
+/** o ícone do Segurança do Windows não atende o clique repassado (quem cuida dele é um componente interno do
+    Windows): a janela dele é aberta direto, e o botão direito traz um menu nosso com as páginas principais */
+const ehSeguranca = (a?: IconeApp) => !!a && (/securityhealth/i.test(a.exe ?? "") || /^(windows security|segurança do windows)/i.test(a.dica));
+function clicarSeguranca(b: HTMLElement, botao: string) {
+  const r = b.getBoundingClientRect();
+  fecharApps();
+  if (botao === "esq") return void abrir("windowsdefender:")();
+  if (botao !== "dir") return;
+  mostrarLista([
+    { t: "Abrir Segurança do Windows", f: abrir("windowsdefender:") }, "-",
+    { t: "Proteção contra vírus e ameaças", f: abrir("windowsdefender://threat") },
+    { t: "Firewall e proteção de rede", f: abrir("windowsdefender://network/") },
+    { t: "Histórico de proteção", f: abrir("windowsdefender://history/") },
+  ], r.left, r.bottom + 1, 0);
+  area();
+}
 function clicarApp(b: HTMLElement, botao: "esq" | "dir" | "duplo" | "meio") {
+  if (ehSeguranca(apps.find((a) => a.chave === b.dataset.ap))) return clicarSeguranca(b, botao);
   const r = b.getBoundingClientRect();
   invoke("bandeja_clicar", { chave: b.dataset.ap, botao, r: [r.left, r.top, r.width, r.height] }).catch(() => {});
   // o app vai abrir o menu ou a janela dele: a gavetinha sai da frente (menos no clique simples, que pode virar duplo)
