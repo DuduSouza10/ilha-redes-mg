@@ -19,6 +19,7 @@ import { lerFoto, total, grupos, porBase, desc, CHAVES, type Chave, type Foto, t
 import { situacaoDe, type Rastreio } from "../redes/site/rastreio";
 import type { Perfil } from "../redes/site/types";
 import { lerCfg, gravarCfg, PADRAO, LOOKS, ACC, EASE, ZOOM, CORES, SITE, OLHOS, BOLINHAS, BOLPOS, SATS, lerExtStatus, gravarExtStatus, versaoMenor, dockAltura, type Cfg } from "../comum/config";
+import { procurar, escolher, type Letra, type Lrc } from "./letras";
 
 /* A janela da ilha cobre a área de trabalho inteira e é transparente. A ilha anda e muda de
    tamanho só com CSS (nada de redimensionar janela no meio da animação, que era o que travava).
@@ -603,64 +604,33 @@ isl.addEventListener("click", (e) => {
 }, true);
 
 /* ---------- letra sincronizada (do LRCLIB, um banco aberto de letras) ---------- */
-type Letra = { st: "busca" } | { st: "nada" } | { st: "inst" } | { st: "ok"; sync: boolean; linhas: { t: number; s: string }[] };
 const letras = new Map<string, Letra>();
-const chaveLetra = (m: Midia) => `${m.artista}|${m.titulo}`;
-/** tira do título o que atrapalha a busca: "(Official Video)", "feat.", e o "Artista - Música" dos vídeos */
-function limparMusica(titulo: string, artista: string) {
-  let t = titulo, a = artista.replace(/\s*-\s*Topic$/i, "").replace(/VEVO$/i, "").trim();
-  t = t.replace(/\s*[([][^)\]]*(official|oficial|video|vídeo|clipe|clip|lyric|letra|audio|áudio|visuali[sz]er|hd|4k|remaster)[^)\]]*[)\]]/gi, "").trim();
-  const m = t.match(/^(.+?)\s+[-–—]\s+(.+)$/);
-  if (m) {
-    const x = m[1].toLowerCase(), y = a.toLowerCase();
-    if (!a || x.includes(y) || y.includes(x) || /youtube|vevo|records|music|oficial|official/i.test(artista)) { a = m[1].trim(); t = m[2].trim(); }
-  }
-  t = t.replace(/\s*[([](feat|ft)\.?[^)\]]*[)\]]/i, "").replace(/\s+-\s+(remaster\w*|ao vivo|live)\b.*$/i, "").trim();
-  return { t, a };
+/** o que o banco tem dessa música (já conferido) e a duração usada para escolher */
+const achadosDe = new Map<string, { achados: Lrc[]; dur: number }>();
+const chaveLetra = (m: Midia) => `${m.artista}|${m.titulo}|${m.album ? 1 : 0}`;
+function mostrarLetra(chave: string, res: Letra) {
+  letras.set(chave, res);
+  if (!mid || chaveLetra(mid) !== chave) return;
+  document.querySelectorAll<HTMLElement>(".letra").forEach((el) => { el.innerHTML = corpoLetra(); delete el.dataset.i; el.classList.toggle("simples", res.st === "ok" && !res.sync); });
+  tickLetra();
+  // o card da música ganha a linha da letra embaixo: acerta a altura dele
+  if (S === "music" && res.st === "ok") { go("music", "d" + slot); auto(); }
 }
-function lerLrc(txt: string) {
-  const linhas: { t: number; s: string }[] = [];
-  for (const l of txt.split(/\r?\n/)) {
-    const tempos = [...l.matchAll(/\[(\d+):(\d+(?:[.:]\d+)?)\]/g)];
-    if (!tempos.length) continue;
-    const s = l.replace(/\[[^\]]*\]/g, "").trim();
-    for (const x of tempos) linhas.push({ t: Number(x[1]) * 60 + Number(x[2].replace(":", ".")), s });
-  }
-  return linhas.sort((a, b) => a.t - b.t);
-}
-type Lrc = { syncedLyrics?: string | null; plainLyrics?: string | null; instrumental?: boolean; duration?: number };
 async function buscarLetra(m: Midia) {
   const chave = chaveLetra(m);
-  if (letras.has(chave)) return;
+  if (letras.has(chave)) {
+    // logo que a música troca, o player ainda manda a duração da anterior: com a certa, escolhe de novo
+    const g = achadosDe.get(chave);
+    if (g && Math.abs(g.dur - m.dur) > 1) { g.dur = m.dur; mostrarLetra(chave, escolher(g.achados, m)); }
+    return;
+  }
   letras.set(chave, { st: "busca" });
-  const { t, a } = limparMusica(m.titulo, m.artista);
-  const api = "https://lrclib.net/api";
-  const pega = async (u: string) => { try { const r = await fetch(u); return r.ok ? await r.json() : null; } catch { return null; } };
-  const melhor = (l: Lrc[] | null) => {
-    if (!Array.isArray(l) || !l.length) return null;
-    const perto = (x: Lrc) => (m.dur > 0 && x.duration ? Math.abs(x.duration - m.dur) : 0);
-    return [...l].sort((x, y) => (+!!y.syncedLyrics - +!!x.syncedLyrics) || perto(x) - perto(y))[0];
-  };
-  let r: Lrc | null = null;
-  if (a) {
-    const q = new URLSearchParams({ track_name: t, artist_name: a });
-    if (m.album) q.set("album_name", m.album);
-    if (m.dur > 0) q.set("duration", String(Math.round(m.dur)));
-    r = await pega(`${api}/get?${q}`);
-    if (!r?.syncedLyrics) r = melhor(await pega(`${api}/search?${new URLSearchParams({ track_name: t, artist_name: a })}`)) ?? r;
-  }
-  if (!r?.syncedLyrics && !r?.plainLyrics) r = melhor(await pega(`${api}/search?${new URLSearchParams({ q: `${a} ${t}`.trim() })}`)) ?? r;
-  let res: Letra = { st: "nada" };
-  if (r?.instrumental) res = { st: "inst" };
-  else if (r?.syncedLyrics) { const linhas = lerLrc(r.syncedLyrics); if (linhas.length) res = { st: "ok", sync: true, linhas }; }
-  else if (r?.plainLyrics) res = { st: "ok", sync: false, linhas: r.plainLyrics.split(/\r?\n/).map((s) => ({ t: -1, s: s.trim() })) };
-  letras.set(chave, res);
-  if (mid && chaveLetra(mid) === chave) {
-    document.querySelectorAll<HTMLElement>(".letra").forEach((el) => { el.innerHTML = corpoLetra(); delete el.dataset.i; el.classList.toggle("simples", res.st === "ok" && !res.sync); });
-    tickLetra();
-    // o card da música ganha a linha da letra embaixo: acerta a altura dele
-    if (S === "music" && res.st === "ok") { go("music", "d" + slot); auto(); }
-  }
+  const { achados, falhou } = await procurar(m);
+  const agora = mid && chaveLetra(mid) === chave ? mid : m;
+  achadosDe.set(chave, { achados, dur: agora.dur });
+  mostrarLetra(chave, escolher(achados, agora));
+  // sem internet na hora: tenta de novo daqui a pouco
+  if (falhou && !achados.length) setTimeout(() => { letras.delete(chave); achadosDe.delete(chave); }, 30000);
 }
 /** o notch fechado mostra a linha da letra: tocando, com letra sincronizada achada */
 const letraNoNotch = () => cfg.player && !!mid?.tocando && temLetraSync();
@@ -2290,7 +2260,7 @@ async function buscarPerfil() {
 }
 listen<Midia>("midia", ({ payload }) => {
   if (!payload.titulo) { mid = null; capaAtual = ""; if (S === "idle") go("idle"); return; }
-  const nova = payload.titulo !== ultTitulo;
+  const nova = payload.titulo !== ultTitulo, outroNome = nova || payload.artista !== mid?.artista || !!(payload.capa && payload.capa !== capaAtual);
   if (payload.capa) { capaAtual = payload.capa; corDaCapa(capaAtual); }
   else if (nova) { capaAtual = ""; corDaCapa(""); }
   const tocavaAntes = !!mid?.tocando;
@@ -2308,6 +2278,8 @@ listen<Midia>("midia", ({ payload }) => {
   // música nova tocando: mostra o banner por alguns segundos
   if (nova && payload.tocando && cfg.banner && (S === "idle" || S === "bolha" || S === "reply")) musicCard();
   else if (S === "idle" && tocavaAntes !== payload.tocando) { acordar(); go("idle"); }
+  // sem o banner (ou com o artista/capa chegando depois), o nome no notch fechado troca aqui
+  else if (S === "idle" && outroNome && payload.tocando) go("idle");
   else if (S === "bolha") bolha();
 });
 /* visualizer: pergunta o nível do som quando vai desenhar (sem fila de eventos, então sem atraso) */

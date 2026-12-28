@@ -30,6 +30,8 @@ jobs:
           $saida | Where-Object { $_ -cmatch "^error|^warning|FALHA|-->" } | ForEach-Object { Write-Output "::warning::$_" }
           if ($cod -ne 0) { exit 1 }
       - run: npm ci
+      - name: Letras (só da música certa)
+        run: node testes/letras/teste.mjs
       - run: npm run build
       - run: npx vite build --config instalador/vite.config.ts
       - name: Rust da ilha
