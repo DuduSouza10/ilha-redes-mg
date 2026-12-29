@@ -29,6 +29,14 @@ jobs:
           $cod = $LASTEXITCODE
           $saida | Where-Object { $_ -cmatch "^error|^warning|FALHA|-->" } | ForEach-Object { Write-Output "::warning::$_" }
           if ($cod -ne 0) { exit 1 }
+      - name: Fora do Alt+Tab (teste de verdade)
+        timeout-minutes: 6
+        shell: pwsh
+        run: |
+          cargo run --manifest-path testes/alt-tab/Cargo.toml 2>&1 | Tee-Object -Variable saida
+          $cod = $LASTEXITCODE
+          $saida | Where-Object { $_ -cmatch "^error|^warning|FALHA|-->" } | ForEach-Object { Write-Output "::warning::$_" }
+          if ($cod -ne 0) { exit 1 }
       - run: npm ci
       - name: Letras (só da música certa)
         run: node testes/letras/teste.mjs

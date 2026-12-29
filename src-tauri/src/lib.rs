@@ -1,4 +1,6 @@
 #[cfg(windows)]
+mod alt_tab;
+#[cfg(windows)]
 mod bandeja;
 mod dock;
 mod ext;
@@ -103,7 +105,10 @@ async fn ilha_extra(app: AppHandle, rotulo: String, x: f64, y: f64, w: f64, h: f
         .build()
         .map_err(|e| e.to_string())
         // nasce deixando o clique passar: sem isso ela cobria a outra tela inteira até o mouse passar no notch
-        .map(|j| { let _ = j.set_ignore_cursor_events(true); })?;
+        .map(|j| {
+            let _ = j.set_ignore_cursor_events(true);
+            fora_do_alt_tab(&j);
+        })?;
     Ok(())
 }
 
@@ -422,6 +427,17 @@ fn hwnd_de(w: &tauri::WebviewWindow) -> isize {
     w.hwnd().map(|h| h.0 as isize).unwrap_or(0)
 }
 
+/// notch, dock, barra de menus, animação e Launchpad não são janelas para o usuário: fora do Alt+Tab e do Win+Tab
+fn fora_do_alt_tab(j: &tauri::WebviewWindow) {
+    #[cfg(windows)]
+    {
+        let h = hwnd_de(j);
+        let _ = j.run_on_main_thread(move || alt_tab::esconder(h));
+    }
+    #[cfg(not(windows))]
+    let _ = j;
+}
+
 fn lado_num(l: &str) -> u8 {
     match l {
         "esquerda" => 1,
@@ -515,7 +531,8 @@ async fn menu_ligar(app: AppHandle, ligar: bool, reservar: bool, tela: String) -
                 .focusable(false)
                 .visible(false)
                 .build()
-                .map_err(|e| e.to_string())?,
+                .map_err(|e| e.to_string())
+                .inspect(fora_do_alt_tab)?,
         };
         let (w, h) = (tam.width, (MENU_JANELA * esc).round() as u32);
         let _ = j.set_size(tauri::PhysicalSize::new(w, h));
@@ -752,7 +769,8 @@ async fn dock_ligar(app: AppHandle, ligar: bool, altura: f64, lado: Option<Strin
                 .focusable(false)
                 .visible(false)
                 .build()
-                .map_err(|e| e.to_string())?,
+                .map_err(|e| e.to_string())
+                .inspect(fora_do_alt_tab)?,
         };
         let (x, y, w, h) = match ld {
             1 => (pos.x, pos.y, faixa as u32, tam.height),
@@ -980,6 +998,7 @@ fn camada_anim(app: &AppHandle, rotulo: &str, m: [i32; 4]) -> Result<(tauri::Web
                 .build()
                 .map_err(|e| e.to_string())?;
             let _ = j.set_ignore_cursor_events(true);
+            fora_do_alt_tab(&j);
             (j, true)
         }
     };
@@ -1041,7 +1060,8 @@ async fn dock_launchpad(app: AppHandle, abrir: bool) -> Result<(), String> {
             .shadow(false)
             .visible(false)
             .build()
-            .map_err(|e| e.to_string())?,
+            .map_err(|e| e.to_string())
+            .inspect(fora_do_alt_tab)?,
     };
     // foto da tela antes de mostrar: vira o fundo desfocado (blur) do Launchpad
     let foto = tauri::async_runtime::spawn_blocking(move || dock::captura([pos.x, pos.y, tam.width as i32, tam.height as i32])).await.ok().flatten();
@@ -1131,6 +1151,9 @@ pub fn run() {
                     }
                 })
                 .build(app)?;
+            if let Some(j) = app.get_webview_window("ilha") {
+                fora_do_alt_tab(&j);
+            }
             midia::iniciar(app.handle().clone());
             vigiar_mouse(app.handle().clone());
             notif::iniciar(app.handle().clone());
