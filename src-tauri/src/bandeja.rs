@@ -302,6 +302,10 @@ fn ao_tempo(h: HWND) {
         // a barra do Windows passou na frente: um app que falou nesse instante não chegou aqui
         marcar_pergunta(v);
     }
+    // o Explorer pode ter reiniciado: a etiqueta muda
+    if v % 8 == 0 {
+        copiar_etiqueta(h);
+    }
     let marcada = PERGUNTAR.load(Ordering::SeqCst);
     if v == 10 || v == 40 || v == 120 || (marcada != 0 && v >= marcada) {
         PERGUNTAR.store(0, Ordering::SeqCst);
@@ -333,6 +337,19 @@ fn na_frente(h: HWND) -> bool {
             let _ = SetWindowPos(h, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE);
         }
         atras
+    }
+}
+
+/// a lista de janelas da barra de tarefas é achada por uma etiqueta presa na Shell_TrayWnd. Sem ela na nossa, os pedidos
+/// dos programas (sair da barra e do Alt+Tab, barra de progresso, número no ícone) se perdiam
+fn copiar_etiqueta(h: HWND) {
+    let nome = w!("TaskbandHWND");
+    unsafe {
+        let Some(b) = barra_de_verdade() else { return };
+        let v = GetPropW(HWND(b as *mut core::ffi::c_void), nome);
+        if !v.is_invalid() && GetPropW(h, nome) != v {
+            let _ = SetPropW(h, nome, Some(v));
+        }
     }
 }
 
@@ -414,6 +431,7 @@ pub fn ligar(sim: bool, f: impl Fn() + Send + Sync + 'static) {
         for x in [&VOLTAS, &PERGUNTAR, &ULTIMA] {
             x.store(0, Ordering::SeqCst);
         }
+        copiar_etiqueta(h);
         na_frente(h);
         SetTimer(Some(h), 1, 250, None);
         let _ = pronto.send(true);
